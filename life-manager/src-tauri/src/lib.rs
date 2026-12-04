@@ -1,3 +1,5 @@
+#[cfg(not(target_os = "android"))]
+pub mod cli;
 mod credential;
 mod data;
 #[cfg(windows)]

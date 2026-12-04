@@ -1,0 +1,136 @@
+//! GitHub に送る中身を整える（本文・ラベル・マイルストーン）と、GitHub のエラーを直し方のわかる文にする
+use crate::github::client::is_network_error;
+use crate::github::errors::github_message;
+use serde_json::Value;
+
+/// 本文のバイト列を文字にする。UTF-8 として読めなければエラー。
+/// 先頭の BOM だけを外し、ほかは変えない（改行の CRLF も、末尾の空白や空行も、そのまま送る）
+pub fn read_body(bytes: Vec<u8>) -> Result<String, String> {
+    let text = String::from_utf8(bytes).map_err(|e| {
+        format!(
+            "本文を UTF-8 として読めませんでした（{} バイト目）。ファイルを UTF-8 で保存し直してください",
+            e.utf8_error().valid_up_to() + 1
+        )
+    })?;
+    Ok(match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_string(),
+        None => text,
+    })
+}
+
+/// タスクに付けるラベル。アプリでタスクを作成するときと同じく、種別のラベルがなければ「種別:イシュー」
+/// （kind を指定したら「種別:{kind}」）を、状態のラベルがなければ「状態:未整理」を付ける。同じラベルは 1 つにする
+pub fn task_labels(kind: Option<&str>, labels: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    match kind {
+        Some(k) => out.push(format!("種別:{}", k)),
+        None if !labels.iter().any(|l| l.starts_with("種別:")) => out.push("種別:イシュー".into()),
+        None => {}
+    }
+    out.extend(labels.iter().cloned());
+    if !out.iter().any(|l| l.starts_with("状態:")) {
+        out.push("状態:未整理".into());
+    }
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|l| seen.insert(l.clone()));
+    out
+}
+
+/// 指定したマイルストーンの番号。名前が一致するもの（閉じたものも）を先に探し、なければ数字を番号として探す
+pub fn find_milestone(milestones: &[Value], wanted: &str) -> Result<u32, String> {
+    let number_of = |m: &Value| m["number"].as_u64().map(|n| n as u32);
+    if let Some(n) = milestones.iter().find(|m| m["title"].as_str() == Some(wanted)).and_then(number_of) {
+        return Ok(n);
+    }
+    if let Ok(n) = wanted.trim_start_matches('#').parse::<u32>() {
+        if milestones.iter().any(|m| number_of(m) == Some(n)) {
+            return Ok(n);
+        }
+    }
+    let mut names: Vec<&str> = milestones.iter().filter(|m| m["state"].as_str() == Some("open")).filter_map(|m| m["title"].as_str()).collect();
+    names.dedup();
+    Err(if names.is_empty() {
+        format!("マイルストーン「{}」が見つかりません", wanted)
+    } else {
+        format!("マイルストーン「{}」が見つかりません（開いているもの: {}）", wanted, names.join("、"))
+    })
+}
+
+/// GitHub のエラーを、何が起きたかと直し方の文にする
+pub fn describe_error(err: &str) -> String {
+    if is_network_error(err) {
+        return format!("{}（つながってから、もう一度実行してください）", err);
+    }
+    let status = err.strip_prefix("HTTP ").and_then(|rest| rest.get(..3));
+    let detail = github_message(err);
+    match status {
+        Some("401") => "ログインの期限が切れたか、GitHub で取り消されました。lifemanager login でログインし直してください".into(),
+        Some("403") => format!(
+            "このリポジトリに書き込む権限がありません（{}）。リポジトリの権限と、Life Manager App に許可したリポジトリを確認してください",
+            detail
+        ),
+        Some("404") => format!(
+            "リポジトリかタスクが見つかりません（{}）。名前と番号を確認してください。非公開のリポジトリなら、Life Manager App に許可してあるかも確認してください",
+            detail
+        ),
+        Some("410") => format!("そのタスクは削除されています（{}）", detail),
+        Some(code) => format!("GitHub に断られました（HTTP {}）: {}", code, detail),
+        None => err.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    // UT-59（1.1 単体テスト仕様書）: 本文は字を変えずに送る（#308）
+    #[test]
+    fn keeps_the_body_as_it_is() {
+        let text = "1 行目 🎉\r\n\r\n  末尾の空白  \r\n\r\n";
+        assert_eq!(read_body(text.as_bytes().to_vec()).unwrap(), text);
+        let mut with_bom = "\u{feff}".as_bytes().to_vec();
+        with_bom.extend_from_slice("本文\n\u{feff}".as_bytes());
+        assert_eq!(read_body(with_bom).unwrap(), "本文\n\u{feff}");
+        assert!(read_body(vec![0x82, 0xa0]).unwrap_err().contains("1 バイト目"));
+        assert!(read_body(b"ok\xff".to_vec()).unwrap_err().contains("3 バイト目"));
+        assert_eq!(read_body(Vec::new()).unwrap(), "");
+    }
+
+    // UT-60: タスクのラベル（アプリで作成するときと同じ）
+    #[test]
+    fn adds_the_labels_the_app_adds() {
+        let s = |v: &[&str]| v.iter().map(|l| l.to_string()).collect::<Vec<_>>();
+        assert_eq!(task_labels(None, &[]), s(&["種別:イシュー", "状態:未整理"]));
+        assert_eq!(task_labels(Some("バグ"), &s(&["優先:高"])), s(&["種別:バグ", "優先:高", "状態:未整理"]));
+        assert_eq!(task_labels(None, &s(&["種別:メモ", "状態:進行中"])), s(&["種別:メモ", "状態:進行中"]));
+        assert_eq!(task_labels(None, &s(&["種別:イシュー", "見積:4時間", "見積:4時間"])), s(&["種別:イシュー", "見積:4時間", "状態:未整理"]));
+    }
+
+    // UT-61: マイルストーンは名前（閉じたものも）か番号で
+    #[test]
+    fn finds_the_milestone_by_title_or_number() {
+        let list = vec![
+            json!({ "number": 13, "title": "1.1", "state": "open" }),
+            json!({ "number": 4, "title": "13", "state": "closed" }),
+            json!({ "number": 2, "title": "1.0", "state": "closed" }),
+        ];
+        assert_eq!(find_milestone(&list, "1.1"), Ok(13));
+        assert_eq!(find_milestone(&list, "1.0"), Ok(2));
+        // 名前が先（「13」という名前のマイルストーンがある）
+        assert_eq!(find_milestone(&list, "13"), Ok(4));
+        assert_eq!(find_milestone(&list, "#2"), Ok(2));
+        let err = find_milestone(&list, "2.0").unwrap_err();
+        assert!(err.contains("2.0") && err.contains("1.1") && !err.contains("1.0"));
+        assert!(find_milestone(&list, "99").is_err());
+    }
+
+    #[test]
+    fn explains_github_errors() {
+        assert!(describe_error("HTTP 404 Not Found: {\"message\":\"Not Found\"}").contains("Life Manager App"));
+        assert!(describe_error("HTTP 401 Unauthorized: {}").contains("lifemanager login"));
+        let e = describe_error("HTTP 422 Unprocessable Entity: {\"message\":\"Validation Failed\",\"errors\":[{\"field\":\"assignees\",\"code\":\"invalid\"}]}");
+        assert!(e.contains("422") && e.contains("assignees invalid"), "{}", e);
+        assert!(describe_error("通信できませんでした: timeout").starts_with("通信できませんでした"));
+    }
+}

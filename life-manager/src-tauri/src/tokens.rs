@@ -14,6 +14,44 @@ const EXPIRED_NOTICE_KEY: &str = "login-expired";
 /// 最後に鍵を新しくしようとした記録（鍵そのものは入れない）
 const REFRESH_NOTE_KEY: &str = "login-refresh-note";
 
+/// ログインの鍵をしまう場所の名前の組（鍵・ログインの記録・新しくしようとした記録）。
+/// アプリとコマンド（lifemanager。#308）で分ける。更新の鍵は使うたびに替わるので、同じ鍵を使うと、
+/// 片方が新しくしたときに、もう片方のログインが切れてしまう
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Slot {
+    token: &'static str,
+    login: &'static str,
+    note: &'static str,
+}
+
+impl Slot {
+    /// アプリ（今までどおりの名前）
+    pub const APP: Slot = Slot { token: DEFAULT_KEY, login: LOGIN_KEY, note: REFRESH_NOTE_KEY };
+    /// コマンド（lifemanager・lm）
+    pub const CLI: Slot = Slot { token: "cli-token", login: "cli-login", note: "cli-refresh-note" };
+
+    /// 鍵
+    pub fn token(self) -> Option<String> {
+        read(self.token)
+    }
+
+    /// ほかのプロセスと、鍵を新しくする順番を待つ（離すと終わる）。コマンドは同時に何回も実行されることがあるので取る。
+    /// アプリは 1 つしか動かない（single-instance）ので取らない
+    fn wait_other_processes(self) -> Option<std::fs::File> {
+        if self != Slot::CLI {
+            return None;
+        }
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(std::env::temp_dir().join("lifemanager-cli.lock"))
+            .ok()?;
+        file.lock().ok()?;
+        Some(file)
+    }
+}
+
 fn project_key(owner: &str, repo: &str) -> String {
     format!("project-token-{}/{}", owner, repo)
 }
@@ -61,9 +99,14 @@ pub fn set_default(token: &str) -> Result<(), String> {
 
 /// いつものトークン（ログインなら、期限と更新の鍵も）を消す
 pub fn clear_default() {
-    delete(DEFAULT_KEY);
-    delete(LOGIN_KEY);
-    delete(REFRESH_NOTE_KEY);
+    clear(Slot::APP);
+}
+
+/// その場所の鍵・ログインの記録・新しくしようとした記録を消す
+pub fn clear(slot: Slot) {
+    delete(slot.token);
+    delete(slot.login);
+    delete(slot.note);
 }
 
 pub fn set_project(owner: &str, repo: &str, token: &str) -> Result<(), String> {
@@ -145,7 +188,11 @@ pub fn freshness(record: &LoginRecord, now: i64) -> Freshness {
 
 /// ログインの記録（ログインしていない・トークンを貼ったときは None）
 pub fn login_record() -> Option<LoginRecord> {
-    serde_json::from_str(&read(LOGIN_KEY)?).ok()
+    login_record_in(Slot::APP)
+}
+
+fn login_record_in(slot: Slot) -> Option<LoginRecord> {
+    serde_json::from_str(&read(slot.login)?).ok()
 }
 
 /// この PC で使う期限（UNIX 秒）
@@ -162,17 +209,24 @@ fn record_of(tokens: &auth::Tokens, now: i64, valid_until: Option<i64>) -> Login
     }
 }
 
-fn save_record(tokens: &auth::Tokens, record: &LoginRecord) -> Result<(), String> {
-    write(DEFAULT_KEY, &tokens.access_token)?;
-    write(LOGIN_KEY, &serde_json::to_string(record).map_err(|e| e.to_string())?)
+fn save_record(slot: Slot, tokens: &auth::Tokens, record: &LoginRecord) -> Result<(), String> {
+    write(slot.token, &tokens.access_token)?;
+    write(slot.login, &serde_json::to_string(record).map_err(|e| e.to_string())?)
 }
 
 /// ログインでもらった鍵を、いつものトークンとしてしまう。days は、この PC で使う日数（None なら決めない）
 pub fn save_login(tokens: &auth::Tokens, days: Option<u32>) -> Result<(), String> {
+    save_login_in(Slot::APP, tokens, days)
+}
+
+/// ログインでもらった鍵を、その場所にしまう
+pub fn save_login_in(slot: Slot, tokens: &auth::Tokens, days: Option<u32>) -> Result<(), String> {
     let now = now();
-    delete(EXPIRED_NOTICE_KEY);
-    delete(REFRESH_NOTE_KEY);
-    save_record(tokens, &record_of(tokens, now, days.map(|d| now + d as i64 * 86400)))
+    if slot == Slot::APP {
+        delete(EXPIRED_NOTICE_KEY);
+    }
+    delete(slot.note);
+    save_record(slot, tokens, &record_of(tokens, now, days.map(|d| now + d as i64 * 86400)))
 }
 
 /// 期限が来て鍵を消したことを、1 回だけ知らせる
@@ -182,9 +236,12 @@ pub fn take_expired_notice() -> bool {
     had
 }
 
-fn expire_login() {
-    clear_default();
-    let _ = write(EXPIRED_NOTICE_KEY, "1");
+fn expire_login(slot: Slot) {
+    clear(slot);
+    // 次の最初の画面で知らせるのは、アプリのログインだけ（コマンドは、そのときのエラーで知らせる）
+    if slot == Slot::APP {
+        let _ = write(EXPIRED_NOTICE_KEY, "1");
+    }
 }
 
 /// 新しくするのは 1 つずつ（画面とスケジューラが同時に新しくして、更新の鍵を無駄にしないように）
@@ -192,24 +249,30 @@ static REFRESHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// いつものトークン。ログインの鍵なら、期限が近ければ新しくしてから返す（この PC の期限が過ぎていたら消して None）
 pub async fn fresh_default() -> Option<String> {
-    let Some(record) = login_record() else { return default_token() };
+    fresh_in(Slot::APP).await
+}
+
+/// その場所の鍵。期限が近ければ新しくしてから返す（期限が過ぎていたら消して None）
+pub async fn fresh_in(slot: Slot) -> Option<String> {
+    let Some(record) = login_record_in(slot) else { return slot.token() };
     if freshness(&record, now()) == Freshness::Use {
-        return default_token();
+        return slot.token();
     }
     let _guard = REFRESHING.lock().await;
+    let _other = slot.wait_other_processes();
     // 待っているあいだに、ほかで新しくした・消したかもしれない
-    let record = login_record()?;
+    let record = login_record_in(slot)?;
     match freshness(&record, now()) {
-        Freshness::Use => default_token(),
+        Freshness::Use => slot.token(),
         Freshness::Expired => {
-            expire_login();
+            expire_login(slot);
             None
         }
-        Freshness::Refresh => match refresh_now(&record, "due", true).await {
+        Freshness::Refresh => match refresh_now(slot, &record, "due", true).await {
             Refreshed::New(token) => Some(token),
             Refreshed::Rejected => None,
             // 通信できないときは今の鍵のまま（まだ切れていなければ使える。オフラインなら送信待ちになる）
-            Refreshed::Network | Refreshed::Missing => default_token(),
+            Refreshed::Network | Refreshed::Missing => slot.token(),
         },
     }
 }
@@ -218,23 +281,29 @@ pub async fn fresh_default() -> Option<String> {
 /// ほかで新しくしていればそれを、まだなら更新の鍵で新しくして返す（送り直す鍵）。新しくできなければ None
 /// （更新の鍵も断られたら、ログインの鍵を消す＝ログインし直し）
 pub async fn recover_rejected(used: &str) -> Option<String> {
+    recover_rejected_in(Slot::APP, used).await
+}
+
+/// recover_rejected の、場所を選べる形
+pub async fn recover_rejected_in(slot: Slot, used: &str) -> Option<String> {
     let _guard = REFRESHING.lock().await;
-    let current = default_token()?;
+    let _other = slot.wait_other_processes();
+    let current = slot.token()?;
     if current != used {
         return Some(current);
     }
-    let Some(record) = login_record() else {
+    let Some(record) = login_record_in(slot) else {
         // ログインの鍵なのに記録がない（新しくできない）。わけを残す（何度も書かない）
-        if kind_of(used) == "app" && last_refresh().is_none_or(|n| n.result != "no_record") {
-            note_refresh("rejected", "no_record", None);
+        if kind_of(used) == "app" && last_refresh_in(slot).is_none_or(|n| n.result != "no_record") {
+            note_refresh(slot, "rejected", "no_record", None);
         }
         return None;
     };
     // 新しくしたばかりの鍵も断られたなら、何度も新しくしない
-    if last_refresh().is_some_and(|n| n.result == "ok" && now() - n.at < 60) {
+    if last_refresh_in(slot).is_some_and(|n| n.result == "ok" && now() - n.at < 60) {
         return None;
     }
-    match refresh_now(&record, "rejected", true).await {
+    match refresh_now(slot, &record, "rejected", true).await {
         Refreshed::New(token) => Some(token),
         _ => None,
     }
@@ -243,10 +312,16 @@ pub async fn recover_rejected(used: &str) -> Option<String> {
 /// 今すぐ鍵を新しくしてみる（設定 → トークン の「今すぐ新しくしてみる」。8 時間を待たずに、新しくできるかを確かめる）。
 /// 新しくできなくても、今の鍵は期限まで使えるので、ログインの鍵は消さない
 pub async fn refresh_login_now() -> Result<RefreshNote, String> {
+    refresh_login_now_in(Slot::APP).await
+}
+
+/// refresh_login_now の、場所を選べる形（コマンドの status --refresh）
+pub async fn refresh_login_now_in(slot: Slot) -> Result<RefreshNote, String> {
     let _guard = REFRESHING.lock().await;
-    let record = login_record().ok_or("「GitHub でログイン」の鍵ではないので、新しくできません")?;
-    refresh_now(&record, "manual", false).await;
-    last_refresh().ok_or_else(|| "結果を読めませんでした".to_string())
+    let _other = slot.wait_other_processes();
+    let record = login_record_in(slot).ok_or("「GitHub でログイン」の鍵ではないので、新しくできません")?;
+    refresh_now(slot, &record, "manual", false).await;
+    last_refresh_in(slot).ok_or_else(|| "結果を読めませんでした".to_string())
 }
 
 enum Refreshed {
@@ -261,26 +336,26 @@ enum Refreshed {
 
 /// 更新の鍵で新しくして、しまう（REFRESHING を持っているときに呼ぶ）。why は、なぜ新しくするか（due: 期限が近い / rejected: 断られた / manual: 手で）。
 /// expire が true なら、更新の鍵も断られたときにログインの鍵を消す（ログインし直し）
-async fn refresh_now(record: &LoginRecord, why: &str, expire: bool) -> Refreshed {
+async fn refresh_now(slot: Slot, record: &LoginRecord, why: &str, expire: bool) -> Refreshed {
     let Some(refresh_token) = record.refresh_token.clone() else {
-        note_refresh(why, "no_refresh", None);
+        note_refresh(slot, why, "no_refresh", None);
         return Refreshed::Missing;
     };
     match auth::refresh(&refresh_token).await {
         Ok(tokens) => {
-            let saved = save_record(&tokens, &record_of(&tokens, now(), record.valid_until));
-            note_refresh(why, "ok", saved.err().map(|e| format!("新しい鍵をしまえませんでした: {}", e)));
+            let saved = save_record(slot, &tokens, &record_of(&tokens, now(), record.valid_until));
+            note_refresh(slot, why, "ok", saved.err().map(|e| format!("新しい鍵をしまえませんでした: {}", e)));
             Refreshed::New(tokens.access_token)
         }
         Err(auth::RefreshError::Rejected(message)) => {
             if expire {
-                expire_login();
+                expire_login(slot);
             }
-            note_refresh(why, "rejected", Some(message));
+            note_refresh(slot, why, "rejected", Some(message));
             Refreshed::Rejected
         }
         Err(auth::RefreshError::Network(message)) => {
-            note_refresh(why, "network", Some(message));
+            note_refresh(slot, why, "network", Some(message));
             Refreshed::Network
         }
     }
@@ -298,16 +373,16 @@ pub struct RefreshNote {
     pub message: Option<String>,
 }
 
-fn note_refresh(why: &str, result: &str, message: Option<String>) {
+fn note_refresh(slot: Slot, why: &str, result: &str, message: Option<String>) {
     let note = RefreshNote { at: now(), why: why.into(), result: result.into(), message: message.map(|m| without_tokens(&m)) };
     if let Ok(json) = serde_json::to_string(&note) {
-        let _ = write(REFRESH_NOTE_KEY, &json);
+        let _ = write(slot.note, &json);
     }
 }
 
 /// 最後に鍵を新しくしようとした記録
-pub fn last_refresh() -> Option<RefreshNote> {
-    serde_json::from_str(&read(REFRESH_NOTE_KEY)?).ok()
+fn last_refresh_in(slot: Slot) -> Option<RefreshNote> {
+    serde_json::from_str(&read(slot.note)?).ok()
 }
 
 /// 記録に残す文から、トークンらしいもの（ghu_… など）を外し、長ければ切る
@@ -348,14 +423,19 @@ pub struct LoginStatus {
 }
 
 pub fn login_status() -> LoginStatus {
-    let record = login_record();
+    login_status_in(Slot::APP)
+}
+
+/// login_status の、場所を選べる形
+pub fn login_status_in(slot: Slot) -> LoginStatus {
+    let record = login_record_in(slot);
     LoginStatus {
         login: record.is_some(),
         expires_at: record.as_ref().and_then(|r| r.expires_at),
         can_refresh: record.as_ref().is_some_and(|r| r.refresh_token.is_some()),
         refresh_expires_at: record.as_ref().and_then(|r| r.refresh_expires_at),
         valid_until: record.as_ref().and_then(|r| r.valid_until),
-        last_refresh: last_refresh(),
+        last_refresh: last_refresh_in(slot),
     }
 }
 
@@ -587,6 +667,16 @@ pub fn drop_duplicate_project_tokens(projects: &[(String, String)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // UT-62（1.1 単体テスト仕様書）: アプリとコマンドで、鍵をしまう場所の名前が重ならない。アプリの名前は今のまま（#308）
+    #[test]
+    fn keeps_the_app_and_the_command_keys_apart() {
+        let (app, cli) = (Slot::APP, Slot::CLI);
+        assert_eq!((app.token, app.login, app.note), ("github-token", "github-login", "login-refresh-note"));
+        for name in [app.token, app.login, app.note] {
+            assert!(![cli.token, cli.login, cli.note].contains(&name), "{}", name);
+        }
+    }
 
     #[test]
     fn cleans_pasted_tokens() {

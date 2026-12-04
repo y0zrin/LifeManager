@@ -31,35 +31,41 @@ fn encode_ref(name: &str) -> String {
 pub struct GitHubClient {
     http: reqwest::Client,
     token: String,
-    /// いつものトークンを使う（「GitHub でログイン」の鍵は 8 時間ごとに新しくなるので、送るたびに今の鍵を取り出す）
-    follow_default: bool,
+    /// この場所の鍵を使う（「GitHub でログイン」の鍵は 8 時間ごとに新しくなるので、送るたびに今の鍵を取り出す）。
+    /// アプリはいつものトークン（Slot::APP）、コマンドはコマンドの鍵（Slot::CLI）
+    follow: Option<crate::tokens::Slot>,
 }
 
 impl GitHubClient {
     /// このトークンだけを使うクライアント（貼ったトークン・プロジェクト専用のトークン・確かめるとき）
     pub fn new(token: String) -> GitHubClient {
-        return GitHubClient::build(token, false);
+        return GitHubClient::build(token, None);
     }
 
     /// いつものトークンを使うクライアント。ログインの鍵が新しくなっても、作り直さずに使い続けられる
     pub fn following_default(token: String) -> GitHubClient {
-        return GitHubClient::build(token, true);
+        return GitHubClient::build(token, Some(crate::tokens::Slot::APP));
     }
 
-    fn build(token: String, follow_default: bool) -> GitHubClient {
+    /// その場所の鍵を使うクライアント（コマンドの鍵。#308）
+    pub fn following(slot: crate::tokens::Slot, token: String) -> GitHubClient {
+        return GitHubClient::build(token, Some(slot));
+    }
+
+    fn build(token: String, follow: Option<crate::tokens::Slot>) -> GitHubClient {
         // つながらないときに長く待たせないよう、時間を区切る
         let http = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(10))
             .timeout(std::time::Duration::from_secs(30))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
-        return GitHubClient { http, token, follow_default };
+        return GitHubClient { http, token, follow };
     }
 
     /// 送るときに使うトークン（ログインの鍵なら、期限が近ければ新しくしたもの）
     async fn current_token(&self) -> String {
-        if self.follow_default {
-            if let Some(token) = crate::tokens::fresh_default().await {
+        if let Some(slot) = self.follow {
+            if let Some(token) = crate::tokens::fresh_in(slot).await {
                 return token;
             }
         }
@@ -1332,13 +1338,13 @@ impl GitHubClient {
     /// （鍵は期限の前でも、アプリの権限が変わった・取り消された、などで使えなくなることがある）
     async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
         let token = self.current_token().await;
-        let again = if self.follow_default { request.try_clone() } else { None };
+        let again = if self.follow.is_some() { request.try_clone() } else { None };
         let response = request.headers(Self::headers_for(&token)).send().await.map_err(network_error)?;
         if response.status() != reqwest::StatusCode::UNAUTHORIZED {
             return Ok(response);
         }
-        let Some(again) = again else { return Ok(response) };
-        match crate::tokens::recover_rejected(&token).await {
+        let (Some(again), Some(slot)) = (again, self.follow) else { return Ok(response) };
+        match crate::tokens::recover_rejected_in(slot, &token).await {
             Some(fresh) => again.headers(Self::headers_for(&fresh)).send().await.map_err(network_error),
             None => Ok(response),
         }

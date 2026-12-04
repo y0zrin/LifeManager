@@ -114,9 +114,34 @@ Function LifeManagerRefreshIcons
   Pop $0
 FunctionEnd
 
+; コマンドで使う Life Manager（lifemanager.exe。#308）。lm.exe はそのコピー（tauri のバンドルは、コンソールのプログラムを 1 つしか入れなかった）。
+; インストールしたフォルダをユーザーの PATH に追加する。PATH は長いと NSIS の文字列の上限（1024 字）をこえて切れるので、
+; 読み書きは PowerShell で行う。値は REG_EXPAND_SZ のまま書き、%USERPROFILE% などの書き方と、ほかの項目と区切りの ; は変えない。
+; 追加するときは前に必ず ; を挟む（末尾が ; でも）。削除するときは、末尾の ;フォルダ を先に探して外すので、元の値に戻る。
+; フォルダの名前は環境変数で渡す（名前に ' があっても壊れないように）
+Function LifeManagerAddToPath
+  System::Call 'Kernel32::SetEnvironmentVariable(t "LIFEMANAGER_DIR", t "$INSTDIR")'
+  nsExec::ExecToLog `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = $$env:LIFEMANAGER_DIR.TrimEnd('\'); $$k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment'); $$p = [string]$$k.GetValue('Path', '', 'DoNotExpandEnvironmentNames'); $$has = @($$p.Split(';') | Where-Object { $$_.TrimEnd('\') -ieq $$d }); if ($$has.Count -eq 0) { if ($$p -eq '') { $$p = $$d } else { $$p = $$p + ';' + $$d }; $$k.SetValue('Path', $$p, 'ExpandString') }; $$k.Close()"`
+  Pop $0
+  ; 開いているエクスプローラーなどに、環境変数が変わったことを知らせる（このあと開いたターミナルで lm が使える）
+  SendMessage 0xFFFF 0x1A 0 "STR:Environment" /TIMEOUT=5000
+FunctionEnd
+
+Function un.LifeManagerRemoveFromPath
+  System::Call 'Kernel32::SetEnvironmentVariable(t "LIFEMANAGER_DIR", t "$INSTDIR")'
+  nsExec::ExecToLog `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = $$env:LIFEMANAGER_DIR.TrimEnd('\'); $$k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment'); $$p = [string]$$k.GetValue('Path', '', 'DoNotExpandEnvironmentNames'); $$n = $$p; if ($$n -ieq $$d) { $$n = '' } elseif ($$n.EndsWith(';' + $$d, 'OrdinalIgnoreCase')) { $$n = $$n.Substring(0, $$n.Length - $$d.Length - 1) } else { $$n = (@($$n.Split(';') | Where-Object { $$_.TrimEnd('\') -ine $$d }) -join ';') }; if ($$n -cne $$p) { $$k.SetValue('Path', $$n, 'ExpandString') }; $$k.Close()"`
+  Pop $0
+  SendMessage 0xFFFF 0x1A 0 "STR:Environment" /TIMEOUT=5000
+FunctionEnd
+
 !macro NSIS_HOOK_POSTINSTALL
   ; 自動アップデートのときも、アイコンは読み直してもらう
   Call LifeManagerRefreshIcons
+  ; コマンド（#308）: 別名の lm.exe を作り、PATH に追加する（自動アップデートのときも。すでにあれば PATH は変えない）
+  CopyFiles /SILENT "$INSTDIR\lifemanager.exe" "$INSTDIR\lm.exe"
+  Push $0
+  Call LifeManagerAddToPath
+  Pop $0
   ${If} $UpdateMode <> 1
   ${AndIf} $PassiveMode <> 1
   ${AndIfNot} ${Silent}
@@ -129,4 +154,12 @@ FunctionEnd
     Pop $1
     Pop $0
   ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  ; コマンド（#308）: lm.exe はインストーラーが作ったものなので、ここで削除する。PATH からも外す
+  Delete "$INSTDIR\lm.exe"
+  Push $0
+  Call un.LifeManagerRemoveFromPath
+  Pop $0
 !macroend

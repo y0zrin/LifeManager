@@ -56,6 +56,25 @@ pub fn find_milestone(milestones: &[Value], wanted: &str) -> Result<u32, String>
     })
 }
 
+/// 作成したタスクに付かなかったもの。リポジトリに書き込む権限がないと、GitHub はラベル・担当者・マイルストーンを
+/// エラーにせずに外すので、指定したものと GitHub が返したタスクを比べる
+pub fn dropped_fields(labels: &[String], assignees: &[String], milestone: Option<u32>, issue: &Value) -> Vec<String> {
+    let names = |key: &str, field: &str| -> Vec<String> {
+        issue[key].as_array().into_iter().flatten().filter_map(|v| v[field].as_str().map(|s| s.to_lowercase())).collect()
+    };
+    let got_labels = names("labels", "name");
+    let got_assignees = names("assignees", "login");
+    let mut out: Vec<String> = Vec::new();
+    out.extend(labels.iter().filter(|l| !got_labels.contains(&l.to_lowercase())).map(|l| format!("ラベル「{}」", l)));
+    out.extend(assignees.iter().filter(|a| !got_assignees.contains(&a.to_lowercase())).map(|a| format!("担当者 {}", a)));
+    if let Some(n) = milestone {
+        if issue["milestone"]["number"].as_u64() != Some(n as u64) {
+            out.push(format!("マイルストーン {}", n));
+        }
+    }
+    out
+}
+
 /// GitHub のエラーを、何が起きたかと直し方の文にする
 pub fn describe_error(err: &str) -> String {
     if is_network_error(err) {
@@ -123,6 +142,20 @@ mod tests {
         let err = find_milestone(&list, "2.0").unwrap_err();
         assert!(err.contains("2.0") && err.contains("1.1") && !err.contains("1.0"));
         assert!(find_milestone(&list, "99").is_err());
+    }
+
+    // UT-63: GitHub がエラーにせずに外したものを見つける
+    #[test]
+    fn finds_what_github_dropped() {
+        let s = |v: &[&str]| v.iter().map(|l| l.to_string()).collect::<Vec<_>>();
+        let issue = json!({ "labels": [{ "name": "種別:イシュー" }], "assignees": [{ "login": "Y0zrin" }], "milestone": { "number": 3 } });
+        assert!(dropped_fields(&s(&["種別:イシュー"]), &s(&["y0zrin"]), Some(3), &issue).is_empty());
+        assert_eq!(
+            dropped_fields(&s(&["種別:イシュー", "状態:未整理"]), &s(&["y0zrin", "other"]), Some(4), &issue),
+            s(&["ラベル「状態:未整理」", "担当者 other", "マイルストーン 4"])
+        );
+        let bare = json!({ "labels": [], "assignees": [], "milestone": null });
+        assert_eq!(dropped_fields(&s(&["種別:イシュー"]), &[], None, &bare), s(&["ラベル「種別:イシュー」"]));
     }
 
     #[test]

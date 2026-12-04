@@ -106,6 +106,8 @@ async fn run(command: Command, json: bool) -> Result<(), String> {
                 Some(wanted) => Some(milestone_number(&client, &repo, &wanted).await?),
                 None => None,
             };
+            let wanted_labels = labels.clone();
+            let wanted_assignees = assignees.clone();
             let assignees = if assignees.is_empty() { None } else { Some(assignees) };
             let created = client
                 .create_issue(&repo.owner, &repo.name, &title, &text, labels, milestone, assignees)
@@ -115,7 +117,18 @@ async fn run(command: Command, json: bool) -> Result<(), String> {
             let number = issue["number"].as_u64().unwrap_or(0);
             let url = issue["html_url"].as_str().unwrap_or("");
             eprintln!("{} として {} にタスク #{} を作成しました", login, repo.full(), number);
-            print_result(json, json!({ "login": login, "repo": repo.full(), "number": number, "url": url }), format!("#{} {}", number, url));
+            let dropped = payload::dropped_fields(&wanted_labels, &wanted_assignees, milestone, &issue);
+            if !dropped.is_empty() {
+                eprintln!(
+                    "注意: GitHub は {} を付けませんでした。リポジトリに書き込む権限と、担当者がリポジトリのメンバーかを確認してください",
+                    dropped.join("・")
+                );
+            }
+            print_result(
+                json,
+                json!({ "login": login, "repo": repo.full(), "number": number, "url": url, "dropped": dropped }),
+                format!("#{} {}", number, url),
+            );
             Ok(())
         }
         Command::Comment { repo, number, body } => {

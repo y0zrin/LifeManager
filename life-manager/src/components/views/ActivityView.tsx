@@ -8,6 +8,7 @@ import { CommitDetail } from "../git/CommitDetail";
 import { TeamWork } from "./TeamWork";
 import type { GitHubIssue, GitHubMilestone, GitHubUser } from "../../lib/types";
 import { tr, trx } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
 import { usePopReveal } from "../../hooks/usePopReveal";
 
 interface ActivityViewProps {
@@ -201,8 +202,9 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
                 </option>
               ))}
             </select>
-            <span className="muted">
-              {tr("チームの動き")}{" "} {feed && <b className="av-count">{trx("{length} 件", { length: shown.length })}</b>}{tr("（GitHub が残している最近の 90 日ほど）")}
+            {/* PC は、かっこの中（GitHub が残している範囲）をツールチップへ（#313） */}
+            <span className="muted" title={isMobile ? undefined : tr("（GitHub が残している最近の 90 日ほど）").replace(/^[（(]\s*|\s*[）)]$/g, "")}>
+              {tr("チームの動き")}{" "} {feed && <b className="av-count">{trx("{length} 件", { length: shown.length })}</b>}{isMobile && tr("（GitHub が残している最近の 90 日ほど）")}
             </span>
           </div>
 

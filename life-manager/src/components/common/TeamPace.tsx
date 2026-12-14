@@ -9,6 +9,8 @@ import {
 import { useEstimateUnit } from "./EstimateChip";
 import { countOf } from "../../lib/count";
 import { tr, trx } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
+import { plainText, splitNote } from "../../lib/splitNote";
 
 /** サイクルタイムを読む Issue の数（新しく閉じた順） */
 const MAX_FLOW = 40;
@@ -125,12 +127,21 @@ export function TeamPace({ owner, repo, entries, finishedCount, closedIssues, mo
   const slowest = flow.filter((f) => f.cycle !== null).sort((a, b) => (b.cycle ?? 0) - (a.cycle ?? 0)).slice(0, 2);
   const medCycle = median(cycles);
   const medLead = median(leads);
+  // PC は、数えている範囲・見出しのかっこの中・目安の説明・リードタイム・「長くかかった」を出さず、ツールチップへ（#313）
+  const lean = !isMobile;
+  const head = (text: string) => {
+    if (!lean) return <h5>{text}</h5>;
+    const { head: h, note } = splitNote(text);
+    return <h5 title={note ?? undefined}>{h}</h5>;
+  };
+  const scopeText = entries.length > 0 ? tr("終わったマイルストーンから（最近 {n}）", { n: countOf(entries.length, tr("個")) }) : tr("終わったマイルストーンから");
+  const leadText = medLead !== null ? tr("作ってから閉じるまで（リードタイム）は {fmtDays}", { fmtDays: fmtDays(medLead) }) : undefined;
 
   return (
     <section className="pace" aria-label={tr("チームのペース")}>
       <div className="pace-head">
-        <b>{tr("🏃 チームのペース")}</b>
-        <span className="pace-scope">{entries.length > 0 ? tr("終わったマイルストーンから（最近 {n}）", { n: countOf(entries.length, tr("個")) }) : tr("終わったマイルストーンから")}</span>
+        <b title={lean ? scopeText : undefined}>{tr("🏃 チームのペース")}</b>
+        {!lean && <span className="pace-scope">{scopeText}</span>}
         <span className="pace-mode" role="group" aria-label={tr("数え方")}>
           {(["estimate", "count"] as PaceMode[]).map((m) => (
             <button key={m} type="button" className={mode === m ? "on" : ""} aria-pressed={mode === m} onClick={() => onModeChange(m)}>
@@ -154,7 +165,7 @@ export function TeamPace({ owner, repo, entries, finishedCount, closedIssues, mo
       ) : (
         <div className="pace-grid">
           <div className="pace-box">
-            <h5>{tr("ベロシティ（1 つのマイルストーンで終えた量）")}</h5>
+            {head(tr("ベロシティ（1 つのマイルストーンで終えた量）"))}
             <div className="pace-bars">
               {entries.map((e, k) => (
                 <div key={e.number} className="pace-bar" title={tr("{title}: {fmt}（閉じた Issue {closedCount} 件）", { title: e.title, fmt: fmt(values[k]), closedCount: e.closedCount })}>
@@ -164,30 +175,36 @@ export function TeamPace({ owner, repo, entries, finishedCount, closedIssues, mo
                 </div>
               ))}
             </div>
-            {avg !== null && (
-              <p className="pace-note">
-                {trx("次のスプリントに入れる量の目安: <0>{fmt}</0>（最近 {n}の平均。直近 {recent}は {min}〜{max}）", {
-                  fmt: fmt(avg),
-                  n: countOf(values.length, tr("個")),
-                  recent: countOf(recent.length, tr("個")),
-                  min: fmt(Math.min(...recent)),
-                  max: fmt(Math.max(...recent)),
-                }, [<b className="pace-em" />])}
-              </p>
-            )}
+            {avg !== null && (() => {
+              const vars = {
+                fmt: fmt(avg),
+                n: countOf(values.length, tr("個")),
+                recent: countOf(recent.length, tr("個")),
+                min: fmt(Math.min(...recent)),
+                max: fmt(Math.max(...recent)),
+              };
+              // PC は「目安 21pt」だけにし、元の文はツールチップへ
+              return lean ? (
+                <p className="pace-note" title={plainText(tr("次のスプリントに入れる量の目安: <0>{fmt}</0>（最近 {n}の平均。直近 {recent}は {min}〜{max}）", vars))}>
+                  {trx("目安 <0>{fmt}</0>", { fmt: vars.fmt }, [<b className="pace-em" />])}
+                </p>
+              ) : (
+                <p className="pace-note">{trx("次のスプリントに入れる量の目安: <0>{fmt}</0>（最近 {n}の平均。直近 {recent}は {min}〜{max}）", vars, [<b className="pace-em" />])}</p>
+              );
+            })()}
           </div>
 
           <div className="pace-box">
-            <h5>{tr("サイクルタイム（「進行中」にしてから閉じるまで）")}</h5>
+            {head(tr("サイクルタイム（「進行中」にしてから閉じるまで）"))}
             {medCycle !== null ? (
-              <div className="pace-flow-head">
+              <div className="pace-flow-head" title={lean ? leadText : undefined}>
                 {trx("<0>{fmtDays}</0><1>真ん中の値・{length} 件</1>", { fmtDays: fmtDays(medCycle), length: cycles.length }, [<span className="pace-big" />, <span className="pace-note" />])}
-                {medLead !== null && <span className="pace-note">{trx("作ってから閉じるまで（リードタイム）は {fmtDays}", { fmtDays: fmtDays(medLead) })}</span>}
+                {!lean && medLead !== null && <span className="pace-note">{trx("作ってから閉じるまで（リードタイム）は {fmtDays}", { fmtDays: fmtDays(medLead) })}</span>}
               </div>
             ) : (
-              <p className="pace-note">
+              <p className="pace-note" title={lean ? leadText : undefined}>
                 {reading ? tr("変更の履歴を読んでいます…") : tr("「{IN_PROGRESS_LABEL}」を付けてから閉じた Issue が、まだありません。", { IN_PROGRESS_LABEL })}
-                {medLead !== null && <>{trx("作ってから閉じるまで（リードタイム）は {fmtDays}。", { fmtDays: fmtDays(medLead) })}</>}
+                {!lean && medLead !== null && <>{trx("作ってから閉じるまで（リードタイム）は {fmtDays}。", { fmtDays: fmtDays(medLead) })}</>}
               </p>
             )}
             {cycles.length > 0 && (
@@ -200,7 +217,7 @@ export function TeamPace({ owner, repo, entries, finishedCount, closedIssues, mo
                 ))}
               </div>
             )}
-            {slowest.length > 0 && (
+            {!lean && slowest.length > 0 && (
               <p className="pace-note">
                 {tr("長くかかった:")}{" "}
                 {slowest.map((f, k) => (

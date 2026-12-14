@@ -1,6 +1,6 @@
-// UT-44・UT-45（1.1 単体テスト仕様書）: 画面に出すラベルと、付けたラベルが付いたかの見分け（#268）
+// UT-44・UT-45・UT-64（1.1 単体テスト仕様書）: 画面に出すラベルと、付けたラベルが付いたかの見分け（#268）。カードのラベルと状態の選択肢（#311）
 import { describe, expect, it } from "vitest";
-import { GITHUB_DEFAULT_LABELS, labelsApplied, visibleLabels } from "./labels";
+import { CARD_STATUS_TARGETS, GITHUB_DEFAULT_LABELS, cardLabels, labelsApplied, statusChoices, visibleLabels } from "./labels";
 
 const label = (name: string) => ({ name, color: "ededed" });
 
@@ -27,5 +27,39 @@ describe("labelsApplied", () => {
     expect(labelsApplied(["状態:進行中"], [label("状態:未整理")])).toBe(false);
     expect(labelsApplied(["状態:進行中", "優先:高"], [label("状態:進行中")])).toBe(false);
     expect(labelsApplied([], [label("状態:未整理")])).toBe(false);
+  });
+});
+
+describe("cardLabels", () => {
+  const all = [label("種別:イシュー"), label("状態:進行中"), label("見積:3pt"), label("優先:高"), label("セクション:デザイナー"), label("UI")];
+
+  it("見積と「種別:イシュー」を外し、ほかは並びのまま残す", () => {
+    expect(cardLabels(all, false).map((l) => l.name)).toEqual(["状態:進行中", "優先:高", "セクション:デザイナー", "UI"]);
+  });
+
+  it("ほかの種別（メモ・バグ）は残す", () => {
+    expect(cardLabels([label("種別:メモ"), label("種別:バグ")], false).map((l) => l.name)).toEqual(["種別:メモ", "種別:バグ"]);
+  });
+
+  it("hideStatus のときだけ状態を外す", () => {
+    expect(cardLabels(all, true).map((l) => l.name)).toEqual(["優先:高", "セクション:デザイナー", "UI"]);
+  });
+});
+
+describe("statusChoices", () => {
+  it("今の状態が移れる 4 つにあれば、4 つだけ", () => {
+    expect(statusChoices("状態:進行中")).toEqual(CARD_STATUS_TARGETS.map((value) => ({ value, disabled: false })));
+  });
+
+  it("移れる状態にないとき（未着手）は、その状態を選べない形で先頭に足す", () => {
+    const choices = statusChoices("状態:未着手");
+    expect(choices[0]).toEqual({ value: "状態:未着手", disabled: true });
+    expect(choices.slice(1).map((c) => c.value)).toEqual([...CARD_STATUS_TARGETS]);
+    expect(choices.slice(1).every((c) => !c.disabled)).toBe(true);
+  });
+
+  it("状態がないときは、空の選択肢を選べない形で先頭に足す", () => {
+    expect(statusChoices("")[0]).toEqual({ value: "", disabled: true });
+    expect(statusChoices("")).toHaveLength(5);
   });
 });

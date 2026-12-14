@@ -246,7 +246,6 @@
  "<0>組織 {login}</0><1>組織への招待（GitHub の画面で「Join」を押して参加します）</1>": "<0>Organization {login}</0><1>Organization invite (press \"Join\" on GitHub to join)</1>",
  "<0>線</0><1>ブランチごとに 1 本の線。いつ切られたかが分かります</1>": "<0>Lines</0><1>One line per branch. You can see when each branch was created</1>",
  "<0>置くファイル</0><1>{join}</1>": "<0>Files to add</0><1>{join}</1>",
- "<0>表示するタスク</0>{filterSelects}": "<0>Tasks shown</0>{filterSelects}",
  "<0>＋</0><1>新しいブランチを作成…</1>": "<0>＋</0><1>Create new branch…</1>",
  "<0>🎯 マイルストーンの期限</0><1>📓 日誌あり</1>": "<0>🎯 Milestone due date</0><1>📓 Journal written</1>",
  "<0>🎯</0><1>{title}</1><2>この日が期限</2>": "<0>🎯</0><1>{title}</1><2>Due this day</2>",
@@ -1229,6 +1228,7 @@
  "「連携サービス」→「ウェブフック」を選択": "Select \"Integrations\" → \"Webhooks\"",
  "「＋ プルリクを作る」でお願いを出す（Issue とつなげるとマージで閉じます）": "Send a request with \"＋ Create pull request\" (if it's linked to an Issue, merging closes the Issue)",
  "「＋ リリースを作る」でマイルストーンを選ぶと、閉じた Issue からノートができる（新しい機能・直した不具合）": "Choose a milestone in \"＋ Create release\" and notes are made from its closed Issues (new features, fixed bugs)",
+ "あと <0>{n}</0>": "<0>{n}</0> to go",
  "あと {days} 日": {
   "one": "{days} day left",
   "other": "{days} days left"
@@ -1576,7 +1576,6 @@
  "まとめ": "Summary",
  "まとめて変える": "Bulk edit",
  "まとめる": "Group by",
- "まとめる: {GROUP_LABELS}": "Group by: {GROUP_LABELS}",
  "まるごと{sideLabel}にする": "Use {sideLabel} for the whole file",
  "まるごと今のブランチの方に…": "Use current branch for whole file…",
  "まるごと取り込む側に…": "Use incoming side for whole file…",
@@ -1794,7 +1793,6 @@
  "タスク:": "Tasks:",
  "タスクの名前": "Task name",
  "タスクの期間": "Task period",
- "タスクを選ぶとここに詳細が出ます（↑↓ で上下のタスクへ）": "Select a task to see its details here (↑↓ to move between tasks)",
  "タスク一覧": "Task list",
  "タスク更新エラー: ": "Task update error: ",
  "タスク（GitHub の Issue）と git の作業をひとつの画面で。": "Tasks (GitHub Issues) and git work, on one screen.",
@@ -2291,7 +2289,6 @@
  "両方を残す（右 → 左の順）": "Keep both (right → left)",
  "両方を残す（左 → 右の順）": "Keep both (left → right)",
  "並び": "Sort",
- "並び: {SORT_LABELS}": "Sort: {SORT_LABELS}",
  "中": "Medium",
  "中止する": "Abort",
  "中身": "Details",
@@ -2635,7 +2632,6 @@
  "名前（場所）を変えたファイル": "Renamed or moved file",
  "名前（英数字・ハイフン・ドット・アンダースコア）": "Name (letters, numbers, hyphens, dots, underscores)",
  "困っていること": "What you're stuck on",
- "固定する": "Pin",
  "固定をやめます（Esc か、何もない所を押しても外れます）": "Unpin (pressing Esc or clicking an empty area also unpins)",
  "報酬 {formatEstimate}": "Reward {formatEstimate}",
  "場所": "Location",
@@ -3108,6 +3104,7 @@
  "発表の資料を作る": "Make the presentation materials",
  "白": "White",
  "白と赤の夏まつり。ボードは金魚の泳ぐ水そう、机は風鈴のゆれる縁側。タスクを終えると「すくえた！」": "A white-and-red summer festival. The board is a tank of swimming goldfish and the desk is a veranda with a swaying wind chime. Finish a task and you get \"Scooped it!\"",
+ "目安 <0>{fmt}</0>": "Suggested <0>{fmt}</0>",
  "目安 {fmtMode} に対して {fmtMode2}": "{fmtMode2} against a guide of {fmtMode}",
  "目的と終わりの条件": "Goal and done criteria",
  "目盛り": "Scale",
@@ -3686,5 +3683,15 @@
   "other": "🤖 {length} automatic commits by the app <0>{appCommitBreakdown}</0>"
  },
  "🧩 サブイシュー": "🧩 Sub-issues",
- "🪶 文机": "🪶 Writing desk"
+ "🪶 文机": "🪶 Writing desk",
+ "コマンドパレット（Ctrl+K）": "Command palette (Ctrl+K)",
+ "期限 {date}（{from}）を過ぎています": "Past the due date {date} ({from})",
+ "{days} 日超過": {
+  "one": "{days} day overdue",
+  "other": "{days} days overdue"
+ },
+ "期限 {date}（{from}）": "Due {date} ({from})",
+ "並び・まとめる・保存した見方": "Sort, group and saved views",
+ "見方": "View",
+ "検索": "Search"
 }

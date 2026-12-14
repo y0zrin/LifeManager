@@ -6,6 +6,8 @@ import { formatEstimate } from "../../lib/estimate";
 import { issueRef } from "../../lib/issueRef";
 import { EstimateSumText, useEstimateUnit } from "./EstimateChip";
 import { tr, trx, listSep } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
+import { splitNote } from "../../lib/splitNote";
 
 /** たたんだかどうか（次に開いたときも同じ） */
 const FOLD_STORE = "task-analytics";
@@ -80,9 +82,16 @@ export function AnalyticsPanel({ scope, scopeText, stateOrder, onSelectIssue, ti
     return `var(--state-${(i >= 0 ? i : stateOrder.length + extra.indexOf(key)) % STATE_COLORS})`;
   };
 
+  // PC は、見れば分かるもの（何もないときの「なし」・数えている範囲・見出しのかっこの中）を出さない。かっこの中はツールチップへ（#313）
+  const lean = !isMobile;
+  const head = (text: string) => {
+    if (!lean) return <h5>{text}</h5>;
+    const { head: h, note } = splitNote(text);
+    return <h5 title={note ?? undefined}>{h}</h5>;
+  };
   const refs = (list: GitHubIssue[]) =>
     list.length === 0 ? (
-      <span className="analytics-muted">{tr("なし")}</span>
+      lean ? null : <span className="analytics-muted">{tr("なし")}</span>
     ) : (
       <>
         {list.slice(0, MAX_REFS).map((issue, k) => {
@@ -115,9 +124,9 @@ export function AnalyticsPanel({ scope, scopeText, stateOrder, onSelectIssue, ti
   return (
     <section className={`analytics${folded ? " analytics--folded" : ""}${compact ? " analytics--compact" : ""}`} aria-label={tr("分析")}>
       <div className="analytics-head">
-        <b>{title}</b>
+        <b title={!compact && lean ? scopeLabel : undefined}>{title}</b>
         {headExtra && <span className="analytics-head-extra">{headExtra}</span>}
-        {!compact && (
+        {!compact && !lean && (
           <span className="analytics-scope">
             {scopeLabel}
           </span>
@@ -147,7 +156,7 @@ export function AnalyticsPanel({ scope, scopeText, stateOrder, onSelectIssue, ti
             <div className="analytics-kpi">
               <div className="analytics-kpi-k">{tr("開いている")}</div>
               <div className="analytics-kpi-v">{a.open.length}</div>
-              {!compact && <div className="analytics-kpi-s"><EstimateSumText sum={a.openEstimate} /></div>}
+              {!compact && <div className="analytics-kpi-s"><EstimateSumText sum={a.openEstimate} notesInTitle={lean} /></div>}
             </div>
             <div className={`analytics-kpi${a.overdue.length ? " analytics-kpi--over" : ""}`}>
               <div className="analytics-kpi-k">{tr("期限切れ")}</div>
@@ -185,7 +194,7 @@ export function AnalyticsPanel({ scope, scopeText, stateOrder, onSelectIssue, ti
           {!compact && (
           <div className="analytics-charts">
             <div className="analytics-box">
-              <h5>{tr("状態ごと（件数）")}</h5>
+              {head(tr("状態ごと（件数）"))}
               {a.open.length === 0 ? (
                 <p className="analytics-muted">{tr("開いている Issue はありません")}</p>
               ) : (
@@ -203,7 +212,7 @@ export function AnalyticsPanel({ scope, scopeText, stateOrder, onSelectIssue, ti
                   </div>
                 </>
               )}
-              <h5>{tr("担当ごと（件数・見積もり）")}</h5>
+              {head(tr("担当ごと（件数・見積もり）"))}
               {a.people.length === 0 && <p className="analytics-muted">{tr("開いている Issue はありません")}</p>}
               {named.slice(0, MAX_PEOPLE).map((p) => (
                 <div key={p.login} className="analytics-person">
@@ -225,7 +234,7 @@ export function AnalyticsPanel({ scope, scopeText, stateOrder, onSelectIssue, ti
             </div>
 
             <div className="analytics-box">
-              <h5>{trx("{WEEKS} 週の流れ（作った数 と 閉じた数）", { WEEKS })}</h5>
+              {head(tr("{WEEKS} 週の流れ（作った数 と 閉じた数）", { WEEKS }))}
               <div className="analytics-weeks">
                 {a.weeks.map((w) => (
                   <div key={w.start} className="analytics-week" title={tr("{md} からの週: 作った {created} 件・閉じた {closed} 件", { md: md(w.start), created: w.created, closed: w.closed })}>

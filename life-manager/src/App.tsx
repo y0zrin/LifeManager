@@ -88,7 +88,7 @@ import { isEscape } from "./lib/keys";
 import { manualSection, openManual } from "./lib/manual";
 import { TodayCard } from "./components/common/TodayCard";
 import { motionOn, setMotionEnabled, stepDirection, withTransition } from "./lib/motion";
-import { tr, trx } from "./lib/i18n";
+import { tr, trx, jaOf } from "./lib/i18n";
 
 /** phone: スマホの下の帯での名前（長いものは \n で 2 行に。となりとくっつかないように） */
 type NavItem = { key: ViewType; icon: string; label: string; phone?: string };
@@ -1075,8 +1075,8 @@ function App() {
             : undefined
         }
       >
+        {/* アプリの名前は窓の題にあるので出さない。区分の見出しは線にする（名前は読み上げのために残す。#311） */}
         <div className="sidebar-top">
-          <div className="sidebar-title">Life Manager</div>
           {projectSelect}
         </div>
         <nav className="sidebar-nav">
@@ -1093,9 +1093,9 @@ function App() {
             className="sidebar-item sidebar-toggle"
             onClick={toggleSidebar}
             title={sidebarCollapsed ? tr("サイドバーを固定する（Ctrl+B）") : tr("サイドバーをたたむ（Ctrl+B）")}
+            aria-label={sidebarCollapsed ? tr("サイドバーを固定する（Ctrl+B）") : tr("サイドバーをたたむ（Ctrl+B）")}
           >
             <span className="sidebar-icon">{sidebarCollapsed ? "📌" : HIDE_ARROW[display.settings.sidebarPosition]}</span>
-            <span className="sidebar-label">{sidebarCollapsed ? tr("固定する") : tr("たたむ")}</span>
           </button>
         </div>
         {/* 一番下: ログインしているアカウント（押すとメニュー） */}
@@ -1121,8 +1121,8 @@ function App() {
                 <Buncho />
               </span>
             )}
-            {/* git の操作の結果は右下に出すので、リポジトリの画面では場所をツールバーにゆずる */}
-            {!(repoView && git.status) && <span className="status-text">{gh.status}</span>}
+            {/* git の操作の結果は右下に出すので、リポジトリの画面では場所をツールバーにゆずる。いつもの「接続済み」は出さない（#311） */}
+            {!(repoView && git.status) && jaOf(gh.status) !== "接続済み" && <span className="status-text">{gh.status}</span>}
             {view === "work" && workIssue && (
               <button type="button" className="btn-help" onClick={() => void askHelp(workIssue)} title={tr("チームの人を @ で呼んで、{title} にコメントを残します", { title: workIssue.title })}>
                 {trx("🆘<0> 助けを求める</0>", undefined, [<span className="btn-help-lb" />])}
@@ -1159,8 +1159,9 @@ function App() {
                 ？
               </button>
             )}
-            <button className="btn-sm topbar-kbd" onClick={() => { setShowPalette(true); }}>
-              Ctrl+K
+            <button className="btn-sm topbar-kbd" onClick={() => { setShowPalette(true); }}
+              title={tr("コマンドパレット（Ctrl+K）")} aria-label={tr("コマンドパレット（Ctrl+K）")}>
+              🔍
             </button>
           </div>
         </header>

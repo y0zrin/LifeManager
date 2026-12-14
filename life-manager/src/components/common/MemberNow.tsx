@@ -5,6 +5,7 @@ import { IN_PROGRESS_LABEL } from "../../lib/sprint";
 import { ago } from "../../lib/pulls";
 import { Avatar } from "./Avatar";
 import { tr, trx } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
 
 interface MemberNowProps {
   members: GitHubUser[];
@@ -58,9 +59,12 @@ export function MemberNow({ members, issues, events, me, onSelectIssue, onSelect
         <b>{tr("👥 メンバーの今")}</b>
       </div>
       <div className="mn-table" role="table">
-        <div className="mn-row mn-cols" role="row">
-          {trx("<0>メンバー</0><1>最後に動いた</1><2>進行中のタスク</2>", undefined, [<span role="columnheader" />, <span role="columnheader" title={tr("GitHub で最後に動いた時刻（プッシュ、Issue、コメント、プルリクなど）")} />, <span role="columnheader" />])}
-        </div>
+        {/* PC は、表の見出しの行を出さない（見れば分かる。#313） */}
+        {isMobile && (
+          <div className="mn-row mn-cols" role="row">
+            {trx("<0>メンバー</0><1>最後に動いた</1><2>進行中のタスク</2>", undefined, [<span role="columnheader" />, <span role="columnheader" title={tr("GitHub で最後に動いた時刻（プッシュ、Issue、コメント、プルリクなど）")} />, <span role="columnheader" />])}
+          </div>
+        )}
         {rows.map((r) => (
           <div key={r.user.login} className="mn-row" role="row">
             <span className="mn-who" role="cell">
@@ -79,13 +83,13 @@ export function MemberNow({ members, issues, events, me, onSelectIssue, onSelect
             <span
               className="mn-when"
               role="cell"
-              title={r.lastAt ? new Date(r.lastAt).toLocaleString() : events ? tr("最近の動きが見つかりません") : tr("読んでいます")}
+              title={r.lastAt ? `${tr("GitHub で最後に動いた時刻（プッシュ、Issue、コメント、プルリクなど）")}\n${new Date(r.lastAt).toLocaleString()}` : events ? tr("最近の動きが見つかりません") : tr("読んでいます")}
             >
               {r.lastAt ? ago(r.lastAt) : events ? "—" : "…"}
             </span>
             <span className="mn-doing" role="cell">
               {r.doing.length === 0 ? (
-                <span className="mn-none">{tr("なし")}</span>
+                isMobile ? <span className="mn-none">{tr("なし")}</span> : null
               ) : (
                 <>
                   {r.doing.slice(0, SHOWN).map((i) => (

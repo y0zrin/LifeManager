@@ -246,7 +246,6 @@
  "<0>組織 {login}</0><1>組織への招待（GitHub の画面で「Join」を押して参加します）</1>": "<0>Organization {login}</0><1>Organization invite (press \"Join\" on GitHub to join)</1>",
  "<0>線</0><1>ブランチごとに 1 本の線。いつ切られたかが分かります</1>": "<0>Lines</0><1>One line per branch. You can see when each branch was created</1>",
  "<0>置くファイル</0><1>{join}</1>": "<0>Files to add</0><1>{join}</1>",
- "<0>表示するタスク</0>{filterSelects}": "<0>Tasks shown</0>{filterSelects}",
  "<0>＋</0><1>新しいブランチを作成…</1>": "<0>＋</0><1>Create new branch…</1>",
  "<0>🎯 マイルストーンの期限</0><1>📓 日誌あり</1>": "<0>🎯 Milestone due date</0><1>📓 Journal written</1>",
  "<0>🎯</0><1>{title}</1><2>この日が期限</2>": "<0>🎯</0><1>{title}</1><2>Due this day</2>",
@@ -1229,6 +1228,7 @@
  "「連携サービス」→「ウェブフック」を選択": "Select \"Integrations\" → \"Webhooks\"",
  "「＋ プルリクを作る」でお願いを出す（Issue とつなげるとマージで閉じます）": "Send a request with \"＋ Create pull request\" (if it's linked to an Issue, merging closes the Issue)",
  "「＋ リリースを作る」でマイルストーンを選ぶと、閉じた Issue からノートができる（新しい機能・直した不具合）": "Choose a milestone in \"＋ Create release\" and notes are made from its closed Issues (new features, fixed bugs)",
+ "あと <0>{n}</0>": "<0>{n}</0> to go",
  "あと {days} 日": {
   "one": "{days} day left",
   "other": "{days} days left"
@@ -3104,6 +3104,7 @@
  "発表の資料を作る": "Make the presentation materials",
  "白": "White",
  "白と赤の夏まつり。ボードは金魚の泳ぐ水そう、机は風鈴のゆれる縁側。タスクを終えると「すくえた！」": "A white-and-red summer festival. The board is a tank of swimming goldfish and the desk is a veranda with a swaying wind chime. Finish a task and you get \"Scooped it!\"",
+ "目安 <0>{fmt}</0>": "Suggested <0>{fmt}</0>",
  "目安 {fmtMode} に対して {fmtMode2}": "{fmtMode2} against a guide of {fmtMode}",
  "目的と終わりの条件": "Goal and done criteria",
  "目盛り": "Scale",

@@ -26,6 +26,13 @@ type Filter = "open" | "merged" | "closed";
 const FILTERS: Filter[] = ["open", "merged", "closed"];
 const FILTER_LABELS: Record<Filter, string> = { open: tr("開いている"), merged: tr("マージ済み"), closed: tr("閉じた") };
 
+/** プルリクの流れ（スマホは右の欄に出し、PC は右の欄の title にする。#317） */
+const PULL_STEPS = () => [
+  tr("ブランチで作業してコミットとプッシュをする（作業をする）"),
+  tr("「＋ プルリクを作る」でお願いを出す（Issue とつなげるとマージで閉じます）"),
+  tr("チームの人が「変更されたファイル」を見て、承認・修正の依頼・コメント"),
+  tr("よければマージ。ブランチを片づけて完了"),
+];
 const inFilter = (s: PullStatus, f: Filter) => (f === "open" ? s === "open" || s === "draft" : s === f);
 
 interface PullsViewProps {
@@ -252,7 +259,8 @@ export function PullsView(props: PullsViewProps) {
         </div>
       </div>
 
-      <div className="pulls-detail">
+      {/* PC で何も選んでいないときは、流れの説明を出さず、右の欄の title にする（#317） */}
+      <div className="pulls-detail" title={!isMobile && selected === null ? PULL_STEPS().map((s, i) => `${i + 1}. ${s}`).join("\n") : undefined}>
         {selected !== null ? (
           <PullDetail
             key={selected}
@@ -270,13 +278,12 @@ export function PullsView(props: PullsViewProps) {
             onFixLocally={onFixLocally}
             onOpenRun={onOpenRun}
           />
-        ) : !isMobile ? null /* PC は、プルリクの流れの説明を出さない（#317） */ : (
+        ) : !isMobile ? null : (
           <div className="pulls-intro">
             <ol className="pulls-steps">
-              <li>{tr("ブランチで作業してコミットとプッシュをする（作業をする）")}</li>
-              <li>{tr("「＋ プルリクを作る」でお願いを出す（Issue とつなげるとマージで閉じます）")}</li>
-              <li>{tr("チームの人が「変更されたファイル」を見て、承認・修正の依頼・コメント")}</li>
-              <li>{tr("よければマージ。ブランチを片づけて完了")}</li>
+              {PULL_STEPS().map((s) => (
+                <li key={s}>{s}</li>
+              ))}
             </ol>
           </div>
         )}

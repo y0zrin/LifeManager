@@ -792,10 +792,12 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
             aria-selected={genre === g.key}
             className={`bd-tab${genre === g.key ? " on" : ""}${over === `@genre:${g.key}` && genre !== g.key ? " over" : ""}`}
             onClick={() => setGenre(g.key)}
+            title={isPhone ? undefined : g.about}
           >
             {g.icon} {g.label}
             <span className="bd-tab-n">{countOf(g.key)}</span>
-            <small>{dragging !== null && genre !== g.key ? tr("ここに落とすと移せます") : g.about}</small>
+            {/* PC は、区分の説明をツールチップへ。付箋を運んでいるあいだの知らせは出す（#315） */}
+            {(isPhone || (dragging !== null && genre !== g.key)) && <small>{dragging !== null && genre !== g.key ? tr("ここに落とすと移せます") : g.about}</small>}
           </button>
         ))}
       </div>
@@ -820,7 +822,12 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
                 <EstimateSumText sum={sumEstimates(list, unit)} showMissing={false} />
               </header>
               <div className="bd-notes">{list.map((issue) => slot(issue, "board"))}</div>
-              {list.length === 0 && addingTo !== col.key && <div className="bd-empty">{EMPTY_HINTS[col.key] ?? (isMobile ? tr("「移動」でここに移せます") : tr("ここへドラッグして貼ります"))}</div>}
+              {/* PC は、空の区画の文（どうすれば入るか）をツールチップへ。枠は残す（#315） */}
+              {list.length === 0 && addingTo !== col.key && (
+                <div className="bd-empty" title={isPhone ? undefined : EMPTY_HINTS[col.key] ?? (isMobile ? tr("「移動」でここに移せます") : tr("ここへドラッグして貼ります"))}>
+                  {isPhone ? EMPTY_HINTS[col.key] ?? (isMobile ? tr("「移動」でここに移せます") : tr("ここへドラッグして貼ります")) : null}
+                </div>
+              )}
               <AddHere look={look} open={addingTo === col.key} target={typeof milestone === "number" ? milestones.find((m) => m.number === milestone)?.title ?? null : null} onOpen={() => setAddingTo(col.key)} onClose={() => setAddingTo((cur) => (cur === col.key ? null : cur))} onAdd={(title) => addTask(col, title)} />
             </section>
           );
@@ -843,11 +850,14 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
           >
             {deskOpen ? tr("▼ たたむ") : tr("▲ 広げる")}
           </button>
-          <div className="bd-desk-name">
+          {/* PC は「自分の担当 2」をツールチップへ（付箋が並んでいる。#315） */}
+          <div className="bd-desk-name" title={isPhone ? undefined : `${desk.count} ${myIssues.length}`}>
             <b>{desk.name}</b>
-            <small>
-              {desk.count} {myIssues.length}
-            </small>
+            {isPhone && (
+              <small>
+                {desk.count} {myIssues.length}
+              </small>
+            )}
           </div>
           <div className={`bd-desk-items${deskOpen ? ` look-${look}` : ""}`}>
             {myIssues.length === 0 && <span className="bd-desk-empty">{desk.empty}</span>}

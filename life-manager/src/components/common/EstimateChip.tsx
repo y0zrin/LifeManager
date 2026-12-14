@@ -35,7 +35,9 @@ export function EstimateSumText({ sum, showMissing = true, notesInTitle = false 
       tr("見積もりのある {counted} 件の合計（{name}）", { counted: sum.counted, name: UNITS[sum.unit].name }),
       showMissing && sum.missing > 0 ? tr("（見積もりなし {missing} 件）", { missing: sum.missing }) : null,
       sum.other > 0 ? tr("（単位の違う見積もり {other} 件は数えていません）", { other: sum.other }) : null,
-    ].filter(Boolean);
+    ]
+      .filter((s): s is string => !!s)
+      .map((s) => s.replace(/^[（(]\s*(.*?)\s*[）)]$/, "$1"));
     return sum.counted > 0 ? (
       <span className="est-sum" title={notes.join("\n")}>
         {trx("見積 {formatEstimate}", { formatEstimate: formatEstimate(sum.total, sum.unit) })}

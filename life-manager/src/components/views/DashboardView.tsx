@@ -6,7 +6,7 @@ import { TaskFilterButton, TaskFilterChips, TaskFilterGroups, clearAll, filterCo
 import { MobileSheet, SheetRow } from "../common/MobileSheet";
 import { isMobile } from "../../lib/platform";
 import { SavedViewsMenu } from "../common/SavedViewsMenu";
-import { EstimatePicker, EstimateSumText, useEstimateUnit } from "../common/EstimateChip";
+import { EstimatePicker, EstimateSumText, estimateTotalText, useEstimateUnit } from "../common/EstimateChip";
 import { BulkBar, type BulkAction } from "../common/BulkBar";
 import { IssueIndexContext } from "../common/SubIssueMarks";
 import { TemplatePicker } from "../common/TemplatePicker";
@@ -650,13 +650,13 @@ export function DashboardView({
 
   return (
     // 表のときは、列が入るように横いっぱいに使う
-    <div className={`content${splitActive ? " task-split-page" : mode === "table" ? " task-table-page" : ""}`}>
+    <div className={`content${splitActive ? " task-split-page" : mode === "table" ? " task-table-page" : ""}${selecting ? " task-picking" : ""}`}>
       {/* 検索・絞り込み（メモの投入は、画面の下の角の 📝 か Ctrl+M から）。スマホは検索・絞り込み・＋ だけにして、ほかは下から出る板へ */}
       <div className={`toolbar task-toolbar${isMobile ? " m-compact" : ""}`}>
         <div className="search-bar">
           <input value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={tr("Issue を検索...")}
+            placeholder={isMobile ? tr("Issue を検索...") : tr("検索")}
             className="search-input" />
           {searchQuery && (
             <button className="search-clear" onClick={() => setSearchQuery("")}>×</button>
@@ -681,22 +681,29 @@ export function DashboardView({
             </button>
           ))}
         </span>
-        <select value={group} className="select-sm" aria-label={tr("まとめる")} onChange={(e) => changeGroup(e.target.value as GroupKey)}>
-          {(Object.keys(GROUP_LABELS) as GroupKey[]).map((k) => (
-            <option key={k} value={k}>{trx("まとめる: {GROUP_LABELS}", { GROUP_LABELS: GROUP_LABELS[k] })}</option>
-          ))}
-        </select>
-        <select value={sortKey} className="select-sm" aria-label={tr("並び")} onChange={(e) => changeSort(e.target.value as SortKey)}>
-          {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
-            <option key={k} value={k}>{trx("並び: {SORT_LABELS}", { SORT_LABELS: SORT_LABELS[k] })}</option>
-          ))}
-        </select>
-        <SavedViewsMenu views={savedViews} current={currentView} onApply={applyView} onSave={onSaveViews} milestoneTitle={milestoneTitle} />
-        <span className="issue-count task-list-count">
+        {/* 並び・まとめる・保存した見方は「見方 ▾」の 1 つに（#311） */}
+        <SavedViewsMenu views={savedViews} current={currentView} onApply={applyView} onSave={onSaveViews} milestoneTitle={milestoneTitle}
+          extra={
+            <>
+              <span>{tr("並び")}</span>
+              <select value={sortKey} className="select-sm" aria-label={tr("並び")} onChange={(e) => changeSort(e.target.value as SortKey)}>
+                {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+                  <option key={k} value={k}>{SORT_LABELS[k]}</option>
+                ))}
+              </select>
+              <span>{tr("まとめる")}</span>
+              <select value={group} className="select-sm" aria-label={tr("まとめる")} onChange={(e) => changeGroup(e.target.value as GroupKey)}>
+                {(Object.keys(GROUP_LABELS) as GroupKey[]).map((k) => (
+                  <option key={k} value={k}>{GROUP_LABELS[k]}</option>
+                ))}
+              </select>
+            </>
+          } />
+        {/* 見積の合計は、件数の title へ */}
+        <span className="issue-count task-list-count" title={estimateTotalText(sumEstimates(filteredIssues, unit))}>
           {trx("{length} 件", { length: filteredIssues.length })}
-          <EstimateSumText sum={sumEstimates(filteredIssues, unit)} showMissing={false} />
         </span>
-        <button onClick={onRefresh} className="btn-sm">{tr("更新")}</button>
+        <button onClick={onRefresh} className="btn-sm" title={tr("更新")} aria-label={tr("更新")}>↻</button>
         <button onClick={() => setShowIssueForm(!showIssueForm)} className="btn-sm">
           {showIssueForm ? "×" : tr("+ イシュー作成")}
         </button>
@@ -918,7 +925,7 @@ export function DashboardView({
           </div>
           <div className="task-split-grip" role="separator" aria-orientation="vertical" title={tr("ドラッグで幅を変える")} onMouseDown={startDrag} />
           <div className="task-split-detail">
-            {detail ?? <p className="task-split-empty">{tr("タスクを選ぶとここに詳細が出ます（↑↓ で上下のタスクへ）")}</p>}
+            {detail}
           </div>
         </div>
       ) : (

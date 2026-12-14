@@ -14,16 +14,25 @@ export function useEstimateUnit(): EstimateUnit {
   return useContext(EstimateUnitContext);
 }
 
-/** カードの「📏 3pt」の印（ラベル「見積:3pt」の代わりに出す）。plain なら「3pt」だけ（表の列） */
-export function EstimateChip({ issue, plain = false }: { issue: GitHubIssue; plain?: boolean }) {
+/**
+ * カードの「📏 3pt」の印（ラベル「見積:3pt」の代わりに出す）。plain なら「3pt」だけ（表の列。ないときは「—」）。
+ * bare なら「3pt」だけで、ないときは出さない（タスク一覧のカード。#311）
+ */
+export function EstimateChip({ issue, plain = false, bare = false }: { issue: GitHubIssue; plain?: boolean; bare?: boolean }) {
   const e = estimateOf(issue);
   if (!e) return plain ? <span className="tt-muted">—</span> : null;
   const text = formatEstimate(e.value, e.unit);
   return (
     <span className="est-chip" title={tr("見積もり {text}", { text })}>
-      {plain ? text : `📏 ${text}`}
+      {plain || bare ? text : `📏 ${text}`}
     </span>
   );
+}
+
+/** 「見積 8pt」の文（title に入れる。PC のタスク一覧の件数。#311）。数えたものがなければ undefined */
+export function estimateTotalText(sum: EstimateSum): string | undefined {
+  if (sum.counted === 0) return undefined;
+  return tr("見積 {formatEstimate}", { formatEstimate: formatEstimate(sum.total, sum.unit) });
 }
 
 /** まとまり・列・一覧の「見積 8pt」。数えたものが 1 件もなければ出さない */

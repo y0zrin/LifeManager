@@ -1576,7 +1576,6 @@
  "まとめ": "Summary",
  "まとめて変える": "Bulk edit",
  "まとめる": "Group by",
- "まとめる: {GROUP_LABELS}": "Group by: {GROUP_LABELS}",
  "まるごと{sideLabel}にする": "Use {sideLabel} for the whole file",
  "まるごと今のブランチの方に…": "Use current branch for whole file…",
  "まるごと取り込む側に…": "Use incoming side for whole file…",
@@ -1794,7 +1793,6 @@
  "タスク:": "Tasks:",
  "タスクの名前": "Task name",
  "タスクの期間": "Task period",
- "タスクを選ぶとここに詳細が出ます（↑↓ で上下のタスクへ）": "Select a task to see its details here (↑↓ to move between tasks)",
  "タスク一覧": "Task list",
  "タスク更新エラー: ": "Task update error: ",
  "タスク（GitHub の Issue）と git の作業をひとつの画面で。": "Tasks (GitHub Issues) and git work, on one screen.",
@@ -2291,7 +2289,6 @@
  "両方を残す（右 → 左の順）": "Keep both (right → left)",
  "両方を残す（左 → 右の順）": "Keep both (left → right)",
  "並び": "Sort",
- "並び: {SORT_LABELS}": "Sort: {SORT_LABELS}",
  "中": "Medium",
  "中止する": "Abort",
  "中身": "Details",
@@ -2635,7 +2632,6 @@
  "名前（場所）を変えたファイル": "Renamed or moved file",
  "名前（英数字・ハイフン・ドット・アンダースコア）": "Name (letters, numbers, hyphens, dots, underscores)",
  "困っていること": "What you're stuck on",
- "固定する": "Pin",
  "固定をやめます（Esc か、何もない所を押しても外れます）": "Unpin (pressing Esc or clicking an empty area also unpins)",
  "報酬 {formatEstimate}": "Reward {formatEstimate}",
  "場所": "Location",
@@ -3686,5 +3682,15 @@
   "other": "🤖 {length} automatic commits by the app <0>{appCommitBreakdown}</0>"
  },
  "🧩 サブイシュー": "🧩 Sub-issues",
- "🪶 文机": "🪶 Writing desk"
+ "🪶 文机": "🪶 Writing desk",
+ "コマンドパレット（Ctrl+K）": "Command palette (Ctrl+K)",
+ "期限 {date}（{from}）を過ぎています": "Past the due date {date} ({from})",
+ "{days} 日超過": {
+  "one": "{days} day overdue",
+  "other": "{days} days overdue"
+ },
+ "期限 {date}（{from}）": "Due {date} ({from})",
+ "並び・まとめる・保存した見方": "Sort, group and saved views",
+ "見方": "View",
+ "検索": "Search"
 }

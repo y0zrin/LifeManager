@@ -14,6 +14,7 @@ import { countOf } from "../../lib/count";
 import { commentPreview } from "../../lib/help";
 import { branchNameFor, rememberWorkBranch, workBranchOf } from "../../lib/branchName";
 import { tr, trx } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
 
 /** コミット欄の書きかけ（画面を切り替えても消えないよう、App で持つ） */
 export interface CommitDraft {
@@ -858,7 +859,7 @@ function Workspace({
             <Fragment key={n}>
               {n === 4 && (
                 <li className="w-steps-loop" title={tr("完了にするまで、② 作業報告と ③ コミット・プッシュをくり返します")}>
-                  {trx("↻<0> 完了までくり返す</0>", undefined, [<span className="w-loop-lb" />])}
+                  {isMobile ? trx("↻<0> 完了までくり返す</0>", undefined, [<span className="w-loop-lb" />]) : "↻"}
                 </li>
               )}
               <li>
@@ -1023,7 +1024,9 @@ function Workspace({
           ) : changeCount === 0 ? (
             <span className="w-cp-none">{tr("変更はありません")}</span>
           ) : (
-            <span className="w-cp-none">{trx("変更にチェックを入れ、要約を書いて「コミットしてプッシュ」（<0>git add</0> → <1>git commit</1> → <2>git push</2>）", undefined, [<code />, <code />, <code />])}</span>
+            isMobile ? (
+              <span className="w-cp-none">{trx("変更にチェックを入れ、要約を書いて「コミットしてプッシュ」（<0>git add</0> → <1>git commit</1> → <2>git push</2>）", undefined, [<code />, <code />, <code />])}</span>
+            ) : null // PC は説明の文を出さない（「コミットしてプッシュ」のボタンのツールチップにある。#314）
           )}
         </span>
       </div>
@@ -1108,11 +1111,14 @@ type StepButton = { label: string; run: () => void; primary?: boolean };
 function StepPanel({ n, current, hint, status, buttons, busy }: { n: number; current: boolean; hint: ReactNode; status: string | null; buttons: StepButton[]; busy: boolean }) {
   return (
     <div className="w-step-panel">
-      <h4 className="w-step-title">
-        <i>{n}</i>
-        {STEP_NAMES[n - 1]}
-        {!current && status && <span className="w-step-status">{status}</span>}
-      </h4>
+      {/* PC は、上の手順の並びと同じ見出しを出さない（ほかの段の状態があるときだけ出す。#314） */}
+      {(isMobile || (!current && status)) && (
+        <h4 className="w-step-title">
+          <i>{n}</i>
+          {STEP_NAMES[n - 1]}
+          {!current && status && <span className="w-step-status">{status}</span>}
+        </h4>
+      )}
       {hint && <p className="hint">{hint}</p>}
       {buttons.length > 0 && (
         <div className="w-step-actions">
@@ -1238,9 +1244,12 @@ function IssueStep({ issues, milestones, owner, repo, issue, closedIssue, choice
 
   return (
     <div className="w-issue-step">
-      <h4 className="w-step-title">
-        {trx("<0>1</0>作業を選ぶ", undefined, [<i />])}
-      </h4>
+      {/* PC は、上の手順の並びと同じ見出しを出さない（#314） */}
+      {isMobile && (
+        <h4 className="w-step-title">
+          {trx("<0>1</0>作業を選ぶ", undefined, [<i />])}
+        </h4>
+      )}
       {note && (
         <div className="w-step-note">
           <span className="w-step-note-text">{note}</span>
@@ -1324,7 +1333,8 @@ function IssueStep({ issues, milestones, owner, repo, issue, closedIssue, choice
                 <span className="wi-t">{i.title}</span>
                 {inProgress(i) && <span className="w-issue-chip">{tr("進行中")}</span>}
                 <span className={`w-issue-who${mine(i) ? " mine" : ""}`}>{mine(i) ? tr("自分") : who.length > 0 ? tr("担当: {join}", { join: who.join(tr("・")) }) : tr("担当なし")}</span>
-                {i.milestone && <span className="wi-m">🎯 {i.milestone.title}</span>}
+                {/* PC は、マイルストーンで絞っているときは出さない（どの行も同じ。#314） */}
+                {i.milestone && (isMobile || ms === "all") && <span className="wi-m">🎯 {i.milestone.title}</span>}
                 <span className="w-issue-go">{chosen ? tr("今の作業") : mine(i) ? tr("始める") : tr("自分に割り当てて始める")}</span>
               </button>
               {picking === i.number && (
@@ -1466,9 +1476,11 @@ function ReportStep({ issue, onOpenIssue, onListComments, onComment, onReported,
   if (!issue) {
     return (
       <div className="w-step-panel">
-        <h4 className="w-step-title">
-          {trx("<0>2</0>作業報告", undefined, [<i />])}
-        </h4>
+        {isMobile && (
+          <h4 className="w-step-title">
+            {trx("<0>2</0>作業報告", undefined, [<i />])}
+          </h4>
+        )}
         <p className="hint">{tr("先に ① で、取り組む Issue を選びます。")}</p>
         <div className="w-step-actions">
           <button type="button" className="btn-primary" onClick={onPickIssue}>
@@ -1500,9 +1512,11 @@ function ReportStep({ issue, onOpenIssue, onListComments, onComment, onReported,
   const past = (comments ?? []).slice(-PAST_REPORTS);
   return (
     <div className="w-step-panel w-report">
-      <h4 className="w-step-title">
-        {trx("<0>2</0>作業報告", undefined, [<i />])}
-      </h4>
+      {isMobile && (
+        <h4 className="w-step-title">
+          {trx("<0>2</0>作業報告", undefined, [<i />])}
+        </h4>
+      )}
       <div className="w-issue-now">
         {trx("<0>今の作業</0><1>#{number}</1><2>{title}</2>", { number: issue.number, title: issue.title }, [<span className="w-issue-now-k" />, <span className="wi-num" />, <span className="wi-t" />])}
         <span className="wi-actions">
@@ -1808,7 +1822,13 @@ function CommitForm({
       )}
       {hasConflicts && <p className="w-form-note">{tr("競合しているファイルを直して、ステージしてからコミットします")}</p>}
       <div className="dr-actions">
-        <button type="button" className="btn-primary" disabled={blocked || !st.branch} onClick={() => onCommit(messages, true)}>
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={blocked || !st.branch}
+          onClick={() => onCommit(messages, true)}
+          title={tr("変更にチェックを入れ、要約を書いて「コミットしてプッシュ」（<0>git add</0> → <1>git commit</1> → <2>git push</2>）").replace(/<\/?\d+>/g, "")}
+        >
           {tr("コミットしてプッシュ")}
         </button>
         <button type="button" className="btn-sm" disabled={blocked} onClick={() => onCommit(messages, false)}>

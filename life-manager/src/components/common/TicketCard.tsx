@@ -11,6 +11,8 @@ import { labelValueText } from "../../lib/i18n";
 interface TicketCardProps {
   issue: GitHubIssue;
   onSelect: (n: number) => void;
+  /** 見れば分かるものを出さない（PC のマイルストーンの画面。マイルストーン名〔どのカードも同じ〕と「種別:イシュー」。#314） */
+  lean?: boolean;
 }
 
 /** カードに出すラベルの値（分類を外す。「種別:メモ」なら「メモ」を訳したもの） */
@@ -20,7 +22,7 @@ function labelShown(name: string): string {
   return name.includes(":") ? name.split(":")[1] : name;
 }
 
-export function TicketCard({ issue, onSelect }: TicketCardProps) {
+export function TicketCard({ issue, onSelect, lean = false }: TicketCardProps) {
   // Priority detection
   const priorityLabel = issue.labels.find((l) => l.name.startsWith("優先:"));
   const priorityColor = priorityLabel?.name === "優先:高" ? "var(--accent-red)"
@@ -30,7 +32,7 @@ export function TicketCard({ issue, onSelect }: TicketCardProps) {
 
   // Category labels (セクション, 種別 - exclude 状態 and 優先 since shown elsewhere。見積もりは下の「📏 3」で出す)
   const displayLabels = issue.labels.filter(
-    (l) => !l.name.startsWith("状態:") && !l.name.startsWith("優先:") && !l.name.startsWith(ESTIMATE_PREFIX)
+    (l) => !l.name.startsWith("状態:") && !l.name.startsWith("優先:") && !l.name.startsWith(ESTIMATE_PREFIX) && !(lean && l.name === "種別:イシュー")
   );
 
   // Todo progress
@@ -70,7 +72,7 @@ export function TicketCard({ issue, onSelect }: TicketCardProps) {
 
       {/* Meta row: milestone, due date, todo progress, comments */}
       <div className="ticket-meta">
-        {issue.milestone && (
+        {issue.milestone && !lean && (
           <span className="ticket-meta-item" title={issue.milestone.title}>
             🎯 {issue.milestone.title}
           </span>

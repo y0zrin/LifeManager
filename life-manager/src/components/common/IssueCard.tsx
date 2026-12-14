@@ -10,9 +10,10 @@ import { DueChip } from "./DueChip";
 import { EstimateChip } from "./EstimateChip";
 import { issueRef } from "../../lib/issueRef";
 import { ESTIMATE_PREFIX } from "../../lib/estimate";
+import { cardLabels, statusChoices } from "../../lib/labels";
 import { Avatar } from "./Avatar";
 import { isMobile } from "../../lib/platform";
-import { tr, localeTag } from "../../lib/i18n";
+import { tr, localeTag, labelValueText } from "../../lib/i18n";
 
 export function IssueCard({
   issue,
@@ -106,6 +107,54 @@ export function IssueCard({
 
   // 送っているあいだ・送れなかった仮の Issue（まだ番号がない）: 押しても開かない
   const unsent = isUnsent(issue);
+  // PC は、見れば分かるものを出さない（作った日・本文・絵文字。操作は題の行へ。#311）。スマホは今のまま
+  const lean = !isMobile;
+  const showActions = !picking && !unsent;
+  // 状態の選択を出すときは、状態のラベルを並べない（選択の欄に今の状態が出る）
+  const statusInline = lean && showActions && issue.state === "open";
+
+  // 操作（完了・再開・昇華・状態）。PC は小さくして題の行の右に置く（ボタンは記号だけ。名前は title と aria-label）
+  const actions = (
+    <div className={`issue-card-actions${lean ? " issue-card-actions--inline" : ""}`}>
+      {issue.state === "open" ? (
+        <button className="btn-sm" onClick={(e) => finish(e.currentTarget)} disabled={leaving !== "none"}
+          title={lean ? tr("完了") : undefined} aria-label={lean ? tr("完了") : undefined}>{lean ? "✓" : tr("完了")}</button>
+      ) : (
+        <button className="btn-sm" onClick={() => onReopen(issue.number)}
+          title={lean ? tr("再開") : undefined} aria-label={lean ? tr("再開") : undefined}>{lean ? "↺" : tr("再開")}</button>
+      )}
+      {isMemo && issue.state === "open" && (
+        <button className="btn-sm" onClick={() => onPromote(issue.number)}
+          title={lean ? tr("昇華") : undefined} aria-label={lean ? tr("昇華") : undefined}>{lean ? "⤴" : tr("昇華")}</button>
+      )}
+      {issue.state === "open" && (lean ? (
+        <select
+          className="btn-sm"
+          value={currentStatus}
+          onChange={(e) => onStatusChange(issue.number, e.target.value)}
+          aria-label={tr("状態")}
+          style={{ fontSize: "var(--font-xs)" }}
+        >
+          {statusChoices(currentStatus).map((c) => (
+            <option key={c.value} value={c.value} disabled={c.disabled}>{c.value ? labelValueText(c.value) : tr("状態")}</option>
+          ))}
+        </select>
+      ) : (
+        <select
+          className="btn-sm"
+          value={currentStatus}
+          onChange={(e) => onStatusChange(issue.number, e.target.value)}
+          style={{ fontSize: "var(--font-xs)" }}
+        >
+          <option value="">{tr("状態変更...")}</option>
+          <option value="状態:未整理">{tr("未整理")}</option>
+          <option value="状態:進行中">{tr("進行中")}</option>
+          <option value="状態:ブロック">{tr("ブロック")}</option>
+          <option value="状態:いつか">{tr("いつか")}</option>
+        </select>
+      ))}
+    </div>
+  );
 
   function handleCardClick(e: React.MouseEvent) {
     if (unsent) return;
@@ -116,7 +165,7 @@ export function IssueCard({
 
   return (
     <div ref={cardRef}
-      className={`issue-card${depth > 0 ? " issue-card--child" : ""}${picked ? " issue-card--picked" : ""}${selected ? " issue-card--selected" : ""}${fresh ? " issue-card--fresh" : ""}${leaving !== "none" ? " issue-card--done" : ""}${leaving === "shrink" ? " issue-card--leaving" : ""}${issue._sending ? " issue-card--sending" : ""}${issue._failed ? " issue-card--failed" : ""}`}
+      className={`issue-card${lean ? " issue-card--lean" : ""}${depth > 0 ? " issue-card--child" : ""}${picked ? " issue-card--picked" : ""}${selected ? " issue-card--selected" : ""}${fresh ? " issue-card--fresh" : ""}${leaving !== "none" ? " issue-card--done" : ""}${leaving === "shrink" ? " issue-card--leaving" : ""}${issue._sending ? " issue-card--sending" : ""}${issue._failed ? " issue-card--failed" : ""}`}
       onClick={handleCardClick} data-issue={issue.number}
       style={{
         cursor: (onSelect || picking) && !unsent ? "pointer" : "default",
@@ -137,26 +186,28 @@ export function IssueCard({
           <strong>{issue.title}</strong>
           <IssueSendState issue={issue} />
           {issue.milestone && (
-            <span style={{ color: "var(--text-muted)", fontSize: "var(--font-xs)", marginLeft: "8px" }}>
-              📌 {issue.milestone.title}
+            <span style={{ color: "var(--text-muted)", fontSize: "var(--font-xs)", marginLeft: "8px" }}
+              title={lean ? tr("マイルストーン") : undefined}>
+              {lean ? issue.milestone.title : `📌 ${issue.milestone.title}`}
             </span>
           )}
           <SubIssueBadge issue={issue} />
-          <DueChip issue={issue} />
-          <EstimateChip issue={issue} />
+          <DueChip issue={issue} compact={lean} />
+          <EstimateChip issue={issue} bare={lean} />
         </div>
-        <span className="issue-card-date">{dateStr}</span>
+        {lean ? showActions && actions : <span className="issue-card-date">{dateStr}</span>}
       </div>
 
-      {excerpt && (
+      {!lean && excerpt && (
         <p className="issue-card-body">
           {excerpt.length > (isMobile ? 70 : 120) ? excerpt.substring(0, isMobile ? 70 : 120) + "..." : excerpt}
         </p>
       )}
 
       {todoTotal > 0 && (
-        <div data-todo-progress style={{ fontSize: "var(--font-xs)", color: "var(--text-muted)", margin: "4px 0" }}>
-          {isMobile ? "☑" : tr("タスク:")} {todoDone}/{todoTotal}
+        <div data-todo-progress style={{ fontSize: "var(--font-xs)", color: "var(--text-muted)", margin: "4px 0" }}
+          title={lean ? `${tr("タスク:")} ${todoDone}/${todoTotal}` : undefined}>
+          {isMobile ? "☑ " : ""}{todoDone}/{todoTotal}
           <div style={{ width: "100px", height: "4px", background: "var(--border-default)", borderRadius: "2px", display: "inline-block", marginLeft: "6px", verticalAlign: "middle" }}>
             <div style={{ width: `${(todoDone / todoTotal) * 100}%`, height: "100%", background: "var(--accent-green)", borderRadius: "2px" }} />
           </div>
@@ -165,8 +216,8 @@ export function IssueCard({
 
       <div className="issue-card-labels">
         {/* 見積もりは上の「📏 3」で出すので、ラベルには並べない */}
-        {issue.labels.filter((l) => !l.name.startsWith(ESTIMATE_PREFIX)).map((l) => (
-          <LabelBadge key={l.name} name={l.name} color={l.color} short={isMobile} />
+        {(lean ? cardLabels(issue.labels, statusInline) : issue.labels.filter((l) => !l.name.startsWith(ESTIMATE_PREFIX))).map((l) => (
+          <LabelBadge key={l.name} name={l.name} color={l.color} short />
         ))}
         {issue.assignees && issue.assignees.length > 0 && (
           <span style={{ display: "inline-flex", alignItems: "center", gap: "2px", marginLeft: "4px" }}>
@@ -177,30 +228,7 @@ export function IssueCard({
         )}
       </div>
 
-      {!picking && !unsent && <div className="issue-card-actions">
-        {issue.state === "open" ? (
-          <button className="btn-sm" onClick={(e) => finish(e.currentTarget)} disabled={leaving !== "none"}>{tr("完了")}</button>
-        ) : (
-          <button className="btn-sm" onClick={() => onReopen(issue.number)}>{tr("再開")}</button>
-        )}
-        {isMemo && issue.state === "open" && (
-          <button className="btn-sm" onClick={() => onPromote(issue.number)}>{tr("昇華")}</button>
-        )}
-        {issue.state === "open" && (
-          <select
-            className="btn-sm"
-            value={currentStatus}
-            onChange={(e) => onStatusChange(issue.number, e.target.value)}
-            style={{ fontSize: "var(--font-xs)" }}
-          >
-            <option value="">{tr("状態変更...")}</option>
-            <option value="状態:未整理">{tr("未整理")}</option>
-            <option value="状態:進行中">{tr("進行中")}</option>
-            <option value="状態:ブロック">{tr("ブロック")}</option>
-            <option value="状態:いつか">{tr("いつか")}</option>
-          </select>
-        )}
-      </div>}
+      {!lean && showActions && actions}
     </div>
   );
 }

@@ -1162,7 +1162,6 @@
   background: repeating-linear-gradient(90deg, transparent 0 34px, #00000026 34px 36px), linear-gradient(180deg, #2e1e10, #22160b);
 }
 
-:root[data-theme="quest"] .sidebar-title,
 :root[data-theme="quest"] .topbar-title {
   font-family: var(--font-mincho);
   letter-spacing: 0.5px;
@@ -1288,13 +1287,6 @@ body {
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.sidebar-title {
-  color: var(--text-primary);
-  font-size: var(--font-xl);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .sidebar-top .project-select,
 .sidebar-top .repo-switcher {
   width: 100%;
@@ -1311,11 +1303,23 @@ body {
   padding: var(--space-sm) var(--space-xs);
 }
 
+/* 区分の見出し: 名前は出さず、1 ピクセルの線にする（名前は読み上げのために残す。#311） */
 .sidebar-group {
-  padding: var(--space-md) var(--space-sm) var(--space-xs);
-  color: var(--text-muted);
-  font-size: var(--font-xs);
+  flex: none;
+  height: 1px;
+  margin: var(--space-sm) var(--space-sm);
+  padding: 0;
+  overflow: hidden;
+  background: var(--border-subtle);
+  color: transparent;
+  font-size: 0;
   white-space: nowrap;
+}
+
+/* 一番上の区分は、上の欄の線とかさなるので、線を引かない */
+.sidebar-nav > .sidebar-group:first-child {
+  margin-top: 0;
+  background: transparent;
 }
 
 .sidebar-item {
@@ -2455,12 +2459,6 @@ body {
 .sb-top .sidebar-top .repo-switcher,
 .sb-bottom .sidebar-top .repo-switcher {
   width: 200px;
-}
-
-/* 横の帯では、アプリの名前は出さない（ウィンドウの題にある） */
-.sb-top .sidebar-title,
-.sb-bottom .sidebar-title {
-  display: none;
 }
 
 .sb-top .sidebar-nav,
@@ -4728,6 +4726,51 @@ html.vt-pick.vt-up::view-transition-new(task-detail) { animation-name: vt-from-t
   display: flex;
   gap: var(--space-xs);
   flex-wrap: wrap;
+}
+
+/* タスク一覧のカード（PC。#311）: 操作は小さくして題の行の右に置く */
+.issue-card-actions--inline {
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  margin: 0 0 0 var(--space-sm);
+}
+
+.issue-card-actions--inline .btn-sm {
+  min-height: 0;
+  height: 22px;
+  padding: 0 7px;
+  font-size: var(--font-xs);
+  line-height: 1;
+}
+
+.issue-card-actions--inline select.btn-sm {
+  padding-right: 18px;
+}
+
+/* 選ぶチェックボックスは、カードの左の余白に重ねて置き、乗せたとき・フォーカスのあるとき・選んだカード・何かを選んでいるあいだだけ見せる
+   （隠すのは opacity なので、Tab で届く。出しても字はずれない） */
+/* あとの方の「.issue-card { padding }」より強くする */
+.issue-card.issue-card--lean {
+  position: relative;
+  padding-left: 26px;
+}
+
+.issue-card--lean .issue-card-pick {
+  position: absolute;
+  top: 16px;
+  left: 7px;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  opacity: 0;
+}
+
+.issue-card--lean:hover .issue-card-pick,
+.issue-card--lean .issue-card-pick:focus-visible,
+.issue-card--lean.issue-card--picked .issue-card-pick,
+.task-picking .issue-card--lean .issue-card-pick {
+  opacity: 1;
 }
 
 /* --- Modal --- */
@@ -10165,12 +10208,6 @@ html.stage-still .desk-buncho::after {
   min-height: 0;
 }
 
-.task-split-empty {
-  margin: auto;
-  color: var(--text-muted);
-  font-size: var(--font-sm);
-}
-
 /* 右に詳細を出しているカード */
 .issue-card--selected {
   border-color: var(--accent-blue);
@@ -10858,6 +10895,22 @@ html.stage-still .desk-buncho::after {
   margin-bottom: var(--space-xs);
   color: var(--text-muted);
   font-size: var(--font-xs);
+}
+
+/* 「見方 ▾」の上の並び・まとめる（PC のタスク一覧。#311） */
+.views-menu-extra {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  margin-bottom: var(--space-sm);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--font-sm);
+}
+
+.views-menu-extra .select-sm {
+  width: 100%;
 }
 
 .views-menu-empty {

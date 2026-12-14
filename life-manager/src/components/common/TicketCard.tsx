@@ -6,12 +6,13 @@ import { DueChip } from "./DueChip";
 import { EstimateChip } from "./EstimateChip";
 import { ESTIMATE_PREFIX } from "../../lib/estimate";
 import { Avatar } from "./Avatar";
-import { labelValueText } from "../../lib/i18n";
+import { labelValueText, tr } from "../../lib/i18n";
 
 interface TicketCardProps {
   issue: GitHubIssue;
   onSelect: (n: number) => void;
-  /** 見れば分かるものを出さない（PC のマイルストーンの画面。マイルストーン名〔どのカードも同じ〕と「種別:イシュー」。#314） */
+  /** 見れば分かるものを出さない（PC のマイルストーンの画面。マイルストーン名〔どのカードも同じ〕と「種別:イシュー」を出さず、
+   *  期限・見積・チェックはタスク一覧のカード〔#311〕と同じ短い形にする。#314） */
   lean?: boolean;
 }
 
@@ -43,7 +44,7 @@ export function TicketCard({ issue, onSelect, lean = false }: TicketCardProps) {
 
   return (
     <div
-      className="ticket-card"
+      className={`ticket-card${lean ? " ticket-card--lean" : ""}`}
       onClick={() => onSelect(issue.number)}
       style={{ borderLeft: `3px solid ${priorityColor}` }}
     >
@@ -77,11 +78,12 @@ export function TicketCard({ issue, onSelect, lean = false }: TicketCardProps) {
             🎯 {issue.milestone.title}
           </span>
         )}
-        <DueChip issue={issue} />
-        <EstimateChip issue={issue} />
+        <DueChip issue={issue} compact={lean} />
+        <EstimateChip issue={issue} bare={lean} />
         {todoTotal > 0 && (
-          <span className="ticket-meta-item">
-            ✅ {todoDone}/{todoTotal}
+          <span className="ticket-meta-item" title={lean ? `${tr("タスク:")} ${todoDone}/${todoTotal}` : undefined}>
+            {lean ? "" : "✅ "}
+            {todoDone}/{todoTotal}
           </span>
         )}
         <SubIssueBadge issue={issue} />

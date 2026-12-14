@@ -656,7 +656,7 @@ export function DashboardView({
         <div className="search-bar">
           <input value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={tr("検索")}
+            placeholder={isMobile ? tr("Issue を検索...") : tr("検索")}
             className="search-input" />
           {searchQuery && (
             <button className="search-clear" onClick={() => setSearchQuery("")}>×</button>

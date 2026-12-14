@@ -1316,8 +1316,9 @@ body {
   white-space: nowrap;
 }
 
-/* 一番上の区分は、上の欄の線とかさなるので、線を引かない */
-.sidebar-nav > .sidebar-group:first-child {
+/* 縦のサイドバーの一番上の区分は、上の欄の線とかさなるので、線を引かない（横の帯では引く） */
+.sb-left .sidebar-nav > .sidebar-group:first-child,
+.sb-right .sidebar-nav > .sidebar-group:first-child {
   margin-top: 0;
   background: transparent;
 }

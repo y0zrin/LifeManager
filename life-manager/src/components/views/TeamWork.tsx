@@ -3,6 +3,8 @@ import type { GitHubUser } from "../../lib/types";
 import { Avatar } from "../common/Avatar";
 import { TEAM_PARTS, crossedStep, fillMissing, fmt, loadTeamSeen, roadOf, saveTeamSeen, sumTotals, teamTotals, type TeamSeen, type TeamTotals } from "../../lib/teamWork";
 import { tr, trx } from "../../lib/i18n";
+import { plainText } from "../../lib/splitNote";
+import { isMobile } from "../../lib/platform";
 
 interface TeamWorkProps {
   owner: string;
@@ -140,14 +142,19 @@ export function TeamWork({ owner, repo, team, motion, compact = false, onOpen }:
 
   return (
     <section className={`tw${reached && settled ? " reached" : ""}`} aria-label={tr("チームの仕事 これまでの合計 {fmt} 件", { fmt: fmt(total) })}>
+      {/* PC は「これまでの合計」「これまでにチームで積み重ねたこと」を、見出しのツールチップへ（#313） */}
       <div className="tw-head">
-        {trx("<0>チームの仕事</0><1>これまでの合計</1>", undefined, [<span className="tw-title" />, <span className="tw-sub" />])}
+        {isMobile ? (
+          trx("<0>チームの仕事</0><1>これまでの合計</1>", undefined, [<span className="tw-title" />, <span className="tw-sub" />])
+        ) : (
+          <span className="tw-title" title={tr("これまでにチームで積み重ねたこと")}>{tr("チームの仕事")}</span>
+        )}
         <span className="grow" />
         {facesNode}
       </div>
       <div className="tw-body">
         <div>
-          <div className="tw-lead">{tr("これまでにチームで積み重ねたこと")}</div>
+          {isMobile && <div className="tw-lead">{tr("これまでにチームで積み重ねたこと")}</div>}
           <div className="tw-num">
             {trx("<0>{fmt}</0><1>件</1>", { fmt: fmt(now) }, [<b />, <span />])}
           </div>
@@ -163,9 +170,16 @@ export function TeamWork({ owner, repo, team, motion, compact = false, onOpen }:
         <div className="tw-road">
           <div className="tw-road-top">
             <span>{fmt(road.from)}</span>
-            <span>
-              {trx("次の節目 <0>{fmt}</0> まで あと <1>{fmt2}</1>", { fmt: fmt(road.to), fmt2: fmt(Math.max(0, road.to - now)) }, [<b />, <b />])}
-            </span>
+            {/* PC は、次の節目が右の端の数なので、まんなかは「あと 216」だけ */}
+            {isMobile ? (
+              <span>
+                {trx("次の節目 <0>{fmt}</0> まで あと <1>{fmt2}</1>", { fmt: fmt(road.to), fmt2: fmt(Math.max(0, road.to - now)) }, [<b />, <b />])}
+              </span>
+            ) : (
+              <span title={plainText(tr("次の節目 <0>{fmt}</0> まで あと <1>{fmt2}</1>", { fmt: fmt(road.to), fmt2: fmt(Math.max(0, road.to - now)) }))}>
+                {trx("あと <0>{n}</0>", { n: fmt(Math.max(0, road.to - now)) }, [<b />])}
+              </span>
+            )}
             <span>{fmt(road.to)}</span>
           </div>
           <div className="tw-bar">

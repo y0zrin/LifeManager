@@ -140,7 +140,8 @@ export function AccountMenu({ login, onOpenTokens, onSignOut, onOpenAccounts }: 
         <Avatar url={report?.avatar_url} name={name} />
         <span className="account-who">
           <span className="account-name">{name}</span>
-          {expiry && (
+          {/* 期限は、近いとき・切れているときだけ出す（いつもはメニューの中で見る。#311） */}
+          {expiry && warn && (
             <span className={`account-sub${warn ? " warn" : ""}`}>
               {expiry.days < 0 ? tr("期限 {date}（切れています）", { date: shortDate }) : tr("期限 {date}（あと {days} 日）", { date: shortDate, days: expiry.days })}
             </span>

@@ -180,7 +180,8 @@ export function InsightsView({ issues, closedIssues, milestones, labels, collabo
         <div className="toolbar insights-filters m-compact">{mobileFilter}</div>
       ) : (
         <div className="toolbar insights-filters">
-          {trx("<0>表示するタスク</0>{filterSelects}", { filterSelects }, [<span className="insights-filter-label" />])}
+          {/* 絞り込みの左の「表示するタスク」の字は出さない（選択の欄に「マイルストーン: 全て」と出る。#313） */}
+          {filterSelects}
           {(milestone !== "all" || assignee !== "all" || domain !== "all") && (
             <button type="button" className="link-button" onClick={() => change(ALL)}>{tr("すべて表示する")}</button>
           )}

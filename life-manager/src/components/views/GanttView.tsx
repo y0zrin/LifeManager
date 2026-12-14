@@ -926,7 +926,7 @@ export function GanttView({
               fontWeight: 600,
               flexShrink: 0,
             }}>
-              Issue
+              {/* 見出しの「Issue」は出さない（行を見れば分かる。#316） */}
             </div>
             {/* スクロール領域 */}
             <div ref={taskListRef} style={{ flex: 1, overflow: "hidden", position: "relative" }}>
@@ -978,9 +978,12 @@ export function GanttView({
                     {!task.startDate && !task.estimate && task.state === "open" && (
                       <span className="gantt-none">{tr("日程・見積もりなし")}</span>
                     )}
-                    <span style={{ color: "var(--text-faint)", flexShrink: 0, fontSize: "10px" }}>
-                      {task.progressValue}%
-                    </span>
+                    {/* 進みは、途中のときだけ出す（0% は始める前・100% は線で消してある。#316） */}
+                    {task.progressValue > 0 && task.progressValue < 100 && (
+                      <span style={{ color: "var(--text-faint)", flexShrink: 0, fontSize: "10px" }}>
+                        {task.progressValue}%
+                      </span>
+                    )}
                   </div>
                 );
               })}
@@ -1085,7 +1088,7 @@ export function GanttView({
           </div>
         </div>
         {/* 下の帯: 乗せた（固定した）タスクの詳しいことと、先行・後続（帯のそばのカードは矢印にかぶるので、ここに出す） */}
-        <div className={`gantt-info${links ? "" : " empty"}`}>
+        <div className={`gantt-info${links ? "" : " empty"}`} title={links ? undefined : tr("帯か左の一覧の行に乗せると、ここに先行と後続が出ます。")}>
           {links ? (
             <>
               <div className="gantt-info-head">
@@ -1143,11 +1146,7 @@ export function GanttView({
                 );
               })}
             </>
-          ) : (
-            <span>
-              {tr("帯か左の一覧の行に乗せると、ここに先行と後続が出ます。")}
-            </span>
-          )}
+          ) : null /* 乗せる前の説明は出さず、欄のツールチップにする。#316 */}
         </div>
         </div>
       )}

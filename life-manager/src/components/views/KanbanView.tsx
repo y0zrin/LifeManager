@@ -732,7 +732,8 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
     <div className="bd-view" ref={viewRef}>
       <div className={`bd-toolbar${isPhone ? " toolbar m-compact" : ""}`}>
         <div className="search-bar bd-search">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Issue を検索...")} className="search-input" />
+          {/* PC はタスク一覧（#312）と同じ「検索」 */}
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={isPhone ? tr("Issue を検索...") : tr("検索")} className="search-input" />
           {query && (
             <button className="search-clear" onClick={() => setQuery("")}>
               ×

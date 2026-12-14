@@ -20,6 +20,7 @@ import { PermissionPrompt } from "../actions/PermissionPrompt";
 import { PullDetail } from "../pulls/PullDetail";
 import { CreatePullDialog } from "../pulls/CreatePullDialog";
 import { tr, trx, listSep } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
 
 type Filter = "open" | "merged" | "closed";
 const FILTERS: Filter[] = ["open", "merged", "closed"];
@@ -162,7 +163,7 @@ export function PullsView(props: PullsViewProps) {
           ))}
         </div>
         <div className="pulls-search">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("題名・#番号・ブランチ・作った人で探す")} aria-label={tr("プルリクを探す")} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={isMobile ? tr("題名・#番号・ブランチ・作った人で探す") : tr("検索")} title={isMobile ? undefined : tr("題名・#番号・ブランチ・作った人で探す")} aria-label={tr("プルリクを探す")} />
           <button type="button" className="btn-sm" onClick={load} disabled={loading} title={tr("読み直す")}>
             {loading ? "…" : "↻"}
           </button>
@@ -219,7 +220,8 @@ export function PullsView(props: PullsViewProps) {
                     <span className="muted">#{p.number}</span> {p.title}
                   </div>
                   <div className="pr-item-meta">
-                    <span className={`pr-state s-${s}`}>{STATUS_LABELS[s]}</span>
+                    {/* PC は、タブと同じ状態（開いているタブの「開いている」など）を出さない。下書きは出す（#317） */}
+                    {(isMobile || s !== filter) && <span className={`pr-state s-${s}`}>{STATUS_LABELS[s]}</span>}
                     <span className="pr-branch" title={`${p.head} → ${p.base}`}>
                       {p.head} → {p.base}
                     </span>
@@ -268,7 +270,7 @@ export function PullsView(props: PullsViewProps) {
             onFixLocally={onFixLocally}
             onOpenRun={onOpenRun}
           />
-        ) : (
+        ) : !isMobile ? null /* PC は、プルリクの流れの説明を出さない（#317） */ : (
           <div className="pulls-intro">
             <ol className="pulls-steps">
               <li>{tr("ブランチで作業してコミットとプッシュをする（作業をする）")}</li>

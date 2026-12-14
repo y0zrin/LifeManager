@@ -33,6 +33,8 @@ import { DispatchDialog } from "../actions/DispatchDialog";
 import { PermissionPrompt } from "../actions/PermissionPrompt";
 import { WorkflowStarter } from "../actions/WorkflowStarter";
 import { tr, trx } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
+import { splitNote } from "../../lib/splitNote";
 
 type Tab = "stack" | "runs" | "workflows";
 const TABS: Tab[] = ["stack", "runs", "workflows"];
@@ -547,7 +549,8 @@ export function ActionsView({ owner, repo, actions, onOpenPull, focus, onFocusHa
                     {stack.fine.length > 0 && <i className="fine" style={{ flex: stack.fine.length }} />}
                   </div>
                   <div className="ac-legend">
-                    {LEVELS.map((l) => (
+                    {/* PC は 0 件の急ぎぐあいを出さない（#317） */}
+                    {LEVELS.filter((l) => isMobile || stack.counts[l.level] > 0).map((l) => (
                       <span key={l.level}>
                         <b className={`l${l.level}`}>
                           {l.icon} {stack.counts[l.level]}
@@ -574,8 +577,13 @@ export function ActionsView({ owner, repo, actions, onOpenPull, focus, onFocusHa
                     </button>
                   ))}
                   {stack.fine.length > 0 && (
-                    <button type="button" className="ac-fine" onClick={() => setShowFine((v) => !v)} aria-expanded={showFine}>
-                      {trx("✔ 問題なし {length}（最後の結果が成功）", { length: stack.fine.length })}<span className="grow" />
+                    // PC は「（最後の結果が成功）」をツールチップへ（#317）
+                    <button type="button" className="ac-fine" onClick={() => setShowFine((v) => !v)} aria-expanded={showFine}
+                      title={isMobile ? undefined : splitNote(tr("✔ 問題なし {length}（最後の結果が成功）", { length: stack.fine.length })).note ?? undefined}>
+                      {isMobile
+                        ? tr("✔ 問題なし {length}（最後の結果が成功）", { length: stack.fine.length })
+                        : splitNote(tr("✔ 問題なし {length}（最後の結果が成功）", { length: stack.fine.length })).head}
+                      <span className="grow" />
                       {showFine ? tr("▾ たたむ") : tr("▸ 見る")}
                     </button>
                   )}

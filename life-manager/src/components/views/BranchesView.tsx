@@ -17,6 +17,7 @@ import { decideSwipe, movedEnough } from "../../lib/swipe";
 import type { GitActions } from "../../hooks/useGitActions";
 import { BranchPicker } from "../git/BranchPicker";
 import { tr, trx, listSep } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
 import { usePopReveal } from "../../hooks/usePopReveal";
 
 interface BranchesViewProps {
@@ -59,13 +60,14 @@ const PEEK_PAGE = 0.86;
 /** 真ん中からの離れぐあい（ページ何枚分か）に合わせた薄さ。名前も履歴も同じ */
 const fade = (d: number) => Math.max(0, 1 - Math.min(1, Math.abs(d)) * 0.45 - Math.max(0, Math.abs(d) - 1) * 0.5);
 
-export function roleOf(e: BranchEntry, local: boolean): string {
+export function roleOf(e: BranchEntry, local: boolean, lean = false): string {
   const parts: string[] = [];
   if (e.isDefault) parts.push(tr("既定のブランチ"));
-  if (e.isCurrent) parts.push(tr("チェックアウト中"));
+  // lean（PC）: 今のブランチは上の帯に出ているので「チェックアウト中」を出さない。ほかに何もなければ空（#317）
+  if (e.isCurrent && !lean) parts.push(tr("チェックアウト中"));
   if (local && !e.onPc) parts.push(tr("GitHub にだけある"));
   if (local && e.onPc && !e.onGitHub) parts.push(tr("この PC にだけある"));
-  return parts.join(tr("・")) || tr("ブランチ");
+  return parts.join(tr("・")) || (lean ? "" : tr("ブランチ"));
 }
 
 /** ブランチ画面: ブランチごとのページを左右にスライドして見る。名前の帯はスライドに合わせて大きさが変わる。
@@ -283,7 +285,7 @@ export function BranchesView(props: BranchesViewProps) {
             );
           })}
         </div>
-        <div className="bv-role">{roleOf(entries[index], local)}</div>
+        <div className="bv-role">{roleOf(entries[index], local, !isMobile)}</div>
         <button
           type="button"
           className="bv-edge r"
@@ -509,8 +511,9 @@ const BranchPage = memo(function BranchPage({
                 {tr("⬆ GitHub にもう一度送る")}
               </button>
             )}
-            {/* 見ているブランチを、切り替えずにフェッチ・プル（作業フォルダは今のブランチのまま） */}
-            {local && actions && entry.onGitHub && (
+            {/* 見ているブランチを、切り替えずにフェッチ・プル（作業フォルダは今のブランチのまま）。
+                PC の今のブランチは、上の帯のフェッチ・プルと同じなので出さない（#317） */}
+            {local && actions && entry.onGitHub && (isMobile || !entry.isCurrent) && (
               <>
                 <button type="button" className="btn-sm" onClick={() => actions.fetchBranch(entry)} title={tr("git fetch origin {name}（GitHub の {name} を読むだけ）", { name: entry.name })}>
                   {tr("⟳ フェッチ")}

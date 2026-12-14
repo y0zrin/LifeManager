@@ -16,6 +16,7 @@ import type { BranchStyle } from "../../hooks/useDisplaySettings";
 import { BranchPicker } from "../git/BranchPicker";
 import { FlowingName } from "../common/FlowingName";
 import { tr, trx } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
 
 interface OverviewViewProps {
   history: GitHistory;
@@ -233,8 +234,9 @@ export function OverviewView(props: OverviewViewProps) {
   return (
     <div className="oview">
       <div className="o-bar">
-        <div className="mini-seg" role="radiogroup" aria-label={tr("ブランチの見せ方")}>
-          <span className="mini-seg-label">{tr("ブランチの見せ方")}</span>
+        <div className="mini-seg" role="radiogroup" aria-label={tr("ブランチの見せ方")} title={isMobile ? undefined : tr("ブランチの見せ方")}>
+          {/* PC は「ブランチの見せ方」の字をツールチップへ。凡例は、点に乗せたときのカードで分かるので出さない（#317） */}
+          {isMobile && <span className="mini-seg-label">{tr("ブランチの見せ方")}</span>}
           <button type="button" className={props.branchStyle === "label" ? "on" : ""} onClick={() => props.onBranchStyleChange("label")}>
             {tr("ラベル")}
           </button>
@@ -242,14 +244,14 @@ export function OverviewView(props: OverviewViewProps) {
             {tr("線")}
           </button>
         </div>
-        <span className="o-legend">
+        {isMobile && <span className="o-legend">
           <i className="lg-dot" /> {" "}{tr("コミット")}{" "} <i className="lg-merge" /> {" "}{tr("マージ")}{" "} <i className="lg-app" /> {" "}{tr("自動コミット（まとめ）")}
           {wip && (
             <>
               <i className="lg-wip" /> {" "}{tr("作業中")}
             </>
           )}
-        </span>
+        </span>}
         <span className="o-tools">
           <BranchPicker
             entries={entries}

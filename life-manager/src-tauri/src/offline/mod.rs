@@ -48,10 +48,10 @@ pub fn issue_ref(number: i64) -> String {
     }
 }
 
-/// お知らせの文。「{issue}」を番号にし、GitHub に作られた Issue ならリンクを付ける
+/// お知らせの文。「{issue}」を番号にし、GitHub に作られた Issue ならリンクを付ける（ローカルのプロジェクトは付けない）
 pub fn notice_text(notice: &Notice, owner: &str, repo: &str, number: i64) -> String {
     let text = notice.message.replace("{issue}", &issue_ref(number));
-    if notice.message.contains("{issue}") && number > 0 {
+    if notice.message.contains("{issue}") && number > 0 && !crate::local::is_local(owner) {
         format!("{}\nhttps://github.com/{}/{}/issues/{}", text, owner, repo, number)
     } else {
         text
@@ -69,8 +69,8 @@ pub async fn deliver_notice(app: &AppHandle, owner: &str, repo: &str, notice: &N
     }
 }
 
-/// 直接送れたときのお知らせ（画面への返事を待たせないよう、裏で出す）
-fn spawn_notice(app: &AppHandle, owner: &str, repo: &str, notice: Option<Notice>, number: i64) {
+/// 直接送れたときのお知らせ（画面への返事を待たせないよう、裏で出す。ローカルのプロジェクトは書けたあと。#335）
+pub fn spawn_notice(app: &AppHandle, owner: &str, repo: &str, notice: Option<Notice>, number: i64) {
     let Some(notice) = notice else { return };
     let (app, owner, repo) = (app.clone(), owner.to_string(), repo.to_string());
     tauri::async_runtime::spawn(async move {
@@ -900,6 +900,8 @@ mod tests {
         assert_eq!(notice_text(&notice, "o", "r", -1), "✅ 仮1 牛乳 を完了");
         let plain = Notice { message: "📋 ルーチンIssue作成: 日報".into(), channels: vec![] };
         assert_eq!(notice_text(&plain, "o", "r", 66), "📋 ルーチンIssue作成: 日報");
+        // ローカルのプロジェクトは GitHub にないので、リンクを付けない（#335）
+        assert_eq!(notice_text(&notice, crate::local::LOCAL_OWNER, "r", 66), "✅ #66 牛乳 を完了");
     }
 
     #[test]

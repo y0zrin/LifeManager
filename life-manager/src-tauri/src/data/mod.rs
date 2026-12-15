@@ -114,29 +114,38 @@ pub async fn create_issue(
 ) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::create_issue(app, c, owner, repo, title, body, labels, milestone, assignees, notice).await,
-        // Discord への知らせは、ローカルのプロジェクトでは出さない（1.5 で決める）
-        Backend::Local(p) => local::tasks::create(p, &title, &body, labels, milestone, assignees),
+        // 知らせ（OS の通知・Discord）は、書けたあとに出す（要件 L-07。#335）
+        Backend::Local(p) => {
+            let json = local::tasks::create(p, &title, &body, labels, milestone, assignees)?;
+            let number = serde_json::from_str::<Value>(&json).ok().and_then(|v| v["number"].as_i64()).unwrap_or(0);
+            offline::spawn_notice(app, owner, repo, notice, number);
+            Ok(json)
+        }
     };
 }
 
 pub async fn update_issue(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: i64, c: Changes, notice: Option<Notice>) -> Result<String, String> {
     return match b {
         Backend::GitHub(client) => offline::update_issue(app, client, owner, repo, number, c, notice).await,
-        Backend::Local(p) => local::tasks::update(
-            p,
-            number,
-            local::tasks::Changes {
-                title: c.title,
-                body: c.body,
-                state: c.state,
-                labels: c.labels,
-                milestone: c.milestone,
-                assignees: c.assignees,
-                state_reason: c.state_reason,
-                // ローカルのタスクは id と番号が同じ
-                duplicate_of: c.duplicate_issue_id.map(|id| id as i64),
-            },
-        ),
+        Backend::Local(p) => {
+            let json = local::tasks::update(
+                p,
+                number,
+                local::tasks::Changes {
+                    title: c.title,
+                    body: c.body,
+                    state: c.state,
+                    labels: c.labels,
+                    milestone: c.milestone,
+                    assignees: c.assignees,
+                    state_reason: c.state_reason,
+                    // ローカルのタスクは id と番号が同じ
+                    duplicate_of: c.duplicate_issue_id.map(|id| id as i64),
+                },
+            )?;
+            offline::spawn_notice(app, owner, repo, notice, number);
+            Ok(json)
+        }
     };
 }
 
@@ -257,8 +266,11 @@ pub async fn list_comments(app: &AppHandle, b: &Backend, owner: &str, repo: &str
 pub async fn create_comment(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: i64, body: String, notice: Option<Notice>) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::create_comment(app, c, owner, repo, number, body, notice).await,
-        // Discord への知らせは、ローカルのプロジェクトでは出さない（タスクを作るときと同じ）
-        Backend::Local(p) => local::comments::create(p, number, &body),
+        Backend::Local(p) => {
+            let json = local::comments::create(p, number, &body)?;
+            offline::spawn_notice(app, owner, repo, notice, number);
+            Ok(json)
+        }
     };
 }
 

@@ -183,6 +183,66 @@ fn identity_args(has_name: bool, has_email: bool) -> Vec<String> {
     return args;
 }
 
+/// コミットの題の 1 つ分（何をしたか）。文はこのファイルに集める（データのフォルダに書く文なので訳さない）
+pub enum Done<'a> {
+    TaskCreated(i64),
+    TaskClosed(i64),
+    TaskReopened(i64),
+    TaskRetitled(i64),
+    TaskBody(i64),
+    TaskStatus(i64, &'a str),
+    TaskLabeled(i64, &'a str),
+    TaskUnlabeled(i64, &'a str),
+    TaskAssignees(i64),
+    TaskMilestone(i64),
+    TaskChanged(i64),
+    SubIssueAdded(i64, i64),
+    SubIssueRemoved(i64, i64),
+    LabelCreated(&'a str),
+    LabelChanged(&'a str),
+    LabelDeleted(&'a str),
+    LabelsSetUp,
+    MilestoneCreated(&'a str),
+    MilestoneChanged(&'a str),
+    MilestoneClosed(&'a str),
+    MilestoneReopened(&'a str),
+    Config(&'a str),
+}
+
+pub fn says(done: &Done) -> String {
+    return match done {
+        Done::TaskCreated(n) => format!("#{} を作った", n),
+        Done::TaskClosed(n) => format!("#{} を閉じた", n),
+        Done::TaskReopened(n) => format!("#{} を開き直した", n),
+        Done::TaskRetitled(n) => format!("#{} の題名を変えた", n),
+        Done::TaskBody(n) => format!("#{} の本文を変えた", n),
+        Done::TaskStatus(n, status) => format!("#{} の状態を {} に", n, status),
+        Done::TaskLabeled(n, label) => format!("#{} に {} を付けた", n, label),
+        Done::TaskUnlabeled(n, label) => format!("#{} から {} を外した", n, label),
+        Done::TaskAssignees(n) => format!("#{} の担当を変えた", n),
+        Done::TaskMilestone(n) => format!("#{} のマイルストーンを変えた", n),
+        Done::TaskChanged(n) => format!("#{} を変えた", n),
+        Done::SubIssueAdded(parent, child) => format!("#{} を #{} の子にした", child, parent),
+        Done::SubIssueRemoved(parent, child) => format!("#{} を #{} の子から外した", child, parent),
+        Done::LabelCreated(name) => format!("ラベル {} を作った", name),
+        Done::LabelChanged(name) => format!("ラベル {} を変えた", name),
+        Done::LabelDeleted(name) => format!("ラベル {} を消した", name),
+        Done::LabelsSetUp => "ラベルをまとめて作った".to_string(),
+        Done::MilestoneCreated(title) => format!("マイルストーン {} を作った", title),
+        Done::MilestoneChanged(title) => format!("マイルストーン {} を変えた", title),
+        Done::MilestoneClosed(title) => format!("マイルストーン {} を閉じた", title),
+        Done::MilestoneReopened(title) => format!("マイルストーン {} を開き直した", title),
+        Done::Config(label) => format!("{}を変えた", label),
+    };
+}
+
+/// 何をしたかを知らせる（note の、題を作るところをこのファイルにまとめたもの）
+pub fn noted(project: &LocalProject, done: &[Done]) {
+    for d in done {
+        note(project, &says(d));
+    }
+}
+
 /// コミットの題。同じ文は 1 つにまとめ、「、」でつなぐ。4 つ以上なら最初の 3 つと「ほか N 件」
 pub fn message(items: &[String]) -> String {
     let mut unique: Vec<&str> = Vec::new();

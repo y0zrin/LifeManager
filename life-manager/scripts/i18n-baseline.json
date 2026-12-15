@@ -2,12 +2,6 @@
  "src/components/common/GitHubLogin.tsx": [
   "通信できませんでした"
  ],
- "src/components/common/IssueDetailModal.tsx": [
-  "種別",
-  "状態",
-  "優先",
-  "セクション"
- ],
  "src/components/common/LanguageSelect.tsx": [
   "言語 / Language / 语言 / 語言"
  ],
@@ -77,7 +71,9 @@
   "状態",
   "優先",
   "セクション",
-  "見積"
+  "見積",
+  "分野",
+  "そのほか"
  ],
  "src/lib/releases.ts": [
   "新しい機能",

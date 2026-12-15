@@ -92,6 +92,18 @@ pub struct FolderState {
 
 const MAX_COUNTED_FILES: u32 = 100_000;
 
+/// git init（はじめのブランチは main）。古い git（2.28 より前）は -b を知らないので、作ってから名前を main にする
+pub fn init_main(path: &Path) -> Result<GitRun, String> {
+    return match run(path, &["init", "-b", "main"]) {
+        Ok(r) => Ok(r),
+        Err(_) => {
+            let r = run(path, &["init"])?;
+            run(path, &["symbolic-ref", "HEAD", "refs/heads/main"])?;
+            Ok(r)
+        }
+    };
+}
+
 fn count_files(dir: &Path, count: &mut u32) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
@@ -268,14 +280,7 @@ fn prepare_with_limit(path: &Path, template: &str, message: &str, limit: u64) ->
     let message = if message.is_empty() { "最初のコミット" } else { message };
     let mut runs = Vec::new();
     if !state.is_repo {
-        match run(path, &["init", "-b", "main"]) {
-            Ok(r) => runs.push(r),
-            // 古い git（2.28 より前）は -b を知らないので、作ってから名前を main にする
-            Err(_) => {
-                runs.push(run(path, &["init"])?);
-                run(path, &["symbolic-ref", "HEAD", "refs/heads/main"])?;
-            }
-        }
+        runs.push(init_main(path)?);
     }
     if state.commits == 0 {
         // .gitignore は最初のコミットに入れる（もう記録があるリポジトリには足さない。足しても、記録済みのファイルは外れないため）

@@ -81,7 +81,7 @@ import { RepoPicker } from "./components/common/RepoPicker";
 import { AccountPicker } from "./components/common/AccountPicker";
 import { AddRepoWizard } from "./components/common/AddRepoWizard";
 import { MemoFab } from "./components/common/MemoFab";
-import type { GitCommit, GitFileChange, GitHubIssue, GitSetupStatus, ViewType } from "./lib/types";
+import type { GitCommit, GitFileChange, GitHubIssue, GitSetupStatus, Project, ViewType } from "./lib/types";
 import type { LabelFilters } from "./lib/taskList";
 import "./App.css";
 import { isEscape } from "./lib/keys";
@@ -570,6 +570,23 @@ function App() {
     setView(inviteNext ? "settings" : isMobile ? "menu" : "dashboard");
   }
 
+  // GitHub なしで使う（ローカルのプロジェクトを作った・開いた。1.1）: もう一覧に入り、開くプロジェクトになっている。
+  // セットアップからは、トークンなしで開く（load_token は、ローカルのプロジェクトならトークンを求めない）
+  async function handleLocalDone(project: Project) {
+    if (project.path) await localFolders.setFolder(project.owner, project.repo, project.path);
+    if (gh.connected) {
+      // リポジトリを追加から: 一覧を読み直して、切り替える
+      await gh.loadProjects();
+      await handleSwitchProject(project.owner, project.repo);
+    } else {
+      await gh.loadToken();
+    }
+    markSetupPending(false);
+    setResumeSetup(false);
+    setAddingAccount(null);
+    setView("dashboard");
+  }
+
   // --- アカウントの切り替え ---
 
   // 今のアカウントを切り替えた・戻したあと: 開いていた詳細を閉じ、そのアカウントのリポジトリを読み直す
@@ -1009,6 +1026,7 @@ function App() {
         adding={addingAccount}
         onRestoreAccount={handleRestoreAccount}
         onLoggedIn={handleLoggedIn}
+        onLocalDone={handleLocalDone}
       />
     );
   }
@@ -1631,6 +1649,7 @@ function App() {
           onAddProject={gh.addProject}
           onSetLocalFolder={localFolders.setFolder}
           onSwitch={handleSwitchProject}
+          onAddLocal={handleLocalDone}
           onNotify={gh.setStatus}
           onClose={() => setAddRepoOpen(false)}
         />

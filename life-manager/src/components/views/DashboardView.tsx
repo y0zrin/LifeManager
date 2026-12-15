@@ -26,6 +26,7 @@ import {
 } from "../../lib/taskList";
 import { Avatar } from "../common/Avatar";
 import { inCategory, SECTION_PREFIX } from "../../lib/section";
+import { addedCategories } from "../../lib/labelCategory";
 import { tr, trx, jaOf, labelText } from "../../lib/i18n";
 
 /** 並び・まとめ方・カード／表は、次に開いたときも同じにする */
@@ -510,8 +511,8 @@ export function DashboardView({
 
   // 「フィルタ」にまとめた絞り込み（種別・セクション・状態・優先・見積のラベル、担当者、マイルストーン、表示）
   const filterProps: TaskFilterProps = {
-    categories: categories
-      .map((cat) => ({ prefix: cat, name: categoryLabels[cat], labels: labels.filter((l) => inCategory(l.name, cat)) }))
+    // 決まった区分のあとに、チームが足した区分（#282）
+    categories: [...categories.map((cat) => ({ prefix: cat, name: categoryLabels[cat], labels: labels.filter((l) => inCategory(l.name, cat)) })), ...addedCategories(labels)]
       .filter((c) => c.labels.length > 0),
     filters,
     onFiltersChange,

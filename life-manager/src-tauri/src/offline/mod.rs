@@ -455,6 +455,15 @@ pub fn timeline_payload(events_json: &str, cached_at: Option<String>) -> String 
     serde_json::json!({ "events": events, "cached_at": cached_at }).to_string()
 }
 
+/// 返す形（オブジェクト）に、前に読んだ時刻 `cached_at` を足す（つながっていれば null。ヒストリー・チームの仕事。#275）
+pub fn with_cached_at(json: &str, cached_at: Option<String>) -> Result<Value, String> {
+    let mut value: Value = serde_json::from_str(json).map_err(|e| format!("JSONパースエラー: {}", e))?;
+    if let Some(object) = value.as_object_mut() {
+        object.insert("cached_at".into(), serde_json::json!(cached_at));
+    }
+    return Ok(value);
+}
+
 pub async fn list_timeline(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, number: u32) -> Result<String, String> {
     let key = format!("timeline:{}", number);
     match read_through_at(app, owner, repo, &key, client.list_timeline(owner, repo, number)).await {
@@ -870,6 +879,18 @@ mod tests {
         let cached: Value = serde_json::from_str(&timeline_payload("[]", Some("2026-10-07T05:20:00Z".into()))).unwrap();
         assert_eq!(cached["cached_at"], "2026-10-07T05:20:00Z");
         assert_eq!(cached["events"], serde_json::json!([]));
+    }
+
+    // UT-67: ヒストリー・チームの仕事は、返す形に cached_at を足す（つながっていれば null、前に読んだ分なら読んだ時刻）
+    #[test]
+    fn activity_comes_with_when_it_was_read() {
+        let fresh = with_cached_at(r#"{"events":[],"pulls":null}"#, None).unwrap();
+        assert_eq!(fresh, serde_json::json!({ "events": [], "pulls": null, "cached_at": null }));
+        let cached = with_cached_at(r#"{"commits":12,"done":null}"#, Some("2026-12-15T01:20:00Z".into())).unwrap();
+        assert_eq!(cached, serde_json::json!({ "commits": 12, "done": null, "cached_at": "2026-12-15T01:20:00Z" }));
+        // 時刻の分からない前の写しは ""（画面は「前に読んだもの」と出す）
+        assert_eq!(with_cached_at("{}", Some(String::new())).unwrap()["cached_at"], "");
+        assert!(with_cached_at("not json", None).is_err());
     }
 
     #[test]

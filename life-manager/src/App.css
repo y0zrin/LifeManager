@@ -8944,6 +8944,69 @@ html.stage-still .desk-buncho::after {
   font-size: var(--font-sm);
 }
 
+/* GitHub なしで使う（ローカルのプロジェクトを始める。1.1・LocalSetup） */
+.setup-local {
+  padding: 10px;
+  font-size: var(--font-md);
+}
+
+.local-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.local-setup-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.local-setup-label {
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+.local-setup-folder {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.local-setup-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 6px var(--space-sm);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.local-setup-path.empty {
+  color: var(--text-faint);
+}
+
+.local-setup-command {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--font-md);
+}
+
+.local-setup-choices {
+  display: flex;
+  gap: var(--space-sm);
+}
+
 .setup-create-owner {
   color: var(--text-secondary);
 }
@@ -15908,6 +15971,11 @@ button.lh:hover {
   font-weight: 600;
 }
 
+/* 「＋ 区分」（#282） */
+.ls-form--category {
+  margin-top: 0;
+}
+
 .ls-tab-n {
   margin-left: 5px;
   padding: 0 6px;
@@ -20367,6 +20435,13 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   max-width: 1280px;
   margin: 0 auto;
   padding: var(--space-lg) var(--space-xl) 48px;
+}
+
+/* 前に読んだもの（つながらないとき。#275） */
+.av-cached {
+  margin: 0 0 var(--space-md);
+  color: var(--text-faint);
+  font-size: var(--font-sm);
 }
 
 /* 広いときは 2 列（左にチームの仕事とあなたがすること、右にチームの動き。#227） */

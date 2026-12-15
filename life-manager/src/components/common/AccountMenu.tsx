@@ -205,3 +205,18 @@ export function AccountMenu({ login, onOpenTokens, onSignOut, onOpenAccounts }: 
     </div>
   );
 }
+
+/** ローカルのプロジェクトの使う人（GitHub のアカウントはないので、名前だけを出す。押してもメニューは出さない。4-7 #161） */
+export function LocalPerson({ name }: { name: string }) {
+  if (!name) return null;
+  return (
+    <div className="account">
+      <div className="account-button account-button--local" title={tr("このプロジェクトを使う人（git の名前）")}>
+        <Avatar name={name} />
+        <span className="account-who">
+          <span className="account-name">{name}</span>
+        </span>
+      </div>
+    </div>
+  );
+}

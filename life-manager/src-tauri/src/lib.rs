@@ -107,6 +107,15 @@ async fn local_open(path: String) -> Result<String, String> {
     return register_local(list, entry);
 }
 
+/// このプロジェクト（この PC だけ）の様子: 作品のフォルダ・データのフォルダ・記録・使う人（設定 → 接続。4-7 #161）
+#[tauri::command]
+async fn local_info(app: tauri::AppHandle, state: tauri::State<'_, Mutex<Option<GitHubClient>>>, name: String) -> Result<local::Info, String> {
+    return match data::backend_for(&app, &state, local::LOCAL_OWNER, &name).await? {
+        data::Backend::Local(p) => Ok(local::info(&p)),
+        data::Backend::GitHub(_) => Err(local::folder_missing(&name)),
+    };
+}
+
 /// ローカルのプロジェクトを一覧（なければ足す）・作業フォルダ（_local/名前）・開くプロジェクトに入れる。一覧の 1 件を返す
 fn register_local(mut list: Vec<serde_json::Value>, entry: serde_json::Value) -> Result<String, String> {
     let name = entry["repo"].as_str().unwrap_or_default().to_string();
@@ -692,6 +701,7 @@ async fn create_my_repo(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, na
 /// 設定 → チーム に出すもの。自分の権限（管理者・書き込み）、組織のリポジトリか、メンバー、送った招待（管理者だけ）
 #[tauri::command]
 async fn team_overview(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, owner: String, repo: String) -> Result<String, String> {
+    crate::data::github_only(&owner)?;
     let client = current_client(&state).await?;
     let info = parse_json(&client.get_repo(&owner, &repo).await?)?;
     let admin = info["permissions"]["admin"].as_bool().unwrap_or(false);
@@ -774,6 +784,7 @@ async fn invite_member(
     username: String,
     permission: Option<String>,
 ) -> Result<InviteOutcome, String> {
+    crate::data::github_only(&owner)?;
     let client = current_client(&state).await?;
     let username = username.trim().trim_start_matches('@');
     let (status, body) = client.invite_collaborator(&owner, &repo, username, permission.as_deref()).await?;
@@ -784,6 +795,7 @@ async fn invite_member(
 /// 送った招待を取り消す
 #[tauri::command]
 async fn cancel_invitation(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, owner: String, repo: String, id: u64) -> Result<(), String> {
+    crate::data::github_only(&owner)?;
     let client = current_client(&state).await?;
     client.cancel_repo_invitation(&owner, &repo, id).await.map_err(|e| token_permission_message(&e, "招待を取り消すこと"))
 }
@@ -791,6 +803,7 @@ async fn cancel_invitation(state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
 /// メンバーを外す（管理者だけ。組織のリポジトリでは、組織のメンバーとしての権限は残る）
 #[tauri::command]
 async fn remove_member(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, owner: String, repo: String, username: String) -> Result<(), String> {
+    crate::data::github_only(&owner)?;
     let client = current_client(&state).await?;
     let username = username.trim().trim_start_matches('@');
     client.remove_collaborator(&owner, &repo, username).await.map_err(|e| {
@@ -1553,6 +1566,7 @@ pub fn run() {
             local_probe,
             local_create,
             local_open,
+            local_info,
             set_project_token,
             has_project_token,
             load_local_folders,

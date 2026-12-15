@@ -7,6 +7,7 @@ import { useJournal } from "./github/useJournal";
 import { useIssues } from "./github/useIssues";
 import type { RepoScope } from "./github/shared";
 import { tr } from "../lib/i18n";
+import { isLocalProject } from "../lib/project";
 
 /**
  * GitHub とやりとりする中央のフック。中身は分野ごとのフック（hooks/github/）に分けてあり、
@@ -169,5 +170,7 @@ export function useGitHub() {
     switchProject, setProjectToken: session.setProjectToken,
     // 現在のユーザー
     currentUser: session.currentUser,
+    // ローカルのプロジェクト（GitHub を使わない。GitHub にしかない画面を出さない。4-7 #161）
+    isLocal: isLocalProject(owner),
   };
 }

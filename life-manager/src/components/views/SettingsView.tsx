@@ -16,6 +16,8 @@ import { BoardColumnsSetting } from "../common/BoardColumnsSetting";
 import { THEMES } from "../../lib/theme";
 import { ThemeMini } from "../common/ThemeMini";
 import { SetupChecklist } from "../common/SetupChecklist";
+import { LocalProjectCard } from "../common/LocalProjectCard";
+import { isLocalProject } from "../../lib/project";
 import { BAR_COLOR_LABELS, DEFAULT_BAR_COLORS, type GanttBarColors } from "../../lib/ganttTypes";
 import { SETUP_ITEMS, loadSetupHidden, saveSetupHidden } from "../../lib/actions";
 import { stepDirection, withTransition } from "../../lib/motion";
@@ -100,6 +102,10 @@ const PANES: { key: SettingsPane; label: string; icon: string; about: string }[]
   { key: "tokens", label: tr("トークン"), icon: "🔑", about: tr("ログインとトークン") },
   { key: "other", label: tr("その他"), icon: "ℹ️", about: tr("マニュアル、フィードバック、バージョン") },
 ];
+// ローカルのプロジェクト（GitHub を使わない）: トークンのペインを出さない。接続はこのプロジェクトのフォルダと記録（4-7 #161）
+const LOCAL_PANES = PANES.filter((p) => p.key !== "tokens").map((p) =>
+  p.key === "connection" ? { ...p, about: tr("このプロジェクトのフォルダと記録、リポジトリの追加") } : p,
+);
 
 // サイドバーの位置の選択肢。bar は見本の絵で、帯を描く場所
 const SIDEBAR_POSITION_OPTIONS: { value: SidebarPosition; label: string; note: string; bar: { x: number; y: number; width: number; height: number } }[] = [
@@ -168,14 +174,18 @@ function ChoiceText({ t }: { t: string }) {
 const choiceTip = (t: string) => (LEAN ? slotText(t, 1) ?? undefined : undefined);
 
 export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice }: SettingsViewProps) {
-  const [activePane, setActivePane] = useState<SettingsPane>(initialPane ?? "connection");
+  const local = isLocalProject(owner);
+  const panes = local ? LOCAL_PANES : PANES;
+  const [chosenPane, setActivePane] = useState<SettingsPane>(initialPane ?? "connection");
+  // ローカルのプロジェクトに切り替えたときにトークンを開いていたら、接続を出す
+  const activePane: SettingsPane = panes.some((p) => p.key === chosenPane) ? chosenPane : "connection";
   // スマホは「区分の一覧 → 区分」の 2 段（#210）。区分を開いているときは、戻るボタンで一覧へ
   const [mobileList, setMobileList] = useState(isMobile && !initialPane);
   useBackLayer(isMobile && !mobileList, () => setMobileList(true));
   // 区分を切り替える（横に並んだタブなので、右の区分へは右から・左へは左から入れ替わる）
   function changePane(next: SettingsPane) {
     if (next === activePane) return;
-    const dir = stepDirection(PANES.map((p) => p.key), activePane, next, "horizontal");
+    const dir = stepDirection(panes.map((p) => p.key), activePane, next, "horizontal");
     withTransition(() => setActivePane(next), ["vt-tab", dir]);
   }
   const [appVersion, setAppVersion] = useState("");
@@ -341,7 +351,7 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       {/* スマホ: 区分の一覧（押すと、その区分だけを開く） */}
       {isMobile && mobileList && (
         <div className="settings-pane-list">
-          {PANES.map((p) => (
+          {panes.map((p) => (
             <button key={p.key} type="button" className="settings-pane-item" onClick={() => { setActivePane(p.key); setMobileList(false); }}>
               <span className="settings-pane-icon" aria-hidden="true">{p.icon}</span>
               <span className="settings-pane-text">
@@ -356,14 +366,14 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       {isMobile && !mobileList && (
         <div className="settings-pane-back">
           <button type="button" className="btn-sm" onClick={() => setMobileList(true)}>{tr("‹ 設定")}</button>
-          <b>{PANES.find((p) => p.key === activePane)?.label}</b>
+          <b>{panes.find((p) => p.key === activePane)?.label}</b>
         </div>
       )}
 
       {/* ペインタブ（PC） */}
       {!isMobile && (
       <div className="settings-pane-tabs">
-        {PANES.map((p) => (
+        {panes.map((p) => (
           <button key={p.key}
             className={`settings-pane-tab${activePane === p.key ? " settings-pane-tab--active" : ""}`}
             onClick={() => changePane(p.key)}>
@@ -380,7 +390,7 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
 
       {/* === 接続ペイン（チーム。リポジトリの追加・切り替え・この PC のフォルダは左上のリポジトリから） === */}
       {activePane === "connection" && <>
-      <SetupChecklist
+      {local ? <LocalProjectCard name={repo} /> : <SetupChecklist
         owner={owner}
         repo={repo}
         login={login}
@@ -389,7 +399,7 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
         onOpenAccess={() => changePane("tokens")}
         onOpenFolder={onOpenWork}
         onOpenGitSetup={onOpenSetup}
-      />
+      />}
       <div className={`settings-repo-note${LEAN ? " settings-repo-note--lean" : ""}`}>
         {!LEAN && (
         <span>
@@ -405,11 +415,12 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
           {tr("＋ リポジトリを追加…")}
         </button>
       </div>
-      <TeamPane owner={owner} repo={repo} login={login} lean={LEAN} />
+      {!local && <TeamPane owner={owner} repo={repo} login={login} lean={LEAN} />}
       </>}
 
       {/* === トークンペイン（いつものトークン・プロジェクトごとのトークン・ログアウト） === */}
-      {activePane === "tokens" && <TokenSettings projects={projects} onChanged={onTokensChanged} onSignOut={onSignOut} lean={LEAN} />}
+      {/* ローカルのプロジェクトはトークンを使わないので、一覧に出さない（4-7 #161） */}
+      {activePane === "tokens" && !local && <TokenSettings projects={projects.filter((p) => !isLocalProject(p))} onChanged={onTokensChanged} onSignOut={onSignOut} lean={LEAN} />}
 
       {/* === タスクペイン（見積もりの単位・ボードの区画・ラベル。どれもチームで一つ） === */}
       {activePane === "tasks" && <>
@@ -986,7 +997,7 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       {!isMobile && <GitInfoCard onOpenSetup={onOpenSetup} setupVersion={setupVersion} lean={LEAN} />}
 
       {/* Actions の「はじめる準備」に出すもの（今のリポジトリ・この PC）。スマホに Actions の画面はないので出さない */}
-      {owner && repo && !isMobile && (
+      {owner && repo && !isMobile && !local && (
         <div className="form-card" id="settings-actions-setup">
           {/* この区分は PC だけ。説明は見出しの title（#318） */}
           <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}

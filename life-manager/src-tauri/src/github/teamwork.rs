@@ -14,6 +14,7 @@ async fn client_of(state: &ClientState<'_>) -> Result<GitHubClient, String> {
 /// つながらないときは、前に読んだ数（cached_at に読んだ時刻。#275）
 #[tauri::command]
 pub async fn team_totals(app: tauri::AppHandle, state: ClientState<'_>, owner: String, repo: String) -> Result<Value, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let fetch = async { count_totals(&client, &owner, &repo).await.map(|v| v.to_string()) };
     let (json, cached_at) = crate::offline::read_through_at(&app, &owner, &repo, "team_totals", fetch).await?;

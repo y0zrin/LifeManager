@@ -15,6 +15,7 @@ import { MobileSheet, SheetRow } from "../common/MobileSheet";
 import { matchesLabelFilters, type LabelFilters } from "../../lib/taskList";
 import type { MilestoneFilter } from "../../lib/savedViews";
 import { closingIssues, listPulls, pullVerdicts } from "../../lib/pulls";
+import { isLocalProject } from "../../lib/project";
 import { issueForBranch } from "../../lib/branchName";
 import { isEnter, isEscape } from "../../lib/keys";
 import { inCategory, isSectionLabel, SECTION_PREFIX, sectionOf } from "../../lib/section";
@@ -390,10 +391,13 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
     showState: false,
   };
 
-  // つないだプルリク（説明の Closes #N・issue-N のブランチ）。読めなければ印を出さない
+  // つないだプルリク（説明の Closes #N・issue-N のブランチ）。読めなければ印を出さない。ローカルのプロジェクトにプルリクはない（4-7 #161）
   const [pullOf, setPullOf] = useState<Map<number, PullMark>>(new Map());
   useEffect(() => {
-    if (!owner || !repo) return;
+    if (!owner || !repo || isLocalProject(owner)) {
+      setPullOf(new Map());
+      return;
+    }
     let alive = true;
     const load = async () => {
       try {

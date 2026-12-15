@@ -98,6 +98,38 @@ pub fn folder_missing(name: &str) -> String {
     return format!("ローカルのプロジェクト「{}」のフォルダが見つかりません。設定 → 接続 でフォルダを選び直してください", name);
 }
 
+/// このプロジェクトの様子（設定 → 接続 の「このプロジェクト（この PC だけ）」。local_info。4-7 #161）
+#[derive(Debug, Serialize)]
+pub struct Info {
+    /// 作品のフォルダ
+    pub root: String,
+    /// データのフォルダ（.lifemanager）
+    pub data: String,
+    /// データのフォルダを git で記録しているか
+    pub recording: bool,
+    /// 最後に記録した日時と題（まだなければ None）
+    pub last_at: Option<String>,
+    pub last_title: Option<String>,
+    /// 使う人
+    pub person: String,
+}
+
+pub fn info(p: &LocalProject) -> Info {
+    let (recording, last) = record::last(p);
+    let (last_at, last_title) = match last {
+        Some((at, title)) => (Some(at), Some(title)),
+        None => (None, None),
+    };
+    return Info {
+        root: p.root.display().to_string(),
+        data: p.data.display().to_string(),
+        recording,
+        last_at,
+        last_title,
+        person: tasks::person(p),
+    };
+}
+
 /// プロジェクトごとの書き込みの鍵（キーはデータのフォルダ）。同じプロジェクトへの書き込みと記録のコミットを 1 つずつにする
 static LOCKS: Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
 /// このアプリを起動してから、開くときの片付け（残った一時ファイル・記録の用意）を済ませたデータのフォルダ
@@ -356,5 +388,28 @@ pub(crate) mod tests {
     fn path_joins_slash_separated_parts() {
         let project = LocalProject::at(Path::new("work"), "game");
         assert_eq!(project.path("tasks/12/task.md"), Path::new("work").join(DATA_DIR).join("tasks").join("12").join("task.md"));
+    }
+
+    // 4-7 #161: 設定 → 接続 に出す、フォルダ・記録・使う人。記録はデータのフォルダの最後のコミット
+    #[test]
+    fn info_shows_folders_and_last_record() {
+        let s = Scratch::new("info");
+        let work = s.root.join("game");
+        let project = LocalProject::create(&work, "game", "y0zrin").unwrap();
+        let info = info(&project);
+        assert_eq!(info.root, work.display().to_string());
+        assert_eq!(info.data, work.join(DATA_DIR).display().to_string());
+        assert_eq!(info.person, "y0zrin");
+        if crate::git::runner::run(&work, &["--version"]).is_ok() {
+            assert!(info.recording);
+            assert_eq!(info.last_title.as_deref(), Some("プロジェクトを作った"));
+            assert!(info.last_at.is_some_and(|at| chrono::DateTime::parse_from_rfc3339(&at).is_ok()));
+        }
+
+        // データのフォルダが git でなければ、記録していない
+        std::fs::remove_dir_all(work.join(DATA_DIR).join(".git")).unwrap();
+        let info = super::info(&project);
+        assert!(!info.recording);
+        assert_eq!(info.last_at, None);
     }
 }

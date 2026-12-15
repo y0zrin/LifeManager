@@ -15,6 +15,7 @@ import { commentPreview } from "../../lib/help";
 import { branchNameFor, rememberWorkBranch, workBranchOf } from "../../lib/branchName";
 import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
+import { isLocalProject } from "../../lib/project";
 
 /** コミット欄の書きかけ（画面を切り替えても消えないよう、App で持つ） */
 export interface CommitDraft {
@@ -81,8 +82,8 @@ interface WorkViewProps {
   members: { login: string }[];
   /** 作業を止める: 状態を「未着手」に戻す（担当はそのまま） */
   onStopIssue: (n: number) => Promise<void>;
-  /** 引き継ぐ: 担当を相手にする */
-  onHandOverIssue: (n: number, to: string) => Promise<void>;
+  /** 引き継ぐ: 担当を相手にする（渡さなければ「引き継ぐ」を出さない。ローカルのプロジェクト。4-7 #161） */
+  onHandOverIssue?: (n: number, to: string) => Promise<void>;
 }
 
 type Side = "staged" | "unstaged";
@@ -483,7 +484,8 @@ function Workspace({
   const [branchPr, setBranchPr] = useState<{ branch: string; pull: PullSummary | null; error: string | null } | null>(null);
   useEffect(() => {
     const branch = st.branch;
-    if (!branch || onDefault || !published) {
+    // ローカルのプロジェクトにプルリクはない（作品の git にリモートがあっても読まない。4-7 #161）
+    if (!branch || onDefault || !published || isLocalProject(owner)) {
       setBranchPr(null);
       return;
     }
@@ -551,6 +553,8 @@ function Workspace({
   useEffect(() => {
     let alive = true;
     setIsAdmin(false);
+    // ローカルのプロジェクトに GitHub のブランチはない（4-7 #161）
+    if (isLocalProject(owner)) return;
     pullRepoInfo(owner, repo)
       .then((info) => alive && setIsAdmin(!!info.is_admin))
       .catch(() => {});
@@ -610,7 +614,7 @@ function Workspace({
     const n = issue.number;
     const branchName = onBranch ? st.branch : "";
     const to = mode === "hand" ? handTo || others[0]?.login || "" : "";
-    if (mode === "hand" && !to) return;
+    if (mode === "hand" && (!to || !onHandOverIssue)) return;
     // 作業のブランチは必ず GitHub に送る（受け取る人が、そのブランチでコミットの履歴ごと続けられるように）。
     // 送るコミットがなくても送る（GitHub で消されていれば作り直す）。既定のブランチでも、送っていないコミットは送る
     if (onBranch || needsPush) {
@@ -622,7 +626,7 @@ function Workspace({
       await onStopIssue(n);
       await onComment(n, branchName ? `作業を止めました。続きはブランチ「${branchName}」にあります。` : "作業を止めました。");
     } else {
-      await onHandOverIssue(n, to);
+      await onHandOverIssue?.(n, to);
       await onComment(n, branchName ? `@${to} さんに引き継ぎます。続きはブランチ「${branchName}」にあります。` : `@${to} さんに引き継ぎます。`);
     }
     setLeaveMode(null);
@@ -632,7 +636,7 @@ function Workspace({
   const nowActions: StepButton[] = issue
     ? [
         { label: tr("作業を止める…"), run: () => setLeaveMode("stop") },
-        { label: tr("引き継ぐ…"), run: () => setLeaveMode("hand") },
+        ...(onHandOverIssue ? [{ label: tr("引き継ぐ…"), run: () => setLeaveMode("hand") }] : []),
       ]
     : [];
   const leavePanel: ReactNode =

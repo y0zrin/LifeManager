@@ -22,5 +22,7 @@ describe("localNameError", () => {
     expect(localNameError("  ")).toBe("プロジェクトの名前を入れてください");
     expect(localNameError("a/b")).toContain("は使えません");
     expect(localNameError("a:b")).toContain("は使えません");
+    expect(localNameError("..")).toContain("「.」");
+    expect(localNameError("v1.0 game")).toBeNull();
   });
 });

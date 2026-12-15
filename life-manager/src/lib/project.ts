@@ -46,5 +46,7 @@ const BAD_CHARS = /[\\/:*?"<>|]/;
 export function localNameError(name: string): string | null {
   if (name.trim() === "") return tr("プロジェクトの名前を入れてください");
   if (BAD_CHARS.test(name)) return tr("プロジェクトの名前に {chars} は使えません", { chars: '\\ / : * ? " < > |' });
+  // Windows はフォルダの名前の終わりの「.」を消す（「..」は一つ上のフォルダになる）
+  if (name.trim().endsWith(".")) return tr("プロジェクトの名前の終わりに「.」は使えません");
   return null;
 }

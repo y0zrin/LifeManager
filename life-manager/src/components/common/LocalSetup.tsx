@@ -68,9 +68,14 @@ export function LocalSetup({ onDone, onCancel }: LocalSetupProps) {
     if (typeof picked !== "string") return;
     await run(async () => {
       const probe = await probeLocal(picked);
+      if (probe.is_git) {
+        // リポジトリの中に作ると、データのフォルダ（中に git がある）が作品の git に入ってしまう
+        setError(tr("「{picked}」は git のリポジトリ（{root}）の中です。リポジトリの外を選ぶか、「参照…」でリポジトリのフォルダを選んでください", { picked, root: probe.root }));
+        return;
+      }
       setParent(picked);
       setFolder("");
-      setIsGit(probe.is_git);
+      setIsGit(false);
     });
   }
 

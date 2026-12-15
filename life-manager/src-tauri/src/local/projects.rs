@@ -96,11 +96,6 @@ pub fn name_by_root(list: &[Value], root: &Path) -> Option<String> {
     return local_entries(list).find(|p| p["path"].as_str().map(|path| same_path(path, &root)).unwrap_or(false)).and_then(|p| p["repo"].as_str().map(str::to_string));
 }
 
-/// 一覧の中の、ローカルのプロジェクトの作品のフォルダ
-pub fn root_of(list: &[Value], name: &str) -> Option<PathBuf> {
-    return local_entries(list).find(|p| p["repo"].as_str() == Some(name)).and_then(|p| p["path"].as_str().map(PathBuf::from));
-}
-
 /// プロジェクトの名前に使えない字（名前はフォルダや鍵の名前にも使うので、Windows のファイル名に使えない字は使わない）
 const BAD_CHARS: &str = r#"\/:*?"<>|"#;
 
@@ -110,6 +105,10 @@ fn check_name(name: &str) -> Result<(), String> {
     }
     if name.chars().any(|c| BAD_CHARS.contains(c)) {
         return Err(format!("プロジェクトの名前に {} は使えません", r#"\ / : * ? " < > |"#));
+    }
+    // Windows はフォルダの名前の終わりの「.」を消す（「..」は一つ上のフォルダになる）
+    if name.ends_with('.') {
+        return Err("プロジェクトの名前の終わりに「.」は使えません".to_string());
     }
     return Ok(());
 }
@@ -125,6 +124,12 @@ pub fn create(root: &Path, name: &str, git_init: bool, list: &[Value]) -> Result
     }
     let name = name.trim();
     check_name(name)?;
+    // git のリポジトリの中のフォルダ（いちばん上ではない）に作ると、データのフォルダ（中に git がある）が作品の git に入ってしまう
+    if let Some(top) = root.ancestors().find(|p| p.is_dir()).and_then(git_top) {
+        if !same_path(&top.display().to_string(), &root.display().to_string()) {
+            return Err(format!("「{}」は git のリポジトリ（{}）の中にあります。リポジトリのいちばん上のフォルダを選ぶか、リポジトリの外に作ってください", root.display(), top.display()));
+        }
+    }
     std::fs::create_dir_all(root).map_err(|e| format!("{}: {}", root.display(), e))?;
     if git_init && git_top(root).is_none() {
         crate::git::publish::init_main(root)?;
@@ -171,8 +176,6 @@ mod tests {
         assert_eq!(unique_name(&list, "game"), "game (3)");
         assert_eq!(unique_name(&list, "action"), "action");
 
-        assert_eq!(root_of(&list, "game (2)"), Some(PathBuf::from("D:/works/game2")));
-        assert_eq!(root_of(&list, "y0zrin/game"), None);
         assert_eq!(name_by_root(&list, Path::new("D:/works/game2/")), Some("game (2)".to_string()));
         assert_eq!(name_by_root(&list, Path::new("D:/works/other")), None);
     }
@@ -184,6 +187,27 @@ mod tests {
         assert_eq!(check_name("").unwrap_err(), "プロジェクトの名前を入れてください");
         assert!(check_name("a/b").unwrap_err().contains("は使えません"));
         assert!(check_name("a:b").is_err());
+        assert!(check_name("..").unwrap_err().contains("「.」"));
+        assert!(check_name("game.").is_err());
+        assert!(check_name("v1.0 game").is_ok());
+    }
+
+    // リポジトリの中に新しいフォルダを作ろうとしたら断る（.lifemanager が作品の git に入らないように）。フォルダも作らない
+    #[test]
+    fn refuses_a_new_folder_inside_a_repository() {
+        let s = Scratch::new("inside");
+        let repo = s.root.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        crate::git::publish::init_main(&repo).unwrap();
+        let sub = repo.join("sub");
+        let error = create(&sub, "x", false, &[]).unwrap_err();
+        assert!(error.contains("の中にあります"), "{}", error);
+        assert!(!sub.exists());
+        let status = runner::run(&repo, &["status", "--porcelain"]).unwrap().output;
+        assert!(!status.contains(".lifemanager"), "{}", status);
+        // いちばん上なら作れる
+        create(&repo, "repo", false, &[]).unwrap();
+        assert!(LocalProject::exists(&repo));
     }
 
     // IT-01 の Rust の分: 空のフォルダに git init して作ると、作品の git に .lifemanager を入れない行が入る

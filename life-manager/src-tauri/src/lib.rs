@@ -350,9 +350,10 @@ fn client_for(owner: &str, repo: &str) -> Option<GitHubClient> {
     tokens::default_token().map(GitHubClient::following_default)
 }
 
-/// 今開いているプロジェクトで使うクライアント
+/// 今開いているプロジェクトで使うクライアント。ローカルのプロジェクトは GitHub を使わないので None（1.3）
 fn active_client() -> Option<GitHubClient> {
     match tokens::active_project() {
+        Some((owner, _)) if local::is_local(&owner) => None,
         Some((owner, repo)) => client_for(&owner, &repo),
         None => tokens::default_token().map(GitHubClient::following_default),
     }

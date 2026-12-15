@@ -15908,6 +15908,11 @@ button.lh:hover {
   font-weight: 600;
 }
 
+/* 「＋ 区分」（#282） */
+.ls-form--category {
+  margin-top: 0;
+}
+
 .ls-tab-n {
   margin-left: 5px;
   padding: 0 6px;

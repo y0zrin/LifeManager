@@ -22,7 +22,7 @@ import { FailedChip, SendingChip } from "./Sending";
 import { IssueIndexContext } from "./SubIssueMarks";
 import { dropLocalComment, pruneLocalComments, putLocalComment, useLocalComments } from "../../lib/sending";
 import { isMobile, keyHint } from "../../lib/platform";
-import { inCategory } from "../../lib/section";
+import { labelCategories } from "../../lib/labelCategory";
 import { tr, trx, localeTag } from "../../lib/i18n";
 
 /** 詳細のタブ: 履歴（コメントと変更。はじめはこれ）・設定（ラベル・担当・ガントなど）・つながり（サブイシュー・関連）。内容（本文）はタブの上にいつも出す */
@@ -36,7 +36,6 @@ type EditRow = "labels" | "assignees" | "dates" | "deps" | "progress" | "reminde
 
 /** ラベルを選ぶ欄の並び（カテゴリごとに 1 行） */
 // ラベルの分類（ラベルの名前の頭。データなので日本語のまま。画面には tr() で訳して出す）
-const LABEL_GROUPS = ["種別", "状態", "優先", "セクション"];
 
 /** YYYY-MM-DD → M/D */
 function md(date: string): string {
@@ -423,13 +422,8 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
         : todoTotal > 0
           ? todoDone / todoTotal
           : 0;
-  const labelGroups = [
-    ...LABEL_GROUPS.map((g) => ({ name: tr(g), labels: availableLabels.filter((l) => inCategory(l.name, `${g}:`)) })),
-    {
-      name: tr("そのほか"),
-      labels: availableLabels.filter((l) => !l.name.startsWith(ESTIMATE_PREFIX) && !LABEL_GROUPS.some((g) => inCategory(l.name, `${g}:`))),
-    },
-  ].filter((g) => g.labels.length > 0);
+  // 区分ごとの組（設定のラベルのタブと同じ区分・同じ並び。チームが足した区分も。#282）。見積は下の「見積もり」で
+  const labelGroups = labelCategories(availableLabels).filter((c) => c.prefix !== ESTIMATE_PREFIX && c.labels.length > 0);
 
   // 設定の表の 1 行（名前・値・✎）。開いていたら、その下に編集の欄
   const row = (key: EditRow | null, name: string, value: ReactNode, editor?: ReactNode, mark = "✎") => (
@@ -644,7 +638,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
                 <>
                   {/* 見積もりは下の「見積もり」で付け替える（ここで選ぶと 2 つ付いてしまうため出さない） */}
                   {labelGroups.map((g) => (
-                    <div key={g.name} className="idm-label-group">
+                    <div key={g.prefix} className="idm-label-group">
                       <small>{g.name}</small>
                       {g.labels.map((l) => {
                         const active = editLabels.includes(l.name);

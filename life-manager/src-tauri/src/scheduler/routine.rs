@@ -229,10 +229,6 @@ pub async fn send_discord_if_configured_public(owner: &str, repo: &str, text: &s
 // --- Discord通知送信ヘルパー（Bot優先、Webhookフォールバック） ---
 
 async fn send_discord_if_configured(owner: &str, repo: &str, text: &str) {
-    // ローカルのプロジェクトは Discord に知らせない（タスクを作ったときと同じ。1.5 で決める）
-    if crate::local::is_local(owner) {
-        return;
-    }
     if let Err(e) = discord::send_discord_for_project(owner, repo, text).await {
         eprintln!("Discord通知エラー: {}", e);
     }

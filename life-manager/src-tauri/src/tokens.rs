@@ -551,22 +551,50 @@ pub fn saved_projects_of(login: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// 今の場所の、使うリポジトリの一覧と開いているリポジトリを、login の分としてしまい、今の場所は空にする
+/// 一覧を、アカウントの分（GitHub のプロジェクト）と、この PC の分（ローカルのプロジェクト。アカウントといっしょにはしまわない。1.1）に分ける
+fn split_local(projects: Option<serde_json::Value>) -> (Option<serde_json::Value>, Vec<serde_json::Value>) {
+    let Some(serde_json::Value::Array(list)) = projects else { return (projects, Vec::new()) };
+    let (local, github): (Vec<_>, Vec<_>) = list.into_iter().partition(|p| p["owner"].as_str().map(crate::local::is_local).unwrap_or(false));
+    return (Some(serde_json::Value::Array(github)), local);
+}
+
+/// しまってあった一覧に、この PC の分（ローカルのプロジェクト）を足す。どちらもなければ None
+fn with_local(saved: Option<serde_json::Value>, local: Vec<serde_json::Value>) -> Option<serde_json::Value> {
+    if local.is_empty() {
+        return saved;
+    }
+    let mut list = saved.and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    for p in local {
+        if !list.iter().any(|q| q["owner"] == p["owner"] && q["repo"] == p["repo"]) {
+            list.push(p);
+        }
+    }
+    return Some(serde_json::Value::Array(list));
+}
+
+/// 今の場所の、使うリポジトリの一覧と開いているリポジトリを、login の分としてしまい、今の場所は空にする。
+/// ローカルのプロジェクトは、この PC のものなので、一覧に残す（開いていたのがローカルのプロジェクトなら、開いているリポジトリはしまわない）
 fn put_away_projects_of(login: &str) -> Result<(), String> {
-    let projects = read(PROJECTS_KEY).and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok());
-    let saved = SavedProjects { projects, owner: read(OWNER_KEY), repo: read(REPO_KEY) };
+    let (projects, local) = split_local(read(PROJECTS_KEY).and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok()));
+    let owner = read(OWNER_KEY).filter(|o| !crate::local::is_local(o));
+    let repo = if owner.is_some() { read(REPO_KEY) } else { None };
+    let saved = SavedProjects { projects, owner, repo };
     write(&account_projects_key(login), &serde_json::to_string(&saved).map_err(|e| e.to_string())?)?;
-    delete(PROJECTS_KEY);
+    match with_local(None, local) {
+        Some(p) => write(PROJECTS_KEY, &p.to_string())?,
+        None => delete(PROJECTS_KEY),
+    }
     delete(OWNER_KEY);
     delete(REPO_KEY);
     Ok(())
 }
 
-/// login の分としてしまってある一覧を、今の場所に戻す（なければ空にする）
+/// login の分としてしまってある一覧を、今の場所に戻す（なければ空にする）。今の場所のローカルのプロジェクトは残す
 fn bring_back_projects_of(login: &str) -> Result<(), String> {
     let key = account_projects_key(login);
     let saved: SavedProjects = read(&key).and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default();
-    match saved.projects {
+    let (_, local) = split_local(read(PROJECTS_KEY).and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok()));
+    match with_local(saved.projects, local) {
         Some(p) => write(PROJECTS_KEY, &p.to_string())?,
         None => delete(PROJECTS_KEY),
     }
@@ -676,6 +704,26 @@ mod tests {
         for name in [app.token, app.login, app.note] {
             assert!(![cli.token, cli.login, cli.note].contains(&name), "{}", name);
         }
+    }
+
+    // ローカルのプロジェクトは、アカウントをしまう・戻すときに一覧に残る（4-2 #157）
+    #[test]
+    fn local_projects_stay_on_this_pc() {
+        let all = serde_json::json!([
+            { "owner": "y0zrin", "repo": "game", "name": "y0zrin/game" },
+            { "owner": "_local", "repo": "game", "name": "game", "kind": "local", "path": "D:/works/game" },
+        ]);
+        let (github, local) = split_local(Some(all.clone()));
+        assert_eq!(github, Some(serde_json::json!([all[0].clone()])));
+        assert_eq!(local, vec![all[1].clone()]);
+        assert_eq!(split_local(None), (None, Vec::new()));
+
+        // 戻すとき: しまってあった分のうしろに、今の場所のローカルのプロジェクト（重なりは 1 つ）
+        assert_eq!(with_local(github.clone(), local.clone()), Some(all.clone()));
+        assert_eq!(with_local(Some(all.clone()), local.clone()), Some(all.clone()));
+        assert_eq!(with_local(None, local.clone()), Some(serde_json::json!([all[1].clone()])));
+        assert_eq!(with_local(github.clone(), Vec::new()), github);
+        assert_eq!(with_local(None, Vec::new()), None);
     }
 
     #[test]

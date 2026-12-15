@@ -1144,7 +1144,7 @@ function App() {
         <header className="topbar">
           <h1 className="topbar-title">{currentLabel}</h1>
           {repoView && git.status && (
-            <GitToolbar git={git} actions={gitActions} onOpenCommit={handleOpenCommit} />
+            <GitToolbar git={git} actions={gitActions} onOpenCommit={handleOpenCommit} remote={!gh.isLocal} />
           )}
           <div className="topbar-right">
             {/* 文鳥のテーマ: パートナーの文鳥は、ボード以外の画面では上のバーにとまる（ボードでは止まり木にいる） */}
@@ -1306,6 +1306,7 @@ function App() {
                   onOpenOverview={() => setView("overview")}
                   onCommitMenu={openCommitMenu}
                   onBranchMenu={openBranchMenu}
+                  remote={!gh.isLocal}
                 />
               ) : (
                 <OverviewView

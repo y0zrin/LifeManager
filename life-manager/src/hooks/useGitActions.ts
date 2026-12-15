@@ -7,6 +7,7 @@ import type { GitDialogSpec } from "../components/git/GitDialog";
 import type { MenuItem } from "../components/git/ContextMenu";
 import type { GitExecOptions, GitResult, GitState } from "./useGit";
 import { tr, listSep } from "../lib/i18n";
+import { isLocalProject } from "../lib/project";
 
 export const OPERATION_NAMES: Record<GitOperation, string> = {
   merge: tr("マージ"),
@@ -42,6 +43,8 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
   const st = g.status;
   const branch = st?.branch ?? "";
   const githubUrl = `https://github.com/${repoOnGitHub.owner}/${repoOnGitHub.repo}`;
+  // ローカルのプロジェクト: メニューに GitHub の項目（フェッチ・プル・プッシュ・上流・GitHub で開く）を出さない（4-8 #162）
+  const remoteProject = !isLocalProject(repoOnGitHub.owner);
 
   function fetch(): Promise<GitResult> {
     return g.exec(tr("フェッチしています"), git.fetch, tr("リモートの最新を取得しました"), { failNotice: accountNotice(fetch) });
@@ -583,7 +586,7 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
       // 作業フォルダがなくても、GitHub から読んで見せられる
       { label: tr("🔍 変更内容を見る"), code: `git show ${h}`, run: () => setDetail(c) },
       { label: tr("📋 ハッシュをコピー"), run: () => copyHash(c.hash) },
-      { label: tr("↗ GitHub で開く"), run: () => { openUrl(`${githubUrl}/commit/${c.hash}`); } },
+      ...(remoteProject ? [{ label: tr("↗ GitHub で開く"), run: () => { openUrl(`${githubUrl}/commit/${c.hash}`); } }] : []),
     ];
   }
 
@@ -614,7 +617,7 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
         "sep",
       );
     }
-    items.push(
+    if (remoteProject) items.push(
       {
         label: tr("⟳ このブランチをフェッチ"),
         code: `git fetch origin ${e.name}`,
@@ -640,6 +643,8 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
         hint: can && e.info?.upstream ? tr("上流は {upstream} に設定済みです", { upstream: e.info.upstream }) : undefined,
         run: () => setUpstream(e),
       },
+    );
+    items.push(
       { label: tr("✎ 名前を変更…"), code: tr("git branch -m {name} {新しい名前}", { name: e.name, 新しい名前: tr("新しい名前") }), disabled: !can || !e.onPc, run: () => renameBranch(e) },
       "sep",
       {
@@ -650,12 +655,12 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
         hint: can && e.isCurrent ? tr("チェックアウト中のブランチは削除できません（先に切り替えます）") : undefined,
         run: () => deleteBranch(e),
       },
-      {
-        label: tr("↗ GitHub で開く"),
-        disabled: !e.onGitHub,
-        run: () => { openUrl(`${githubUrl}/tree/${encodeURI(e.name)}`); },
-      },
     );
+    if (remoteProject) items.push({
+      label: tr("↗ GitHub で開く"),
+      disabled: !e.onGitHub,
+      run: () => { openUrl(`${githubUrl}/tree/${encodeURI(e.name)}`); },
+    });
     return items;
   }
 

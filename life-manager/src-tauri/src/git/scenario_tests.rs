@@ -672,6 +672,19 @@ fn folder_check_matches_the_github_project() {
     assert!(!check_folder(&sb.root, "y0zrin", "LifeManager").is_repo);
 }
 
+// UT-26: owner が _local なら origin がなくても通る。git でないフォルダは通らない（4-8 #162）
+#[test]
+fn folder_check_passes_local_projects_without_origin() {
+    let t = team("folder-local");
+    git(&t.a, &["remote", "remove", "origin"]);
+    let c = check_folder(&t.a, "_local", "action-game");
+    assert!(c.is_repo && c.matches_project && c.remote_url.is_none());
+    assert!(!check_folder(&t.a, "y0zrin", "LifeManager").matches_project);
+    let sb = Sandbox::new("not-repo-local");
+    let c = check_folder(&sb.root, "_local", "action-game");
+    assert!(!c.is_repo && !c.matches_project);
+}
+
 #[test]
 fn use_account_puts_the_app_account_into_origin() {
     // #245: 断られたときの「〜で使う」。origin に名前を入れ、2 回目は何もしない

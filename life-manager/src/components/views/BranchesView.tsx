@@ -38,6 +38,8 @@ interface BranchesViewProps {
   /** コミット・ブランチの操作のメニュー（右クリック・「⋯」） */
   onCommitMenu: (pos: MenuPos, commit: GitCommit) => void;
   onBranchMenu: (pos: MenuPos, entry: BranchEntry) => void;
+  /** false: ローカルのプロジェクト。GitHub の印（未プッシュ・未公開・GitHub の位置など）とフェッチ・プルを出さない（4-8 #162） */
+  remote: boolean;
 }
 
 type MenuPos = { x: number; y: number };
@@ -241,6 +243,8 @@ export function BranchesView(props: BranchesViewProps) {
   }, [go, index]);
 
   const local = props.history.source === "local";
+  // GitHub と比べる印を出すか（この PC の git を読んでいて、ローカルのプロジェクトでないとき）
+  const withRemote = local && props.remote;
   const defaultEntry = entries.find((e) => e.isDefault) ?? null;
   const near = Math.round(pos);
 
@@ -285,7 +289,7 @@ export function BranchesView(props: BranchesViewProps) {
             );
           })}
         </div>
-        <div className="bv-role">{roleOf(entries[index], local, !isMobile)}</div>
+        <div className="bv-role">{roleOf(entries[index], withRemote, !isMobile)}</div>
         <button
           type="button"
           className="bv-edge r"
@@ -300,7 +304,7 @@ export function BranchesView(props: BranchesViewProps) {
             entries={entries}
             selected={entries[index].name}
             byHash={props.byHash}
-            local={local}
+            local={withRemote}
             onPick={onSelect}
             onMenu={props.onBranchMenu}
           />
@@ -343,6 +347,7 @@ export function BranchesView(props: BranchesViewProps) {
                     onOpenOverview={props.onOpenOverview}
                     onCommitMenu={props.onCommitMenu}
                     onBranchMenu={props.onBranchMenu}
+                    remote={props.remote}
                   />
                 )}
               </div>
@@ -373,6 +378,7 @@ interface BranchPageProps {
   onOpenOverview: () => void;
   onCommitMenu: (pos: MenuPos, commit: GitCommit) => void;
   onBranchMenu: (pos: MenuPos, entry: BranchEntry) => void;
+  remote: boolean;
 }
 
 const BranchPage = memo(function BranchPage({
@@ -389,8 +395,11 @@ const BranchPage = memo(function BranchPage({
   onOpenOverview,
   onCommitMenu,
   onBranchMenu,
+  remote: remoteProject,
 }: BranchPageProps) {
   const local = history.source === "local";
+  // GitHub と比べる印・ボタン（ローカルのプロジェクトでは出さない。4-8 #162）
+  const remote = local && remoteProject;
   const chain = useMemo(() => firstParentChain(byHash, entry.tip, MAX_CHAIN), [byHash, entry.tip]);
   const vsDefault = useMemo(
     () => (defaultEntry && !entry.isDefault ? aheadBehind(byHash, entry.tip, defaultEntry.tip) : null),
@@ -402,7 +411,7 @@ const BranchPage = memo(function BranchPage({
     const map = new Map<string, { kind: string; name: string }[]>();
     for (const r of history.refs) {
       if (r.kind === "branch" && r.name === entry.name) continue;
-      if (r.kind === "remote" && r.name !== `origin/${entry.name}`) continue;
+      if (r.kind === "remote" && (!remoteProject || r.name !== `origin/${entry.name}`)) continue;
       if (r.kind === "remote" && r.hash === entry.tip) continue;
       const chip = r.kind === "remote" ? { kind: "remote", name: tr("GitHub の位置") } : { kind: r.kind, name: r.name };
       map.set(r.hash, [...(map.get(r.hash) ?? []), chip]);
@@ -494,11 +503,11 @@ const BranchPage = memo(function BranchPage({
     <div className="bv-scroll" ref={scrollRef}>
       <div className="p-info">
         <div className="p-chips">
-          {info && info.ahead > 0 && <span className="chip warn" title={tr("まだ GitHub に送っていないコミット")}>{trx("↑{ahead} 未プッシュ", { ahead: info.ahead })}</span>}
-          {info && info.behind > 0 && <span className="chip warn" title={tr("GitHub にあって、まだ取り込んでいないコミット")}>{trx("↓{behind} 未プル", { behind: info.behind })}</span>}
-          {info?.gone && <span className="chip ng">{tr("GitHub で削除済み")}</span>}
-          {local && entry.onPc && !entry.onGitHub && !info?.gone && <span className="chip muted">{tr("未公開")}</span>}
-          {local && !entry.onPc && <span className="chip muted">{tr("GitHub にだけある")}</span>}
+          {remoteProject && info && info.ahead > 0 && <span className="chip warn" title={tr("まだ GitHub に送っていないコミット")}>{trx("↑{ahead} 未プッシュ", { ahead: info.ahead })}</span>}
+          {remoteProject && info && info.behind > 0 && <span className="chip warn" title={tr("GitHub にあって、まだ取り込んでいないコミット")}>{trx("↓{behind} 未プル", { behind: info.behind })}</span>}
+          {remoteProject && info?.gone && <span className="chip ng">{tr("GitHub で削除済み")}</span>}
+          {remote && entry.onPc && !entry.onGitHub && !info?.gone && <span className="chip muted">{tr("未公開")}</span>}
+          {remote && !entry.onPc && <span className="chip muted">{tr("GitHub にだけある")}</span>}
           {entry.isCurrent && changes > 0 && (
             <button type="button" className="chip wip-link" onClick={onOpenWork}>
               {trx("✎ 作業中の変更 {changes} → 作業をする", { changes })}
@@ -506,14 +515,14 @@ const BranchPage = memo(function BranchPage({
           )}
           <span className="p-actions">
             {/* GitHub で消されたブランチ: この PC にあるものから、GitHub にもう一度作る */}
-            {local && actions && info?.gone && entry.onPc && (
+            {remote && actions && info?.gone && entry.onPc && (
               <button type="button" className="btn-sm" onClick={() => actions.pushBranch(entry)} title={`git push -u origin ${entry.name}`}>
                 {tr("⬆ GitHub にもう一度送る")}
               </button>
             )}
             {/* 見ているブランチを、切り替えずにフェッチ・プル（作業フォルダは今のブランチのまま）。
                 PC の今のブランチは、上の帯のフェッチ・プルと同じなので出さない（#317） */}
-            {local && actions && entry.onGitHub && (isMobile || !entry.isCurrent) && (
+            {remote && actions && entry.onGitHub && (isMobile || !entry.isCurrent) && (
               <>
                 <button type="button" className="btn-sm" onClick={() => actions.fetchBranch(entry)} title={tr("git fetch origin {name}（GitHub の {name} を読むだけ）", { name: entry.name })}>
                   {tr("⟳ フェッチ")}

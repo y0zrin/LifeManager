@@ -7,6 +7,7 @@
 
 pub mod files;
 pub mod front;
+pub mod projects;
 pub mod record;
 
 use serde::{Deserialize, Serialize};

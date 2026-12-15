@@ -71,6 +71,55 @@ fn list_projects() -> Result<String, String> {
     }
 }
 
+/// キーチェーンのプロジェクトの一覧
+fn read_projects() -> Vec<serde_json::Value> {
+    let json = Entry::new("life-manager", "projects").ok().and_then(|e| e.get_password().ok()).unwrap_or_default();
+    return serde_json::from_str(&json).unwrap_or_default();
+}
+
+fn write_projects(projects: &[serde_json::Value]) -> Result<String, String> {
+    let json = serde_json::to_string(projects).map_err(|e| e.to_string())?;
+    Entry::new("life-manager", "projects").map_err(|e| e.to_string())?.set_password(&json).map_err(|e| e.to_string())?;
+    return Ok(json);
+}
+
+// --- ローカルのプロジェクト（GitHub を使わない。1.1・4-2 #157） ---
+
+/// 選んだフォルダの様子（もう .lifemanager があるか・git か・名前）
+#[tauri::command]
+async fn local_probe(path: String) -> Result<local::projects::Probe, String> {
+    return Ok(local::projects::probe(std::path::Path::new(path.trim())));
+}
+
+/// ローカルのプロジェクトを作る（git_init なら先に git init -b main）。一覧に足し、作業フォルダにも入れ、開くプロジェクトにする
+#[tauri::command]
+async fn local_create(path: String, name: String, git_init: bool) -> Result<String, String> {
+    let list = read_projects();
+    let entry = local::projects::create(std::path::Path::new(path.trim()), &name, git_init, &list)?;
+    return register_local(list, entry);
+}
+
+/// もう .lifemanager があるフォルダを開く（別の PC へコピーしたときなど）。一覧に足し、開くプロジェクトにする
+#[tauri::command]
+async fn local_open(path: String) -> Result<String, String> {
+    let list = read_projects();
+    let entry = local::projects::open(std::path::Path::new(path.trim()), &list)?;
+    return register_local(list, entry);
+}
+
+/// ローカルのプロジェクトを一覧（なければ足す）・作業フォルダ（_local/名前）・開くプロジェクトに入れる。一覧の 1 件を返す
+fn register_local(mut list: Vec<serde_json::Value>, entry: serde_json::Value) -> Result<String, String> {
+    let name = entry["repo"].as_str().unwrap_or_default().to_string();
+    let path = entry["path"].as_str().unwrap_or_default().to_string();
+    if !list.iter().any(|p| local::projects::kind_of(p) == "local" && p["repo"].as_str() == Some(name.as_str())) {
+        list.push(entry.clone());
+        write_projects(&list)?;
+    }
+    set_local_folder(local::LOCAL_OWNER.to_string(), name.clone(), Some(path))?;
+    set_repo_config(local::LOCAL_OWNER.to_string(), name)?;
+    return Ok(entry.to_string());
+}
+
 #[tauri::command]
 fn add_project(owner: String, repo: String, name: String, token: Option<String>) -> Result<String, String> {
     let entry = Entry::new("life-manager", "projects").map_err(|e| e.to_string())?;
@@ -199,6 +248,12 @@ async fn switch_project(
     owner: String,
     repo: String,
 ) -> Result<String, String> {
+    // ローカルのプロジェクトは、トークンを求めない。GitHub には問い合わせない（クライアントは外す。1.3）
+    if local::is_local(&owner) {
+        *state.lock().await = None;
+        set_repo_config(owner.clone(), repo.clone())?;
+        return Ok(format!("プロジェクトを切り替えました: {}/{}", owner, repo));
+    }
     // プロジェクト専用のトークン → なければいつものトークン
     let client = client_for(&owner, &repo)
         .ok_or_else(|| String::from("トークンがありません。GitHub にログインするか、設定 → 接続 でトークンを入れてください。"))?;
@@ -266,6 +321,11 @@ async fn load_token(
     tokens::drop_duplicate_project_tokens(&project_list());
     // ログインの鍵は、期限が近ければここで新しくする（この PC で使う期限が過ぎていたら消えて、ログインし直しになる）
     let _ = tokens::fresh_default().await;
+    // ローカルのプロジェクトを開いているなら、トークンがなくても開く（GitHub には問い合わせない。1.3）
+    if tokens::active_project().map(|(owner, _)| local::is_local(&owner)).unwrap_or(false) {
+        *state.lock().await = None;
+        return Ok(String::from("ローカルのプロジェクトを開きました"));
+    }
     let client = active_client().ok_or_else(|| String::from("トークンがありません"))?;
     let mut guard = state.lock().await;
     *guard = Some(client);
@@ -1502,6 +1562,9 @@ pub fn run() {
             add_project,
             remove_project,
             switch_project,
+            local_probe,
+            local_create,
+            local_open,
             set_project_token,
             has_project_token,
             load_local_folders,

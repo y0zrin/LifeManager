@@ -271,6 +271,10 @@ export interface Project {
   owner: string;
   repo: string;
   name: string;
+  /** 種類。ないのは github（1.0 までの形）。local は owner が `_local`、repo が名前（lib/project.ts） */
+  kind?: "github" | "local";
+  /** ローカルのプロジェクトの、作品のフォルダ */
+  path?: string;
 }
 
 // --- git（PC のみ。スマホ版では使わない） ---

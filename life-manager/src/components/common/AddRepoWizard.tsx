@@ -12,6 +12,7 @@ import { PublishDialog } from "./PublishDialog";
 import { RepoAccess } from "./RepoAccess";
 import { TokenReportView } from "./TokenReportView";
 import { tr, trx } from "../../lib/i18n";
+import { LocalSetup } from "./LocalSetup";
 
 interface AddRepoWizardProps {
   /** GitHub にログインしている人（新しく作る・手元のフォルダを上げるときの持ち主） */
@@ -22,11 +23,13 @@ interface AddRepoWizardProps {
   onSetLocalFolder: (owner: string, repo: string, path: string) => Promise<void>;
   /** 追加したリポジトリに切り替える */
   onSwitch: (owner: string, repo: string) => Promise<void>;
+  /** GitHub なしで使う（ローカルのプロジェクトを作った・開いた。PC だけ。1.1） */
+  onAddLocal?: (project: Project) => Promise<void>;
   onNotify: (text: string) => void;
   onClose: () => void;
 }
 
-type Step = "choose" | "remote" | "local" | "create";
+type Step = "choose" | "remote" | "local" | "create" | "localProject";
 
 /** クローンする置き場所（前に選んだところを覚えておく） */
 const PARENT_KEY = "clone-parent";
@@ -68,7 +71,7 @@ const onTop = (node: ReactNode) => createPortal(node, document.querySelector("ma
  * GitHub にある（一覧から選ぶ・URL を貼る。この PC にクローンもできる）／この PC にある（フォルダを選ぶ。GitHub になければ上げる）／
  * 新しく作る（作る → Life Manager に許可 → この PC に。CreateRepoFlow）。追加したら、そのリポジトリに切り替える
  */
-export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder, onSwitch, onNotify, onClose }: AddRepoWizardProps) {
+export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder, onSwitch, onAddLocal, onNotify, onClose }: AddRepoWizardProps) {
   const [step, setStep] = useState<Step>("choose");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -288,6 +291,16 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
                   <span>{tr("GitHub に空のリポジトリ（README つき）を作ります。")}{isMobile ? "" : tr("この PC にも持ってこられます")}</span>
                 </span>
               </button>
+              {!isMobile && onAddLocal && (
+                <button type="button" className="wizard-choice" onClick={() => setStep("localProject")}
+                  title={tr("GitHub のアカウントがなくても、タスク・ボード・ガント・日誌と、この PC の git を使えます。あとから GitHub へ移せます")}>
+                  <span className="wizard-choice-icon" aria-hidden="true">📁</span>
+                  <span className="wizard-choice-body">
+                    <b>{tr("GitHub なしで使う")}</b>
+                    <span>{tr("この PC だけ")}</span>
+                  </span>
+                </button>
+              )}
             </div>
             <div className="git-dialog-actions">
               <button type="button" className="btn-sm" onClick={onClose}>{tr("やめる")}</button>
@@ -349,6 +362,19 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
                 </label>
               </div>
             )}
+          </>
+        )}
+
+        {step === "localProject" && onAddLocal && (
+          <>
+            <h3>{tr("GitHub なしで使う")}</h3>
+            <LocalSetup
+              onCancel={() => setStep("choose")}
+              onDone={async (project) => {
+                await onAddLocal(project);
+                onClose();
+              }}
+            />
           </>
         )}
 

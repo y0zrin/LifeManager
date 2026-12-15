@@ -3,6 +3,7 @@ import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isMobile } from "../../lib/platform";
 import { isEscape } from "../../lib/keys";
 import type { Project } from "../../lib/types";
+import { isLocalProject } from "../../lib/project";
 import { repoKey as keyOf, useRepoFolderActions } from "../../hooks/useRepoFolderActions";
 import { tr } from "../../lib/i18n";
 
@@ -106,7 +107,7 @@ export function RepoSwitcher({ projects, owner, repo, folders, onSwitch, onRemov
     <div className="repo-switcher" ref={rootRef}>
       <button type="button" ref={buttonRef} className={`repo-switch${isOpen ? " open" : ""}`} onClick={toggle}
         title={tr("リポジトリを切り替える・追加する")} aria-haspopup={onOpenPicker ? "dialog" : "menu"} aria-expanded={isOpen}>
-        <span className="repo-switch-icon" aria-hidden="true">📦</span>
+        <span className="repo-switch-icon" aria-hidden="true">{isLocalProject(owner) ? "📁" : "📦"}</span>
         <span className="repo-switch-name">{label}</span>
         <span className="repo-switch-chev" aria-hidden="true">▾</span>
       </button>

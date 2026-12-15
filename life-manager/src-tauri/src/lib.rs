@@ -760,9 +760,9 @@ async fn list_issues(
     issue_state: Option<String>,
     cached: Option<bool>,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
     let s = issue_state.unwrap_or_else(|| "open".to_string());
-    return offline::list_issues(&app, &client, &owner, &repo, &s, cached.unwrap_or(false)).await;
+    return data::list_issues(&app, &b, &owner, &repo, &s, cached.unwrap_or(false)).await;
 }
 
 /// 仲間の変更を読み直す（#269）。変わった Issue だけを読み、送信待ちを重ねた `{ open, closed }` を返す
@@ -773,8 +773,8 @@ async fn refresh_issues(
     owner: String,
     repo: String,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::refresh_issues(&app, &client, &owner, &repo).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::refresh_issues(&app, &b, &owner, &repo).await;
 }
 
 #[tauri::command]
@@ -790,8 +790,8 @@ async fn create_issue(
     assignees: Option<Vec<String>>,
     notice: Option<offline::store::Notice>,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::create_issue(&app, &client, &owner, &repo, title, body, labels, milestone, assignees, notice).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::create_issue(&app, &b, &owner, &repo, title, body, labels, milestone, assignees, notice).await;
 }
 
 /// issue_number が負の数なら、まだ GitHub に送っていない Issue（仮の番号）。
@@ -813,9 +813,9 @@ async fn update_issue(
     duplicate_issue_id: Option<u64>,
     notice: Option<offline::store::Notice>,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
     let changes = offline::store::Changes { title, body, state: issue_state, labels, milestone, assignees, state_reason, duplicate_issue_id };
-    return offline::update_issue(&app, &client, &owner, &repo, issue_number, changes, notice).await;
+    return data::update_issue(&app, &b, &owner, &repo, issue_number, changes, notice).await;
 }
 
 // --- User ---
@@ -828,8 +828,11 @@ async fn get_current_user(
     owner: Option<String>,
     repo: Option<String>,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::get_current_user(&app, &client, owner.as_deref(), repo.as_deref()).await;
+    let b = match (owner.as_deref(), repo.as_deref()) {
+        (Some(o), Some(r)) if local::is_local(o) => data::backend_for(&app, &state, o, r).await?,
+        _ => data::Backend::GitHub(current_client(&state).await?),
+    };
+    return data::get_current_user(&app, &b, owner.as_deref(), repo.as_deref()).await;
 }
 
 // --- Collaborators ---
@@ -841,8 +844,8 @@ async fn list_collaborators(
     owner: String,
     repo: String,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::read_through(&app, &owner, &repo, "collaborators", client.list_collaborators(&owner, &repo)).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::list_collaborators(&app, &b, &owner, &repo).await;
 }
 
 // --- Labels ---
@@ -854,12 +857,13 @@ async fn list_labels(
     owner: String,
     repo: String,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::read_through(&app, &owner, &repo, "labels", client.list_labels(&owner, &repo)).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::list_labels(&app, &b, &owner, &repo).await;
 }
 
 #[tauri::command]
 async fn create_label(
+    app: tauri::AppHandle,
     state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
     owner: String,
     repo: String,
@@ -867,13 +871,13 @@ async fn create_label(
     color: String,
     description: String,
 ) -> Result<String, String> {
-    let guard = state.lock().await;
-    let client = guard.as_ref().ok_or("トークンが未設定です")?;
-    return client.create_label(&owner, &repo, &name, &color, &description).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::create_label(&b, &owner, &repo, &name, &color, &description).await;
 }
 
 #[tauri::command]
 async fn update_label(
+    app: tauri::AppHandle,
     state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
     owner: String,
     repo: String,
@@ -882,23 +886,20 @@ async fn update_label(
     color: String,
     description: String,
 ) -> Result<String, String> {
-    let guard = state.lock().await;
-    let client = guard.as_ref().ok_or("トークンが未設定です")?;
-    return client
-        .update_label(&owner, &repo, &current_name, &new_name, &color, &description)
-        .await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::update_label(&b, &owner, &repo, &current_name, &new_name, &color, &description).await;
 }
 
 #[tauri::command]
 async fn delete_label(
+    app: tauri::AppHandle,
     state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
     owner: String,
     repo: String,
     name: String,
 ) -> Result<String, String> {
-    let guard = state.lock().await;
-    let client = guard.as_ref().ok_or("トークンが未設定です")?;
-    return client.delete_label(&owner, &repo, &name).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::delete_label(&b, &owner, &repo, &name).await;
 }
 
 /// 既定のラベルは、チームの仕事に要るものだけ（ユーザー決定 2026-10-01）: 優先と、だれの仕事か（セクション）。
@@ -917,33 +918,13 @@ pub(crate) const DEFAULT_LABELS: [(&str, &str, &str); 7] = [
 
 #[tauri::command]
 async fn setup_labels(
+    app: tauri::AppHandle,
     state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
-    let guard = state.lock().await;
-    let client = guard.as_ref().ok_or("トークンが未設定です")?;
-
-    let mut created = 0;
-    let mut skipped = 0;
-    let mut errors: Vec<String> = Vec::new();
-
-    for (name, color, description) in DEFAULT_LABELS {
-        match client
-            .create_label(&owner, &repo, name, color, description)
-            .await
-        {
-            Ok(_) => created += 1,
-            Err(e) if e.contains("422") => skipped += 1,
-            Err(e) => errors.push(format!("{}: {}", name, e)),
-        }
-    }
-
-    let mut msg = format!("作成: {}個, スキップ(既存): {}個", created, skipped);
-    if !errors.is_empty() {
-        msg.push_str(&format!(", エラー: {:?}", errors));
-    }
-    return Ok(msg);
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::setup_labels(&b, &owner, &repo).await;
 }
 
 // --- Milestones ---
@@ -955,8 +936,8 @@ async fn list_milestones(
     owner: String,
     repo: String,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::list_milestones(&app, &client, &owner, &repo).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::list_milestones(&app, &b, &owner, &repo).await;
 }
 
 #[tauri::command]
@@ -969,8 +950,8 @@ async fn create_milestone(
     description: String,
     due_on: Option<String>,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::create_milestone(&app, &client, &owner, &repo, title, description, due_on).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::create_milestone(&app, &b, &owner, &repo, title, description, due_on).await;
 }
 
 #[tauri::command]
@@ -985,8 +966,8 @@ async fn update_milestone(
     due_on: Option<String>,
     milestone_state: Option<String>,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::update_milestone(&app, &client, &owner, &repo, milestone_number, title, description, due_on, milestone_state).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::update_milestone(&app, &b, &owner, &repo, milestone_number, title, description, due_on, milestone_state).await;
 }
 
 // --- Comments ---
@@ -999,8 +980,8 @@ async fn list_comments(
     repo: String,
     issue_number: i64,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::list_comments(&app, &client, &owner, &repo, issue_number).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::list_comments(&app, &b, &owner, &repo, issue_number).await;
 }
 
 #[tauri::command]
@@ -1013,8 +994,8 @@ async fn create_comment(
     body: String,
     notice: Option<offline::store::Notice>,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::create_comment(&app, &client, &owner, &repo, issue_number, body, notice).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::create_comment(&app, &b, &owner, &repo, issue_number, body, notice).await;
 }
 
 /// Issue テンプレート（リポジトリの .github/ISSUE_TEMPLATE/*.md）。つながらないときは最後に読んだもの
@@ -1025,8 +1006,8 @@ async fn list_issue_templates(
     owner: String,
     repo: String,
 ) -> Result<Vec<github::templates::IssueTemplate>, String> {
-    let client = current_client(&state).await?;
-    return offline::list_issue_templates(&app, &client, &owner, &repo).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::list_issue_templates(&app, &b, &owner, &repo).await;
 }
 
 /// Issue テンプレートをリポジトリに置く（1 つのコミット）。置いたあとの一覧を返す
@@ -1039,8 +1020,8 @@ async fn add_issue_templates(
     templates: Vec<github::templates::IssueTemplate>,
     message: String,
 ) -> Result<Vec<github::templates::IssueTemplate>, String> {
-    let client = current_client(&state).await?;
-    return offline::add_issue_templates(&app, &client, &owner, &repo, templates, &message).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::add_issue_templates(&app, &b, &owner, &repo, templates, &message).await;
 }
 
 /// Issue の変更の履歴（タイムライン）。つながっているときだけ
@@ -1052,8 +1033,8 @@ async fn list_issue_timeline(
     repo: String,
     issue_number: u32,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::list_timeline(&app, &client, &owner, &repo, issue_number).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::list_timeline(&app, &b, &owner, &repo, issue_number).await;
 }
 
 // --- サブイシュー（親子）。つながっているときだけ使える（送信待ちには並べない） ---
@@ -1066,8 +1047,8 @@ async fn list_sub_issues(
     repo: String,
     issue_number: i64,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::list_sub_issues(&app, &client, &owner, &repo, issue_number).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::list_sub_issues(&app, &b, &owner, &repo, issue_number).await;
 }
 
 /// child_number は子にする Issue の番号（まだ GitHub に送っていない Issue は仮の番号。#273）。replace_parent なら、ほかの親から付け替える
@@ -1081,8 +1062,8 @@ async fn add_sub_issue(
     child_number: i64,
     replace_parent: Option<bool>,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::add_sub_issue(&app, &client, &owner, &repo, issue_number, child_number, replace_parent.unwrap_or(false)).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::add_sub_issue(&app, &b, &owner, &repo, issue_number, child_number, replace_parent.unwrap_or(false)).await;
 }
 
 #[tauri::command]
@@ -1094,8 +1075,8 @@ async fn remove_sub_issue(
     issue_number: i64,
     child_number: i64,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::remove_sub_issue(&app, &client, &owner, &repo, issue_number, child_number).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::remove_sub_issue(&app, &b, &owner, &repo, issue_number, child_number).await;
 }
 
 // --- オフライン（送信待ち） ---
@@ -1103,7 +1084,7 @@ async fn remove_sub_issue(
 /// 送信待ちの一覧・ぶつかったもの・最後の通信ができなかったか
 #[tauri::command]
 fn offline_status(app: tauri::AppHandle, owner: String, repo: String) -> offline::OfflineStatus {
-    return offline::status(&app, &owner, &repo);
+    return data::offline_status(&app, &owner, &repo);
 }
 
 /// 送信待ちを今すぐ送る
@@ -1114,6 +1095,9 @@ async fn sync_outbox(
     owner: String,
     repo: String,
 ) -> Result<offline::sync::SyncResult, String> {
+    if local::is_local(&owner) {
+        return Ok(offline::sync::SyncResult::default());
+    }
     let client = current_client(&state).await?;
     return offline::sync_now(&app, &client, &owner, &repo).await;
 }
@@ -1129,6 +1113,9 @@ async fn resolve_conflict(
     choice: String,
     value: Option<String>,
 ) -> Result<(), String> {
+    if local::is_local(&owner) {
+        return Ok(());
+    }
     let client = current_client(&state).await.ok();
     return offline::resolve_conflict(&app, client.as_ref(), &owner, &repo, id, &choice, value);
 }
@@ -1143,8 +1130,8 @@ async fn read_config(
     repo: &str,
     key: &str,
 ) -> Result<String, String> {
-    let client = current_client(state).await?;
-    return offline::read_config(app, &client, owner, repo, key).await;
+    let b = data::backend_for(app, state, owner, repo).await?;
+    return data::read_config(app, &b, owner, repo, key).await;
 }
 
 async fn save_config(
@@ -1155,8 +1142,8 @@ async fn save_config(
     key: &str,
     json: String,
 ) -> Result<String, String> {
-    let client = current_client(state).await?;
-    return offline::save_config(app, &client, owner, repo, key, json).await;
+    let b = data::backend_for(app, state, owner, repo).await?;
+    return data::save_config(app, &b, owner, repo, key, json).await;
 }
 
 // --- Routines ---

@@ -5,6 +5,12 @@
 //! タスク・コメント・日誌などの読み書き（4-3〜4-5）と、コマンドからの呼び出しは、このあとのタスクで足す
 #![allow(dead_code)]
 
+// 4-3 #158（タスク・ラベル・マイルストーン・テンプレート・設定）
+pub mod config;
+pub mod meta;
+pub mod tasks;
+pub mod templates;
+
 pub mod files;
 pub mod front;
 pub mod projects;

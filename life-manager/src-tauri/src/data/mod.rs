@@ -1,10 +1,13 @@
 //! どちらの置き場を使うかを決める（1.1 の詳細設計 1.1）。owner が `_local` ならローカルのプロジェクト（local）、ほかは GitHub（offline）。
-//! コマンドは名前と引数を今のまま使い、ここで振り分ける（振り分ける関数は 4-3 #158 から足す）
+//! コマンドは名前と引数を今のまま使い、ここで振り分ける（タスク・ラベル・マイルストーン・テンプレート・サブイシュー・設定は 4-3 #158）
 #![allow(dead_code)]
 
 use crate::credential::CredentialEntry as Entry;
 use crate::github::client::GitHubClient;
+use crate::github::templates::IssueTemplate;
 use crate::local::{self, LocalProject};
+use crate::offline::{self, store::Changes, store::Notice};
+use serde_json::{json, Value};
 use std::path::PathBuf;
 use tauri::AppHandle;
 use tokio::sync::Mutex;
@@ -48,6 +51,267 @@ pub fn local_folder_of(projects_json: &str, name: &str) -> Option<PathBuf> {
         .and_then(|p| p["path"].as_str())
         .filter(|path| !path.trim().is_empty())
         .map(PathBuf::from);
+}
+
+// --- 振り分け（4-3 #158）。GitHub は今の offline の関数、ローカルは local の関数 ---
+
+/// ローカルのプロジェクトでは使えないコマンドの文（画面は呼ばないので、念のための守り）
+pub fn not_for_local() -> String {
+    return "ローカルのプロジェクトでは使えません".to_string();
+}
+
+fn person_json(login: &str) -> Value {
+    return json!({ "login": login, "avatar_url": "" });
+}
+
+pub async fn list_issues(app: &AppHandle, b: &Backend, owner: &str, repo: &str, state: &str, cached: bool) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::list_issues(app, c, owner, repo, state, cached).await,
+        Backend::Local(p) => Ok(local::tasks::list(p, state)),
+    };
+}
+
+pub async fn refresh_issues(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::refresh_issues(app, c, owner, repo).await,
+        Backend::Local(p) => Ok(local::tasks::refresh(p)),
+    };
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn create_issue(
+    app: &AppHandle,
+    b: &Backend,
+    owner: &str,
+    repo: &str,
+    title: String,
+    body: String,
+    labels: Vec<String>,
+    milestone: Option<i64>,
+    assignees: Option<Vec<String>>,
+    notice: Option<Notice>,
+) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::create_issue(app, c, owner, repo, title, body, labels, milestone, assignees, notice).await,
+        // Discord への知らせは、ローカルのプロジェクトでは出さない（1.5 で決める）
+        Backend::Local(p) => local::tasks::create(p, &title, &body, labels, milestone, assignees),
+    };
+}
+
+pub async fn update_issue(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: i64, c: Changes, notice: Option<Notice>) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(client) => offline::update_issue(app, client, owner, repo, number, c, notice).await,
+        Backend::Local(p) => local::tasks::update(
+            p,
+            number,
+            local::tasks::Changes {
+                title: c.title,
+                body: c.body,
+                state: c.state,
+                labels: c.labels,
+                milestone: c.milestone,
+                assignees: c.assignees,
+                state_reason: c.state_reason,
+                // ローカルのタスクは id と番号が同じ
+                duplicate_of: c.duplicate_issue_id.map(|id| id as i64),
+            },
+        ),
+    };
+}
+
+/// 使う人。ローカルのプロジェクトでは lifemanager.yaml の 1 人目（詳細設計 2.5）
+pub async fn get_current_user(app: &AppHandle, b: &Backend, owner: Option<&str>, repo: Option<&str>) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::get_current_user(app, c, owner, repo).await,
+        Backend::Local(p) => {
+            let name = local::tasks::person(p);
+            Ok(json!({ "login": name, "name": name, "avatar_url": "" }).to_string())
+        }
+    };
+}
+
+pub async fn list_collaborators(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::read_through(app, owner, repo, "collaborators", c.list_collaborators(owner, repo)).await,
+        Backend::Local(p) => Ok(Value::Array(vec![person_json(&local::tasks::person(p))]).to_string()),
+    };
+}
+
+// --- ラベル ---
+
+pub async fn list_labels(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::read_through(app, owner, repo, "labels", c.list_labels(owner, repo)).await,
+        Backend::Local(p) => Ok(local::meta::list_labels(p)),
+    };
+}
+
+pub async fn create_label(b: &Backend, owner: &str, repo: &str, name: &str, color: &str, description: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => c.create_label(owner, repo, name, color, description).await,
+        Backend::Local(p) => local::meta::create_label(p, name, color, description),
+    };
+}
+
+pub async fn update_label(b: &Backend, owner: &str, repo: &str, current: &str, new_name: &str, color: &str, description: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => c.update_label(owner, repo, current, new_name, color, description).await,
+        Backend::Local(p) => local::meta::update_label(p, current, new_name, color, description),
+    };
+}
+
+pub async fn delete_label(b: &Backend, owner: &str, repo: &str, name: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => c.delete_label(owner, repo, name).await,
+        Backend::Local(p) => local::meta::delete_label(p, name),
+    };
+}
+
+/// 既定のラベル（crate::DEFAULT_LABELS）を入れる。もうあるものはそのまま
+pub async fn setup_labels(b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
+    let client = match b {
+        Backend::GitHub(c) => c,
+        Backend::Local(p) => return local::meta::setup_labels(p),
+    };
+    let mut created = 0;
+    let mut skipped = 0;
+    let mut errors: Vec<String> = Vec::new();
+    for (name, color, description) in crate::DEFAULT_LABELS {
+        match client.create_label(owner, repo, name, color, description).await {
+            Ok(_) => created += 1,
+            Err(e) if e.contains("422") => skipped += 1,
+            Err(e) => errors.push(format!("{}: {}", name, e)),
+        }
+    }
+    let mut msg = format!("作成: {}個, スキップ(既存): {}個", created, skipped);
+    if !errors.is_empty() {
+        msg.push_str(&format!(", エラー: {:?}", errors));
+    }
+    return Ok(msg);
+}
+
+// --- マイルストーン ---
+
+pub async fn list_milestones(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::list_milestones(app, c, owner, repo).await,
+        Backend::Local(p) => Ok(local::meta::list_milestones(p)),
+    };
+}
+
+pub async fn create_milestone(app: &AppHandle, b: &Backend, owner: &str, repo: &str, title: String, description: String, due_on: Option<String>) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::create_milestone(app, c, owner, repo, title, description, due_on).await,
+        Backend::Local(p) => local::meta::create_milestone(p, &title, &description, due_on),
+    };
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn update_milestone(
+    app: &AppHandle,
+    b: &Backend,
+    owner: &str,
+    repo: &str,
+    number: i64,
+    title: Option<String>,
+    description: Option<String>,
+    due_on: Option<String>,
+    state: Option<String>,
+) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::update_milestone(app, c, owner, repo, number, title, description, due_on, state).await,
+        Backend::Local(p) => local::meta::update_milestone(p, number, title, description, due_on, state),
+    };
+}
+
+// --- コメント・変更の履歴（ローカルは 4-4 #159 で足す。それまでは空） ---
+
+pub async fn list_comments(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: i64) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::list_comments(app, c, owner, repo, number).await,
+        Backend::Local(_) => Ok("[]".to_string()),
+    };
+}
+
+pub async fn create_comment(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: i64, body: String, notice: Option<Notice>) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::create_comment(app, c, owner, repo, number, body, notice).await,
+        Backend::Local(_) => Err(not_for_local()),
+    };
+}
+
+pub async fn list_timeline(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: u32) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::list_timeline(app, c, owner, repo, number).await,
+        Backend::Local(_) => Ok(offline::timeline_payload("[]", None)),
+    };
+}
+
+// --- テンプレート ---
+
+pub async fn list_issue_templates(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<Vec<IssueTemplate>, String> {
+    return match b {
+        Backend::GitHub(c) => offline::list_issue_templates(app, c, owner, repo).await,
+        Backend::Local(p) => Ok(local::templates::list(p)),
+    };
+}
+
+pub async fn add_issue_templates(app: &AppHandle, b: &Backend, owner: &str, repo: &str, added: Vec<IssueTemplate>, message: &str) -> Result<Vec<IssueTemplate>, String> {
+    return match b {
+        Backend::GitHub(c) => offline::add_issue_templates(app, c, owner, repo, added, message).await,
+        // 作品の git に入るファイルなので、コミットは使う人がする（message は使わない）
+        Backend::Local(p) => local::templates::add(p, &added),
+    };
+}
+
+// --- サブイシュー ---
+
+pub async fn list_sub_issues(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: i64) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::list_sub_issues(app, c, owner, repo, number).await,
+        Backend::Local(p) => local::tasks::sub_issues(p, number),
+    };
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn add_sub_issue(app: &AppHandle, b: &Backend, owner: &str, repo: &str, parent: i64, child: i64, replace_parent: bool) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::add_sub_issue(app, c, owner, repo, parent, child, replace_parent).await,
+        Backend::Local(p) => local::tasks::link(p, parent, child, true, replace_parent),
+    };
+}
+
+pub async fn remove_sub_issue(app: &AppHandle, b: &Backend, owner: &str, repo: &str, parent: i64, child: i64) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::remove_sub_issue(app, c, owner, repo, parent, child).await,
+        Backend::Local(p) => local::tasks::link(p, parent, child, false, false),
+    };
+}
+
+// --- 設定ファイル（config/*.yaml） ---
+
+pub async fn read_config(app: &AppHandle, b: &Backend, owner: &str, repo: &str, key: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::read_config(app, c, owner, repo, key).await,
+        Backend::Local(p) => local::config::read(p, key),
+    };
+}
+
+pub async fn save_config(app: &AppHandle, b: &Backend, owner: &str, repo: &str, key: &str, json: String) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::save_config(app, c, owner, repo, key, json).await,
+        Backend::Local(p) => local::config::save(p, key, &json),
+    };
+}
+
+// --- 送信待ち（ローカルのプロジェクトにはない） ---
+
+/// 送信待ちの一覧（ローカルのプロジェクトは、いつも空）
+pub fn offline_status(app: &AppHandle, owner: &str, repo: &str) -> offline::OfflineStatus {
+    if local::is_local(owner) {
+        return offline::OfflineStatus { offline: false, pending: Vec::new(), conflicts: Vec::new() };
+    }
+    return offline::status(app, owner, repo);
 }
 
 #[cfg(test)]

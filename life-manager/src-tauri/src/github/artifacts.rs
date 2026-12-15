@@ -174,6 +174,7 @@ pub fn merge_files(commits: &[(LocalCommit, Option<u64>)]) -> Vec<ArtifactFile> 
 /// Issue の成果物（つながるコミットで変わったファイル）
 #[tauri::command]
 pub async fn issue_artifacts(state: ClientState<'_>, owner: String, repo: String, number: u32, folder: Option<String>) -> Result<Artifacts, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let timeline = parse(&client.list_timeline(&owner, &repo, number).await?)?;
     let (mut shas, pulls) = linked_from_timeline(&timeline, &owner, &repo);
@@ -242,6 +243,7 @@ pub async fn issue_artifacts(state: ClientState<'_>, owner: String, repo: String
 /// GitHub のファイルの中身（コミットの時点。100MB まで。Git LFS のファイルは読めない）
 #[tauri::command]
 pub async fn media_read_github(state: ClientState<'_>, owner: String, repo: String, sha: String, file: String) -> Result<Response, String> {
+    crate::data::github_only(&owner)?;
     if !is_sha(&sha) {
         return Err(format!("コミットの番号が正しくありません: {}", sha));
     }

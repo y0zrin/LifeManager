@@ -30,6 +30,7 @@ fn pull_counts(pulls: &Value) -> (usize, usize) {
 /// リポジトリのカード。読めなかったところは null（人数は、書き込めない人には読めないことがある）
 #[tauri::command]
 pub async fn repo_card(state: ClientState<'_>, owner: String, repo: String) -> Result<Value, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let r = parse(&client.get_repo(&owner, &repo).await?)?;
     if r["full_name"].is_null() {

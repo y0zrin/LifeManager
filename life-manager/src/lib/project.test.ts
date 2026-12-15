@@ -1,6 +1,6 @@
-// UT-51（1.1 単体テスト仕様書）: ローカルのプロジェクトの見分け方（4-2 #157）
+// UT-51（1.1 単体テスト仕様書）: ローカルのプロジェクトの見分け方（4-2 #157）。UT-50: 出さない画面（4-7 #161）
 import { describe, expect, it } from "vitest";
-import { isLocalProject, LOCAL_OWNER, localNameError } from "./project";
+import { hiddenViews, isLocalProject, LOCAL_OWNER, localNameError } from "./project";
 
 describe("isLocalProject", () => {
   it("owner が _local のときだけ true", () => {
@@ -12,6 +12,13 @@ describe("isLocalProject", () => {
     expect(isLocalProject("")).toBe(false);
     expect(isLocalProject(null)).toBe(false);
     expect(isLocalProject(undefined)).toBe(false);
+  });
+});
+
+describe("hiddenViews", () => {
+  it("ローカルのときヒストリー・プルリク・Actions・リリースを返し、GitHub のときは空", () => {
+    expect([...hiddenViews(true)].sort()).toEqual(["actions", "activity", "pulls", "releases"]);
+    expect(hiddenViews(false)).toEqual([]);
   });
 });
 

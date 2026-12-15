@@ -1,7 +1,7 @@
 // ローカルのプロジェクト（GitHub を使わない。1.1・L-01）の見分け方と、始めるときのコマンド
 import { invoke } from "./invoke";
 import { tr } from "./i18n";
-import type { Project } from "./types";
+import type { Project, ViewType } from "./types";
 
 /** ローカルのプロジェクトの owner。GitHub のユーザー名には「_」が使えないので、GitHub のプロジェクトとぶつからない */
 export const LOCAL_OWNER = "_local";
@@ -10,6 +10,33 @@ export const LOCAL_OWNER = "_local";
 export function isLocalProject(project: string | { owner: string } | null | undefined): boolean {
   const owner = typeof project === "string" ? project : project?.owner;
   return owner === LOCAL_OWNER;
+}
+
+/** ローカルのプロジェクトで出さない画面（GitHub にしかないもの。L-10・UT-50）。サイドバー・スマホのメニュー・画面の切り替えで外す */
+const GITHUB_ONLY_VIEWS: readonly ViewType[] = ["activity", "pulls", "actions", "releases"];
+const NO_VIEWS: readonly ViewType[] = [];
+
+export function hiddenViews(isLocal: boolean): readonly ViewType[] {
+  return isLocal ? GITHUB_ONLY_VIEWS : NO_VIEWS;
+}
+
+/** このプロジェクト（この PC だけ）の様子（local_info） */
+export interface LocalInfo {
+  /** 作品のフォルダ */
+  root: string;
+  /** データのフォルダ（作品のフォルダの .lifemanager） */
+  data: string;
+  /** データのフォルダを git で記録しているか（git がないと記録しない） */
+  recording: boolean;
+  /** 最後に記録した日時と題（まだなければ null） */
+  last_at: string | null;
+  last_title: string | null;
+  /** 使う人（git の名前） */
+  person: string;
+}
+
+export function localInfo(name: string): Promise<LocalInfo> {
+  return invoke<LocalInfo>("local_info", { name });
 }
 
 /** 選んだフォルダの様子（local_probe） */

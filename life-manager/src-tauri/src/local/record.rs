@@ -152,6 +152,21 @@ pub fn commit_now(project: &LocalProject, what: &str) {
     });
 }
 
+/// 記録の様子（設定 → 接続。4-7 #161）: データのフォルダが git か、最後に記録した日時と題
+pub fn last(project: &LocalProject) -> (bool, Option<(String, String)>) {
+    if !project.data.join(".git").exists() {
+        return (false, None);
+    }
+    // まだコミットがないときは git log がエラーになる → None
+    let last = git(&project.data, &["log", "-1", "--format=%cI%n%s"]).ok().and_then(|r| {
+        let mut lines = r.output.lines();
+        let at = lines.next()?.trim().to_string();
+        let title = lines.next().unwrap_or("").trim().to_string();
+        return if at.is_empty() { None } else { Some((at, title)) };
+    });
+    return (true, last);
+}
+
 fn commit(project: &LocalProject, title: &str) -> Result<(), String> {
     let data = &project.data;
     if !data.join(".git").exists() {

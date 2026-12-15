@@ -60,6 +60,15 @@ pub fn not_for_local() -> String {
     return "ローカルのプロジェクトでは使えません".to_string();
 }
 
+/// GitHub にしかないコマンド（プルリク・Actions・リリース・チーム・ヒストリーなど）の頭で呼ぶ。
+/// ローカルのプロジェクトなら断る（画面は呼ばないので、念のための守り。4-7 #161）
+pub fn github_only(owner: &str) -> Result<(), String> {
+    if local::is_local(owner) {
+        return Err(not_for_local());
+    }
+    return Ok(());
+}
+
 fn person_json(login: &str) -> Value {
     return json!({ "login": login, "avatar_url": "" });
 }
@@ -362,5 +371,13 @@ mod tests {
         assert_eq!(local_folder_of(&list, "b"), None);
         assert_eq!(local_folder_of(&list, "c"), None);
         assert_eq!(local_folder_of("壊れた", "a"), None);
+    }
+
+    // 4-7 #161: GitHub にしかないコマンドは、ローカルのプロジェクトを断る
+    #[test]
+    fn github_only_refuses_local() {
+        assert_eq!(github_only("_local"), Err(not_for_local()));
+        assert_eq!(github_only("y0zrin"), Ok(()));
+        assert_eq!(github_only("local"), Ok(()));
     }
 }

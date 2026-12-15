@@ -1396,6 +1396,13 @@ body {
   color: var(--text-primary);
 }
 
+/* ローカルのプロジェクトの使う人（押せない。4-7 #161） */
+.account-button--local,
+.account-button--local:hover {
+  background: transparent;
+  cursor: default;
+}
+
 .account-avatar {
   flex: none;
   width: 28px;

@@ -91,6 +91,7 @@ fn content_type_of(name: &str) -> &'static str {
 /// リリースの一覧（新しい順。「最新」の印つき）
 #[tauri::command]
 pub async fn list_releases(state: ClientState<'_>, owner: String, repo: String) -> Result<Vec<Value>, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let (list, latest) = tokio::join!(client.list_releases(&owner, &repo), client.latest_release(&owner, &repo));
     let list = parse(&list.map_err(|e| explain(&e, "リリースを読むこと"))?)?;
@@ -101,6 +102,7 @@ pub async fn list_releases(state: ClientState<'_>, owner: String, repo: String) 
 /// リリースのもとにするマイルストーン（閉じたものも。期日の新しい順）
 #[tauri::command]
 pub async fn release_milestones(state: ClientState<'_>, owner: String, repo: String) -> Result<Vec<Value>, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let list = parse(&client.list_all_milestones(&owner, &repo).await.map_err(|e| explain(&e, "マイルストーンを読むこと"))?)?;
     Ok(list
@@ -126,6 +128,7 @@ pub async fn release_milestones(state: ClientState<'_>, owner: String, repo: Str
 /// マイルストーンの閉じた Issue（リリースノートのもと。プルリクは除く）
 #[tauri::command]
 pub async fn milestone_closed_issues(state: ClientState<'_>, owner: String, repo: String, number: u32) -> Result<Vec<Value>, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let list = parse(&client.list_milestone_closed_issues(&owner, &repo, number).await.map_err(|e| explain(&e, "Issue を読むこと"))?)?;
     Ok(list
@@ -160,6 +163,7 @@ pub async fn generate_release_notes(
     target: String,
     previous: Option<String>,
 ) -> Result<Value, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let mut payload = json!({ "tag_name": tag, "target_commitish": target });
     if let Some(p) = previous.filter(|p| !p.is_empty()) {
@@ -183,6 +187,7 @@ pub async fn create_release(
     prerelease: bool,
     latest: bool,
 ) -> Result<Value, String> {
+    crate::data::github_only(&owner)?;
     let tag = tag.trim().to_string();
     if tag.is_empty() {
         return Err("タグの名前を入れてください".into());
@@ -214,6 +219,7 @@ pub async fn update_release(
     prerelease: Option<bool>,
     latest: Option<bool>,
 ) -> Result<Value, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let mut payload = serde_json::Map::new();
     if let Some(n) = name {
@@ -239,6 +245,7 @@ pub async fn update_release(
 /// リリースにファイルを添える（この PC のファイル。名前はファイルの名前）
 #[tauri::command]
 pub async fn upload_release_asset(state: ClientState<'_>, owner: String, repo: String, release_id: u64, path: String) -> Result<Value, String> {
+    crate::data::github_only(&owner)?;
     let file = std::path::Path::new(&path);
     let name = file
         .file_name()
@@ -267,6 +274,7 @@ pub async fn upload_release_asset(state: ClientState<'_>, owner: String, repo: S
 /// マイルストーンを閉じる（リリースしたあとの片づけ）
 #[tauri::command]
 pub async fn close_milestone(state: ClientState<'_>, owner: String, repo: String, number: u32) -> Result<(), String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     client
         .update_milestone(&owner, &repo, number, None, None, None, Some("closed".into()))
@@ -427,6 +435,7 @@ fn merge_recent_comments(events: &mut Vec<Value>, comments: &Value) {
 /// つながらないときは、前に読んだもの（cached_at に読んだ時刻。#275）
 #[tauri::command]
 pub async fn activity_feed(app: tauri::AppHandle, state: ClientState<'_>, owner: String, repo: String) -> Result<Value, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let fetch = async { read_activity(&client, &owner, &repo).await.map(|v| v.to_string()) };
     let (json, cached_at) = crate::offline::read_through_at(&app, &owner, &repo, "activity", fetch).await?;

@@ -6,6 +6,7 @@ import type { GitState } from "../../hooks/useGit";
 import type { GitActions } from "../../hooks/useGitActions";
 import { isEnter } from "../../lib/keys";
 import { tr, trx } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
 
 interface GitToolbarProps {
   git: GitState;
@@ -108,9 +109,10 @@ function BranchSwitcher({ git: g, actions, disabled }: { git: GitState; actions:
         className={`tbtn bsw-btn${open ? " open" : ""}`}
         disabled={disabled}
         onClick={() => { setQuery(""); setOpen(!open); }}
-        title={tr("ブランチを切り替える（git switch）")}
+        title={isMobile ? tr("ブランチを切り替える（git switch）") : `${tr("現在のブランチ")}\n${tr("ブランチを切り替える（git switch）")}`}
       >
-        <span className="bsw-label">{tr("現在のブランチ")}</span>
+        {/* PC は「現在のブランチ」の字を出さない（ツールチップへ。#317） */}
+        {isMobile && <span className="bsw-label">{tr("現在のブランチ")}</span>}
         <b>{st.branch || tr("切り離し {head}", { head: st.head })}</b> ▾
       </button>
       {open && (

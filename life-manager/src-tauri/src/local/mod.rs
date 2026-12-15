@@ -10,6 +10,9 @@ pub mod config;
 pub mod meta;
 pub mod tasks;
 pub mod templates;
+// 4-4 #159（コメント・変更の履歴）
+pub mod comments;
+pub mod history;
 
 pub mod files;
 pub mod front;

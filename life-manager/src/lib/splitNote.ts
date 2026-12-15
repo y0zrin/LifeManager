@@ -11,3 +11,19 @@ export function splitNote(text: string): { head: string; note: string | null } {
 export function plainText(text: string): string {
   return text.replace(/<\/?\d+>/g, "");
 }
+
+/** 全体を囲むかっこを外す（「（プロジェクトごとに個別設定）」→「プロジェクトごとに個別設定」。ツールチップに入れるとき。#318） */
+export function unparen(text: string): string {
+  return text.replace(/^\s*[（(]\s*([\s\S]*?)\s*[）)]\s*$/, "$1");
+}
+
+/** trx の文の <n>…</n> の中だけを、印を外して返す。なければ null（「<0>名前</0><1>説明</1>」の説明をツールチップに入れるとき。#318） */
+export function slotText(text: string, n: number): string | null {
+  const m = new RegExp(`<${n}>([\\s\\S]*?)</${n}>`).exec(text);
+  return m ? plainText(m[1]).trim() || null : null;
+}
+
+/** trx の文から <n>…</n> を除き、残りを印を外して返す（「見出し <0>説明</0>」の見出しだけを出すとき。#318） */
+export function withoutSlot(text: string, n: number): string {
+  return plainText(text.replace(new RegExp(`<${n}>[\\s\\S]*?</${n}>`), "")).trim();
+}

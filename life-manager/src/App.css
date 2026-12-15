@@ -12516,6 +12516,13 @@ html.stage-still .desk-buncho::after {
   font-size: var(--font-sm);
 }
 
+/* PC: 説明の文は「＋ リポジトリを追加…」の title にしたので、枠を出さずにボタンだけを右に置く（#318） */
+.settings-repo-note--lean {
+  justify-content: flex-end;
+  padding: 0;
+  border: none;
+}
+
 .link-button {
   padding: 0;
   background: none;

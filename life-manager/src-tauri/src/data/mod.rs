@@ -25,8 +25,20 @@ pub async fn backend_for(
     repo: &str,
 ) -> Result<Backend, String> {
     let client = if local::is_local(owner) { None } else { state.lock().await.clone() };
-    let projects = || Entry::new("life-manager", "projects").ok().and_then(|e| e.get_password().ok()).unwrap_or_default();
-    return Ok(match choose(owner, repo, projects, client)? {
+    return Ok(match choose(owner, repo, projects_json, client)? {
+        Backend::Local(project) => Backend::Local(project.with_app(app.clone())),
+        github => github,
+    });
+}
+
+/// プロジェクトの一覧（キーチェーンの projects の JSON）
+fn projects_json() -> String {
+    return Entry::new("life-manager", "projects").ok().and_then(|e| e.get_password().ok()).unwrap_or_default();
+}
+
+/// ローカルのプロジェクトの置き場（コマンドの外から使う。スケジューラ。4-5 #160）
+pub fn local_backend(app: &AppHandle, name: &str) -> Result<Backend, String> {
+    return Ok(match choose(local::LOCAL_OWNER, name, projects_json, None)? {
         Backend::Local(project) => Backend::Local(project.with_app(app.clone())),
         github => github,
     });
@@ -311,6 +323,36 @@ pub async fn save_config(app: &AppHandle, b: &Backend, owner: &str, repo: &str, 
     return match b {
         Backend::GitHub(c) => offline::save_config(app, c, owner, repo, key, json).await,
         Backend::Local(p) => local::config::save(p, key, &json),
+    };
+}
+
+// --- 日誌（4-5 #160。ローカルは local::journal。ノートは人ごとのファイル） ---
+
+pub async fn generate_journal(app: &AppHandle, b: &Backend, owner: &str, repo: &str, date: &str) -> Result<offline::JournalResult, String> {
+    return match b {
+        Backend::GitHub(c) => offline::generate_journal(app, c, owner, repo, date).await,
+        Backend::Local(p) => Ok(offline::JournalResult { content: local::journal::generate(p, date)?, pending: false }),
+    };
+}
+
+pub async fn get_journal(app: &AppHandle, b: &Backend, owner: &str, repo: &str, date: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::get_journal(app, c, owner, repo, date).await,
+        Backend::Local(p) => local::journal::get(p, date),
+    };
+}
+
+pub async fn list_journal_dates(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<Vec<String>, String> {
+    return match b {
+        Backend::GitHub(c) => offline::list_journal_dates(app, c, owner, repo).await,
+        Backend::Local(p) => Ok(local::journal::dates(p)),
+    };
+}
+
+pub async fn save_journal_notes(app: &AppHandle, b: &Backend, owner: &str, repo: &str, date: &str, notes: String) -> Result<offline::JournalResult, String> {
+    return match b {
+        Backend::GitHub(c) => offline::save_journal_notes(app, c, owner, repo, date, notes).await,
+        Backend::Local(p) => Ok(offline::JournalResult { content: local::journal::save_notes(p, date, &notes)?, pending: false }),
     };
 }
 

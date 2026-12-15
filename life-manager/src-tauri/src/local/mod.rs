@@ -7,6 +7,7 @@
 
 // 4-3 #158（タスク・ラベル・マイルストーン・テンプレート・設定）
 pub mod config;
+pub mod journal;
 pub mod meta;
 pub mod tasks;
 pub mod templates;

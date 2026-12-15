@@ -121,7 +121,7 @@ pub fn list(p: &LocalProject, number: i64) -> Result<String, String> {
 }
 
 /// ファイルの名前に使えない文字を「_」に（Windows で使えない文字・最後の点と空白）
-fn safe(person: &str) -> String {
+pub(crate) fn safe(person: &str) -> String {
     let replaced: String = person.chars().map(|c| if c.is_control() || "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect();
     let trimmed = replaced.trim().trim_end_matches(['.', ' ']).to_string();
     return if trimmed.is_empty() { "_".to_string() } else { trimmed };

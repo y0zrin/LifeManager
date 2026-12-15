@@ -2,7 +2,7 @@
 //! 変わったファイルの一覧。この PC にクローンしてあれば、この PC の git からも探す（まだプッシュしていないコミットも）。
 //! ファイルの中身（メディアビューワー）を GitHub から読むのも、ここ
 use super::client::GitHubClient;
-use crate::git::media::{commits_mentioning, is_sha, lfs_oid, local_commit, ChangedFile, LocalCommit, MAX_BYTES};
+use crate::git::media::{commits_mentioning, commits_mentioning_around, is_sha, lfs_oid, local_commit, ChangedFile, LocalCommit, MAX_BYTES};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
@@ -202,6 +202,16 @@ pub fn local_artifacts(dir: &std::path::Path, number: u32) -> Artifacts {
     return Artifacts { commits: listed, files };
 }
 
+/// この PC の git で、#番号 に触れたコミット。ローカルのプロジェクトから移した Issue は、移す前のコミットを移す前の番号で読む（4-9 #163）
+fn mentions(dir: &std::path::Path, owner: &str, repo: &str, number: u32) -> Vec<String> {
+    let Some(r) = crate::local::migrate::renumbered(dir, owner, repo, number) else { return commits_mentioning(dir, number) };
+    let mut found = if r.reused { commits_mentioning_around(dir, number, &r.at, false) } else { commits_mentioning(dir, number) };
+    for old in r.olds {
+        found.extend(commits_mentioning_around(dir, old, &r.at, true));
+    }
+    return found;
+}
+
 /// Issue の成果物（つながるコミットで変わったファイル）。ローカルのプロジェクトは GitHub に聞かず、作品のフォルダの git だけを見る
 #[tauri::command]
 pub async fn issue_artifacts(state: ClientState<'_>, owner: String, repo: String, number: u32, folder: Option<String>) -> Result<Artifacts, String> {
@@ -228,10 +238,12 @@ pub async fn issue_artifacts(state: ClientState<'_>, owner: String, repo: String
         }
     }
 
-    // この PC の git で、メッセージが #11 に触れたコミット（まだプッシュしていないものも）
+    // この PC の git で、メッセージが #11 に触れたコミット（まだプッシュしていないものも）。
+    // ローカルのプロジェクトから移した Issue は、移す前の番号（github.yaml の表）でも探す（4-9 #163）
     let folder_path = folder.filter(|f| !f.trim().is_empty()).map(PathBuf::from);
     if let Some(dir) = folder_path.clone() {
-        let found = tauri::async_runtime::spawn_blocking(move || commits_mentioning(&dir, number)).await.unwrap_or_default();
+        let (o, r) = (owner.clone(), repo.clone());
+        let found = tauri::async_runtime::spawn_blocking(move || mentions(&dir, &o, &r, number)).await.unwrap_or_default();
         shas.extend(found);
     }
 
@@ -361,5 +373,42 @@ mod tests {
         assert_eq!(found.commits[0].message.lines().next(), Some("プレイヤーの絵 (#3)"));
         assert_eq!(found.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), vec!["player.png"]);
         assert!(local_artifacts(&dir, 4).commits.is_empty());
+    }
+
+    // 4-9 #163: ローカルから移した Issue の成果物。移す前の (#3) は新しい #5 のもの。移す前の (#1) は新しい #3 のもの。
+    // 移したあとの (#3) は新しい #3 のもの（番号が重なっても取り違えない）
+    #[test]
+    fn migrated_issues_find_commits_by_their_old_numbers() {
+        let s = crate::local::tests::Scratch::new("artifacts-migrated");
+        let dir = s.root.join("work");
+        std::fs::create_dir_all(dir.join(crate::local::DATA_DIR)).unwrap();
+        let git = |args: &[&str]| {
+            crate::git::runner::run(&dir, args).unwrap();
+        };
+        let commit = |file: &str, message: &str, date: &str| {
+            std::fs::write(dir.join(file), message).unwrap();
+            crate::git::runner::run(&dir, &["add", file]).unwrap();
+            crate::git::runner::run(&dir, &["commit", "--quiet", "-m", message, &format!("--date={}", date)]).unwrap();
+        };
+        git(&["init", "--quiet", "-b", "main"]);
+        commit("a.txt", "敵の動き (#3)", "2026-12-01T10:00:00+09:00");
+        commit("b.txt", "タイトル画面 (#1)", "2026-12-02T10:00:00+09:00");
+        commit("c.txt", "敵の動きを直した (#3)", "2026-12-20T10:00:00+09:00");
+        std::fs::write(
+            dir.join(crate::local::DATA_DIR).join(crate::local::migrate::PROGRESS_FILE),
+            "owner: hanako\nrepo: game\nstarted_at: 2026-12-15T12:00:00+09:00\nfinished_at: 2026-12-15T12:05:00+09:00\ntasks:\n  1: 3\n  3: 5\n",
+        )
+        .unwrap();
+
+        let titles = |n: u32, owner: &str| {
+            let mut t: Vec<String> = mentions(&dir, owner, "game", n).iter().filter_map(|sha| local_commit(&dir, sha)).map(|c| c.message).collect();
+            t.sort();
+            return t;
+        };
+        assert_eq!(titles(5, "hanako"), vec!["敵の動き (#3)"]);
+        assert_eq!(titles(3, "Hanako"), vec!["タイトル画面 (#1)", "敵の動きを直した (#3)"]);
+        // 移していないリポジトリでは、今までどおり
+        assert_eq!(titles(3, "taro"), vec!["敵の動き (#3)", "敵の動きを直した (#3)"]);
+        assert!(crate::local::migrate::renumbered(&dir, "hanako", "game", 7).is_none());
     }
 }

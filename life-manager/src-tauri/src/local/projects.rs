@@ -60,6 +60,14 @@ pub fn local_entry(name: &str, root: &Path) -> Value {
     return json!({ "owner": LOCAL_OWNER, "repo": name, "name": name, "kind": "local", "path": root.display().to_string() });
 }
 
+/// GitHub へ移したローカルのプロジェクトに印を付ける（migrated・移した先。一覧では「移した（読むだけ）」。4-9 #163）
+pub fn mark_migrated(list: &mut [Value], name: &str, target: &str) {
+    for entry in list.iter_mut().filter(|p| kind_of(p) == "local" && p["repo"].as_str() == Some(name)) {
+        entry["migrated"] = json!(true);
+        entry["migrated_to"] = json!(target);
+    }
+}
+
 fn local_entries(list: &[Value]) -> impl Iterator<Item = &Value> {
     return list.iter().filter(|p| kind_of(p) == "local");
 }
@@ -273,5 +281,20 @@ mod tests {
         assert!(p.is_git);
         assert!(same_path(&p.root, &work.display().to_string()), "{} / {}", p.root, work.display());
         assert_eq!(p.name, "repo");
+    }
+
+    // UT-24 の残り（4-9 #163）: 移したローカルのプロジェクトにだけ migrated と移した先が付く。同じ名前の GitHub のプロジェクトには付けない
+    #[test]
+    fn migrated_marks_only_the_local_entry() {
+        let mut list = vec![
+            local_entry("game", Path::new("D:/works/game")),
+            json!({ "owner": "hanako", "repo": "game", "name": "hanako/game" }),
+            local_entry("other", Path::new("D:/works/other")),
+        ];
+        mark_migrated(&mut list, "game", "hanako/game");
+        assert_eq!(list[0]["migrated"], json!(true));
+        assert_eq!(list[0]["migrated_to"], json!("hanako/game"));
+        assert!(list[1].get("migrated").is_none());
+        assert!(list[2].get("migrated").is_none());
     }
 }

@@ -76,6 +76,10 @@ interface SettingsViewProps {
   initialSection?: string;
   /** 通知 の「ためしに出す」（おしらせを 1 つ出す） */
   onTestNotice?: () => void;
+  /** GitHub へ移したローカルのプロジェクトを、GitHub のプロジェクトとして開く（4-9 #163） */
+  onOpenMigrated?: (owner: string, repo: string, root: string) => Promise<void>;
+  /** GitHub へ移し終えた（一覧を読み直す） */
+  onMigrated?: () => void;
 }
 
 /** 新しいバージョンを確かめた結果 */
@@ -173,7 +177,7 @@ function ChoiceText({ t }: { t: string }) {
 }
 const choiceTip = (t: string) => (LEAN ? slotText(t, 1) ?? undefined : undefined);
 
-export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice }: SettingsViewProps) {
+export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
   const local = isLocalProject(owner);
   const panes = local ? LOCAL_PANES : PANES;
   const [chosenPane, setActivePane] = useState<SettingsPane>(initialPane ?? "connection");
@@ -390,7 +394,7 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
 
       {/* === 接続ペイン（チーム。リポジトリの追加・切り替え・この PC のフォルダは左上のリポジトリから） === */}
       {activePane === "connection" && <>
-      {local ? <LocalProjectCard name={repo} /> : <SetupChecklist
+      {local ? <LocalProjectCard name={repo} onOpenGitHub={onOpenMigrated} onMigrated={onMigrated} /> : <SetupChecklist
         owner={owner}
         repo={repo}
         login={login}

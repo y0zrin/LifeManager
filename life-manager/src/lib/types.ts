@@ -275,6 +275,9 @@ export interface Project {
   kind?: "github" | "local";
   /** ローカルのプロジェクトの、作品のフォルダ */
   path?: string;
+  /** GitHub へ移したローカルのプロジェクト（読むだけ）と、移した先（owner/repo。4-9 #163） */
+  migrated?: boolean;
+  migrated_to?: string;
 }
 
 // --- git（PC のみ。スマホ版では使わない） ---

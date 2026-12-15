@@ -14,6 +14,8 @@ pub mod templates;
 // 4-4 #159（コメント・変更の履歴）
 pub mod comments;
 pub mod history;
+// 4-9 #163（GitHub へ移す）
+pub mod migrate;
 
 pub mod files;
 pub mod front;
@@ -261,9 +263,20 @@ impl LocalProject {
         return self.write_yaml(MANIFEST, manifest);
     }
 
-    /// 文字を書く（一時ファイルに書いてから置き換える。鍵を取った中で呼ぶ）
+    /// 文字を書く（一時ファイルに書いてから置き換える。鍵を取った中で呼ぶ）。GitHub へ移したあとは断る（読むだけ。4-9 #163）
     pub fn write_text(&self, rel: &str, text: &str) -> Result<(), String> {
+        if rel != migrate::PROGRESS_FILE {
+            self.writable()?;
+        }
         return files::write_atomic(&self.path(rel), text);
+    }
+
+    /// 書いてよいか。GitHub へ移し終えたプロジェクトは読むだけ（移した先を出して断る）
+    pub fn writable(&self) -> Result<(), String> {
+        return match migrate::migrated_to(self) {
+            Some(target) => Err(format!("このプロジェクトは GitHub の {} へ移したので、読むだけです。{} を開いてください", target, target)),
+            None => Ok(()),
+        };
     }
 
     /// YAML にして書く（鍵を取った中で呼ぶ）

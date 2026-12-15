@@ -64,6 +64,31 @@ fn notes(p: &LocalProject, date: &str) -> String {
     };
 }
 
+/// その日の、みんなのノート（GitHub へ移すとき。4-9 #163）。1 人なら、そのまま。2 人以上なら、人の名前の見出しを付けて並べる
+pub fn all_notes(p: &LocalProject, date: &str) -> String {
+    let dir = p.path(&format!("journal/{}", date));
+    let Ok(entries) = std::fs::read_dir(&dir) else { return String::new() };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|e| e.path().is_file())
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .filter(|n| n.ends_with(".md"))
+        .collect();
+    names.sort();
+    let notes: Vec<(String, String)> = names
+        .iter()
+        .filter_map(|n| {
+            let text = p.read_text(&format!("journal/{}/{}", date, n)).ok().flatten()?;
+            let text = text.trim().to_string();
+            return if text.is_empty() { None } else { Some((n.trim_end_matches(".md").to_string(), text)) };
+        })
+        .collect();
+    if notes.len() == 1 {
+        return notes[0].1.clone();
+    }
+    return notes.iter().map(|(who, text)| format!("### {}\n\n{}", who, text)).collect::<Vec<_>>().join("\n\n");
+}
+
 /// 日誌を読む。使う人のノートを「## ノート」（完了の上）に入れる
 pub fn get(p: &LocalProject, date: &str) -> Result<String, String> {
     day_of(date)?;
@@ -83,6 +108,7 @@ pub fn save_notes(p: &LocalProject, date: &str, text: &str) -> Result<String, St
     if p.read_text(&journal_path(date))?.is_none() {
         return Err(format!("{}のジャーナルが見つかりません。先に生成してください。", date));
     }
+    p.writable()?;
     let rel = notes_path(date, &tasks::person(p));
     let text = text.replace("\r\n", "\n").trim().to_string();
     p.locked(|| -> Result<(), String> {

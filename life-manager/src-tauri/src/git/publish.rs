@@ -281,6 +281,10 @@ fn prepare_with_limit(path: &Path, template: &str, message: &str, limit: u64) ->
     let mut runs = Vec::new();
     if !state.is_repo {
         runs.push(init_main(path)?);
+        // ローカルのプロジェクトのデータのフォルダ（.lifemanager）は、作品の git に入れない（GitHub へ移すとき。4-9 #163）
+        if path.join(crate::local::DATA_DIR).is_dir() {
+            crate::local::record::ensure_exclude(path);
+        }
     }
     if state.commits == 0 {
         // .gitignore は最初のコミットに入れる（もう記録があるリポジトリには足さない。足しても、記録済みのファイルは外れないため）
@@ -380,6 +384,22 @@ mod tests {
         assert!(gitignore_template("unity").unwrap().contains("/[Ll]ibrary/"));
         assert!(gitignore_template("unreal").unwrap().contains("DerivedDataCache/"));
         assert_eq!(gitignore_template("none"), None);
+    }
+
+    // ローカルのプロジェクトのフォルダを上げるとき（GitHub へ移す。4-9 #163）: .lifemanager は作品の最初のコミットに入らない
+    #[test]
+    fn prepare_leaves_the_local_data_folder_out() {
+        super::super::scenario_tests::isolate_git_config();
+        let dir = std::env::temp_dir().join(format!("lm-publish-local-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".lifemanager").join("tasks")).unwrap();
+        std::fs::write(dir.join(".lifemanager").join("lifemanager.yaml"), "version: 1\n").unwrap();
+        std::fs::write(dir.join("main.cpp"), "int main() {}\n").unwrap();
+        prepare(&dir, "none", "最初のコミット").unwrap();
+        let files = run(&dir, &["ls-files"]).unwrap().output;
+        assert!(files.contains("main.cpp"), "{}", files);
+        assert!(!files.contains(".lifemanager"), "{}", files);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

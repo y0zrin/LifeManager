@@ -340,6 +340,7 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
               <span className="picker-card-owner">
                 {isLocalProject(p) ? tr("📁 この PC") : p.owner}
                 {k === currentKey && <span className="picker-now">{tr("いま開いている")}</span>}
+                {isLocalProject(p) && p.migrated && <span className="picker-now" title={p.migrated_to}>{tr("移した（読むだけ）")}</span>}
               </span>
               <span className="picker-card-name" title={card && !("error" in card) ? card.description ?? undefined : undefined}>{p.repo}</span>
               {badges(card)}

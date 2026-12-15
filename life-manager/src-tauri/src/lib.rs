@@ -169,6 +169,12 @@ async fn local_migrate(
     local::projects::mark_migrated(&mut list, &name, &progress.target());
     write_projects(&list)?;
     set_local_folder(owner.clone(), repo.clone(), Some(p.root.display().to_string()))?;
+    // Discord の Webhook はこの PC にプロジェクトごとに置いてあるので、移した先にまだなければ写す（通知の設定は config で移る）
+    if notify::discord::load_webhook_url_for_project(&owner, &repo).is_none() {
+        if let Some(url) = notify::discord::load_webhook_url_for_project(local::LOCAL_OWNER, &name) {
+            let _ = set_discord_webhook(owner.clone(), repo.clone(), url);
+        }
+    }
     return Ok(serde_json::json!({ "owner": owner, "repo": repo, "tasks": progress.tasks.len() }).to_string());
 }
 

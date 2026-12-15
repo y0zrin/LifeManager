@@ -1636,6 +1636,7 @@ function App() {
                 await handleSwitchProject(o, r);
                 setView("dashboard");
               }}
+              onMigrated={() => void gh.loadProjects()}
             />
           )}
         </div>

@@ -16,9 +16,11 @@ interface LocalProjectCardProps {
   name: string;
   /** GitHub へ移したあと、GitHub のプロジェクトとして開く（root は作品のフォルダ。4-9 #163） */
   onOpenGitHub?: (owner: string, repo: string, root: string) => Promise<void>;
+  /** 移し終えた（一覧を読み直す） */
+  onMigrated?: () => void;
 }
 
-export function LocalProjectCard({ name, onOpenGitHub }: LocalProjectCardProps) {
+export function LocalProjectCard({ name, onOpenGitHub, onMigrated }: LocalProjectCardProps) {
   const [info, setInfo] = useState<LocalInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   // GitHub へ移したか・移している途中か（4-9 #163）
@@ -108,7 +110,7 @@ export function LocalProjectCard({ name, onOpenGitHub }: LocalProjectCardProps) 
           </button>
         </div>
       )}
-      {migrating && onOpenGitHub && <MigrateDialog name={name} onOpen={onOpenGitHub} onClose={() => setMigrating(false)} />}
+      {migrating && onOpenGitHub && <MigrateDialog name={name} onOpen={onOpenGitHub} onMigrated={onMigrated} onClose={() => setMigrating(false)} />}
     </div>
   );
 }

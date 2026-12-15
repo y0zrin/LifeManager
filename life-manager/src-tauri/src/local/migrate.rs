@@ -711,7 +711,11 @@ fn number_in(json: &Json) -> Result<i64, String> {
 pub fn import_unsupported(status: u16, body: &str) -> bool {
     return match status {
         404 | 415 => true,
-        403 => !body.to_lowercase().contains("rate limit"),
+        // レート制限（2 次の制限・前の abuse detection も）は、切り替えずに止めて、続きから
+        403 => {
+            let body = body.to_lowercase();
+            !body.contains("rate limit") && !body.contains("abuse")
+        }
         _ => false,
     };
 }
@@ -1345,6 +1349,7 @@ mod tests {
         assert!(import_unsupported(415, ""));
         assert!(import_unsupported(403, r#"{"message":"Resource not accessible by integration"}"#));
         assert!(!import_unsupported(403, r#"{"message":"You have exceeded a secondary rate limit"}"#));
+        assert!(!import_unsupported(403, r#"{"message":"You have triggered an abuse detection mechanism"}"#));
         assert!(!import_unsupported(422, ""));
         let done = json!({ "status": "imported", "issue_url": "https://api.github.com/repos/o/r/issues/31" });
         assert_eq!(import_state_of(&done), ImportState::Imported(31));

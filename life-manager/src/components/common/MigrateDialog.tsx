@@ -32,10 +32,12 @@ interface MigrateDialogProps {
   name: string;
   /** 移し終えた: GitHub のプロジェクトとして開く（root は作品のフォルダ。作業フォルダにする） */
   onOpen: (owner: string, repo: string, root: string) => Promise<void>;
+  /** 移し終えた（開かずに閉じても、一覧に GitHub のプロジェクトと「移した」の印が出るよう、一覧を読み直す） */
+  onMigrated?: () => void;
   onClose: () => void;
 }
 
-export function MigrateDialog({ name, onOpen, onClose }: MigrateDialogProps) {
+export function MigrateDialog({ name, onOpen, onMigrated, onClose }: MigrateDialogProps) {
   const [me, setMe] = useState<TokenReport | null>(null);
   const [info, setInfo] = useState<MigrateInfo | null>(null);
   const [stage, setStage] = useState<Stage | null>(null);
@@ -115,6 +117,7 @@ export function MigrateDialog({ name, onOpen, onClose }: MigrateDialogProps) {
       setCurrent(null);
       setSent(result.tasks);
       setStage("done");
+      onMigrated?.();
     } catch (e) {
       setError(String(e));
     } finally {

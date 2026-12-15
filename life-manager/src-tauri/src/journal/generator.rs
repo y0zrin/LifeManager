@@ -1,4 +1,5 @@
 use crate::github::client::{is_network_error, GitHubClient};
+use serde_json::Value;
 
 // 日次ジャーナルを生成してGitHubにアップロードする
 
@@ -19,7 +20,7 @@ fn weekday_jp(date: &chrono::NaiveDate) -> &'static str {
 /// GitHub の時刻（UTC の ISO 8601）が、tz の時刻帯でその日のものか。
 /// 日誌の日付は、この PC の時刻で区切る（UTC の日付で切ると、日本時間の 0:00〜8:59 のことが前の日になり、
 /// 前の日の日誌は 23:59 に作り終わっているので、どちらの日誌にも出なくなる）
-fn on_day<Tz: chrono::TimeZone>(iso: &str, day: chrono::NaiveDate, tz: &Tz) -> bool {
+pub fn on_day<Tz: chrono::TimeZone>(iso: &str, day: chrono::NaiveDate, tz: &Tz) -> bool {
     return chrono::DateTime::parse_from_rfc3339(iso)
         .map(|t| t.with_timezone(tz).date_naive() == day)
         .unwrap_or(false);
@@ -46,73 +47,18 @@ pub async fn generate_journal(
     let tz = chrono::Local;
     let since = since_for(parsed_date);
 
-    // その日にクローズされたIssueを取得（since以降に更新されたclosedのみ）
+    // その日にクローズされたIssue（since以降に更新されたclosedのみ）と、その日に作られたIssue（メモと数）
     let closed_json = client.list_issues_since(owner, repo, "closed", &since).await?;
-    let closed_issues: Vec<serde_json::Value> =
-        serde_json::from_str(&closed_json).map_err(|e| format!("JSONパースエラー: {}", e))?;
-
-    // closed_atがその日のIssueをフィルタ
-    let completed: Vec<&serde_json::Value> = closed_issues
-        .iter()
-        .filter(|issue| {
-            if let Some(closed_at) = issue["closed_at"].as_str() {
-                return on_day(closed_at, parsed_date, &tz);
-            }
-            return false;
-        })
-        .collect();
-
-    // その日に作成されたメモを取得（since以降に更新されたIssueから種別:メモラベル付きで日付フィルタ）
+    let closed_issues: Vec<Value> = serde_json::from_str(&closed_json).map_err(|e| format!("JSONパースエラー: {}", e))?;
     let all_json = client.list_issues_since(owner, repo, "all", &since).await?;
-    let all_issues: Vec<serde_json::Value> =
-        serde_json::from_str(&all_json).map_err(|e| format!("JSONパースエラー: {}", e))?;
-
-    let memos: Vec<&serde_json::Value> = all_issues
-        .iter()
-        .filter(|issue| {
-            // created_atがその日であること
-            let created_today = issue["created_at"]
-                .as_str()
-                .map(|s| on_day(s, parsed_date, &tz))
-                .unwrap_or(false);
-            if !created_today {
-                return false;
-            }
-            // 種別:メモ ラベルが付いていること
-            let has_memo_label = issue["labels"]
-                .as_array()
-                .map(|labels| {
-                    labels
-                        .iter()
-                        .any(|l| l["name"].as_str() == Some("種別:メモ"))
-                })
-                .unwrap_or(false);
-            return has_memo_label;
-        })
-        .collect();
-
-    // 統計情報: その日に作成された全Issue数
-    let created_today_count = all_issues
-        .iter()
-        .filter(|issue| {
-            issue["created_at"]
-                .as_str()
-                .map(|s| on_day(s, parsed_date, &tz))
-                .unwrap_or(false)
-        })
-        .count();
+    let all_issues: Vec<Value> = serde_json::from_str(&all_json).map_err(|e| format!("JSONパースエラー: {}", e))?;
+    let day = pick_day(&closed_issues, &all_issues, parsed_date, &tz);
 
     // 進行中のIssue数（状態:進行中ラベル付きでopenのもの）
     // ※進行中カウントは現在の状態なのでsinceフィルタ不要だが、全件取得を避けるため
     //   ラベルフィルタで取得量を削減
     let in_progress_json = client.list_issues_by_label(owner, repo, "open", "状態:進行中").await?;
-    let in_progress_issues: Vec<serde_json::Value> =
-        serde_json::from_str(&in_progress_json).map_err(|e| format!("JSONパースエラー: {}", e))?;
-    let in_progress_count = in_progress_issues.len();
-
-    // Markdown生成
-    let weekday = weekday_jp(&parsed_date);
-    let mut md = format!("# {} ({})\n\n", date, weekday);
+    let in_progress_issues: Vec<Value> = serde_json::from_str(&in_progress_json).map_err(|e| format!("JSONパースエラー: {}", e))?;
 
     // 既存ジャーナルの「## ノート」セクションを保持（完了の上に配置）。上書きに使う sha もここで取る。
     // 「ない」以外の理由で読めないときは書かずに止める（ノートを消したり、sha なしで書いて 422 になったりしないように）
@@ -123,7 +69,55 @@ pub async fn generate_journal(
         Err(e) => return Err(e),
     };
     let existing_notes = existing.as_ref().and_then(|(content, _)| extract_notes_section(content));
-    if let Some(notes) = &existing_notes {
+    let md = render_journal(parsed_date, &day.completed, &day.memos, day.created, in_progress_issues.len(), existing_notes.as_deref());
+
+    // GitHub Contents APIでアップロード
+    let commit_message = format!("{}の日次ログを生成", date);
+
+    let sha = existing.map(|(_, sha)| sha);
+    client
+        .put_contents(owner, repo, &path, &md, &commit_message, sha)
+        .await?;
+
+    return Ok(md);
+}
+
+/// その日の日誌に入れるもの
+pub struct DayItems<'a> {
+    /// その日に閉じた Issue
+    pub completed: Vec<&'a Value>,
+    /// その日に作った「種別:メモ」
+    pub memos: Vec<&'a Value>,
+    /// その日に作った Issue の数
+    pub created: usize,
+}
+
+/// その日（tz の時刻帯）のものを選ぶ。closed は閉じた Issue、all はすべての Issue（GitHub もローカルも同じ選び方。4-5 #160）
+pub fn pick_day<'a, Tz: chrono::TimeZone>(closed: &'a [Value], all: &'a [Value], day: chrono::NaiveDate, tz: &Tz) -> DayItems<'a> {
+    let created_on_day = |issue: &Value| issue["created_at"].as_str().map(|s| on_day(s, day, tz)).unwrap_or(false);
+    let completed = closed
+        .iter()
+        .filter(|issue| issue["closed_at"].as_str().map(|s| on_day(s, day, tz)).unwrap_or(false))
+        .collect();
+    let memos = all
+        .iter()
+        .filter(|issue| created_on_day(issue))
+        .filter(|issue| {
+            issue["labels"]
+                .as_array()
+                .map(|labels| labels.iter().any(|l| l["name"].as_str() == Some("種別:メモ")))
+                .unwrap_or(false)
+        })
+        .collect();
+    let created = all.iter().filter(|issue| created_on_day(issue)).count();
+    return DayItems { completed, memos, created };
+}
+
+/// 日誌の Markdown（1.0 と同じ形）。notes があれば「## ノート」を完了の上に置く（GitHub もローカルも使う。4-5 #160）
+pub fn render_journal(day: chrono::NaiveDate, completed: &[&Value], memos: &[&Value], created: usize, in_progress: usize, notes: Option<&str>) -> String {
+    let weekday = weekday_jp(&day);
+    let mut md = format!("# {} ({})\n\n", day.format("%Y-%m-%d"), weekday);
+    if let Some(notes) = notes {
         md.push_str("## ノート\n");
         md.push_str(notes);
         if !notes.ends_with('\n') {
@@ -137,7 +131,7 @@ pub async fn generate_journal(
     if completed.is_empty() {
         md.push_str("- なし\n");
     } else {
-        for issue in &completed {
+        for issue in completed {
             let number = issue["number"].as_u64().unwrap_or(0);
             let title = issue["title"].as_str().unwrap_or("");
             // セクションのラベル（前の「分野:」も）を添える
@@ -166,7 +160,7 @@ pub async fn generate_journal(
     if memos.is_empty() {
         md.push_str("- なし\n");
     } else {
-        for issue in &memos {
+        for issue in memos {
             let number = issue["number"].as_u64().unwrap_or(0);
             let title = issue["title"].as_str().unwrap_or("");
             md.push_str(&format!("- [#{}] {}\n", number, title));
@@ -176,18 +170,9 @@ pub async fn generate_journal(
     // 統計セクション
     md.push_str("\n## 統計\n");
     md.push_str(&format!("- 完了: {}\n", completed.len()));
-    md.push_str(&format!("- 作成: {}\n", created_today_count));
-    md.push_str(&format!("- 進行中: {}\n", in_progress_count));
-
-    // GitHub Contents APIでアップロード
-    let commit_message = format!("{}の日次ログを生成", date);
-
-    let sha = existing.map(|(_, sha)| sha);
-    client
-        .put_contents(owner, repo, &path, &md, &commit_message, sha)
-        .await?;
-
-    return Ok(md);
+    md.push_str(&format!("- 作成: {}\n", created));
+    md.push_str(&format!("- 進行中: {}\n", in_progress));
+    return md;
 }
 
 /// Markdownから「## ノート」セクションの本文を抽出する
@@ -301,6 +286,41 @@ mod tests {
         let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
         // 日本時間の 10/1 0:00 は UTC の 9/30 15:00。それより前から読む
         assert_eq!(since_for(day), "2026-09-30T00:00:00Z");
+    }
+
+    // UT-18: 1.0 の generate_journal と同じ形の Markdown（題・ノート・完了・メモ・統計）
+    #[test]
+    fn journal_is_rendered_in_the_same_form_as_before() {
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 2).unwrap();
+        let done = serde_json::json!({ "number": 3, "title": "ジャンプ", "labels": [{ "name": "セクション:プログラマー" }] });
+        let done2 = serde_json::json!({ "number": 4, "title": "敵", "labels": [] });
+        let memo = serde_json::json!({ "number": 7, "title": "効果音を探す" });
+        let md = render_journal(day, &[&done, &done2], &[&memo], 2, 1, Some("電車で考えた"));
+        assert_eq!(
+            md,
+            "# 2026-10-02 (金)\n\n## ノート\n電車で考えた\n\n## 完了\n- [#3] ジャンプ (セクション:プログラマー)\n- [#4] 敵\n\n## メモ\n- [#7] 効果音を探す\n\n## 統計\n- 完了: 2\n- 作成: 2\n- 進行中: 1\n"
+        );
+        assert_eq!(render_journal(day, &[], &[], 0, 0, None), "# 2026-10-02 (金)\n\n## 完了\n- なし\n\n## メモ\n- なし\n\n## 統計\n- 完了: 0\n- 作成: 0\n- 進行中: 0\n");
+    }
+
+    // pick_day: その日（tz）に閉じたもの・作ったメモ・作った数
+    #[test]
+    fn day_items_are_picked_by_the_local_time_zone() {
+        let jst = chrono::FixedOffset::east_opt(9 * 3600).unwrap();
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 2).unwrap();
+        let closed = vec![
+            serde_json::json!({ "number": 1, "closed_at": "2026-10-01T15:30:00Z" }),
+            serde_json::json!({ "number": 2, "closed_at": "2026-10-01T14:59:00Z" }),
+        ];
+        let all = vec![
+            serde_json::json!({ "number": 5, "created_at": "2026-10-02T01:00:00Z", "labels": [{ "name": "種別:メモ" }] }),
+            serde_json::json!({ "number": 6, "created_at": "2026-10-02T02:00:00Z", "labels": [{ "name": "種別:イシュー" }] }),
+            serde_json::json!({ "number": 8, "created_at": "2026-10-02T15:00:00Z", "labels": [{ "name": "種別:メモ" }] }),
+        ];
+        let picked = pick_day(&closed, &all, day, &jst);
+        assert_eq!(picked.completed.iter().map(|i| i["number"].as_i64().unwrap()).collect::<Vec<_>>(), vec![1]);
+        assert_eq!(picked.memos.iter().map(|i| i["number"].as_i64().unwrap()).collect::<Vec<_>>(), vec![5]);
+        assert_eq!(picked.created, 2);
     }
 
     #[test]

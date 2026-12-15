@@ -1254,8 +1254,8 @@ async fn generate_journal(
     repo: String,
     date: String,
 ) -> Result<offline::JournalResult, String> {
-    let client = current_client(&state).await?;
-    return offline::generate_journal(&app, &client, &owner, &repo, &date).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::generate_journal(&app, &b, &owner, &repo, &date).await;
 }
 
 #[tauri::command]
@@ -1266,8 +1266,8 @@ async fn get_journal(
     repo: String,
     date: String,
 ) -> Result<String, String> {
-    let client = current_client(&state).await?;
-    return offline::get_journal(&app, &client, &owner, &repo, &date).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::get_journal(&app, &b, &owner, &repo, &date).await;
 }
 
 /// 日誌がある日（YYYY-MM-DD。日誌のカレンダーの 📓）
@@ -1278,8 +1278,8 @@ async fn list_journal_dates(
     owner: String,
     repo: String,
 ) -> Result<Vec<String>, String> {
-    let client = current_client(&state).await?;
-    return offline::list_journal_dates(&app, &client, &owner, &repo).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::list_journal_dates(&app, &b, &owner, &repo).await;
 }
 
 /// つながらないときは送信待ちに並べる（pending: true）
@@ -1292,8 +1292,8 @@ async fn save_journal_notes(
     date: String,
     notes: String,
 ) -> Result<offline::JournalResult, String> {
-    let client = current_client(&state).await?;
-    return offline::save_journal_notes(&app, &client, &owner, &repo, &date, notes).await;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::save_journal_notes(&app, &b, &owner, &repo, &date, notes).await;
 }
 
 // --- 通知 ---

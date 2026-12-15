@@ -3,6 +3,8 @@ import type { GitHubIssue, GitHubMilestone } from "../../lib/types";
 import { daysUntil } from "../../lib/due";
 import { JournalCalendar, calendarMilestones, calendarTasks, fromYmd, md, ymd } from "./JournalCalendar";
 import { tr, trx, weekdayShort } from "../../lib/i18n";
+import { withNotes } from "../../lib/dailyReport";
+import { JournalShare, type JournalShareActions } from "./JournalShare";
 
 interface TimelineViewProps {
   issues: GitHubIssue[];
@@ -15,6 +17,8 @@ interface TimelineViewProps {
   onListJournalDates: () => Promise<string[]>;
   onSaveNotes: (date: string, notes: string) => Promise<string>;
   onSelectIssue: (n: number) => void;
+  /** 日報を送る・ファイルで出す（ローカルのプロジェクトのときだけ。4-6 #154） */
+  share?: JournalShareActions;
 }
 
 
@@ -38,7 +42,7 @@ function useNarrow(query = "(max-width: 900px)"): boolean {
  * 日誌: 左にカレンダー（タスクの期間の帯・マイルストーンの期限 🎯・日誌を書いた日の 📓）、右に選んだ日（その日の予定と、その日の日誌）。
  * 日誌は 1 日 1 つ（リポジトリの journal/日付.md）。ノートはその場で書いて保存、「更新」でその日の動きから作り直す
  */
-export function TimelineView({ issues, closedIssues, milestones, me, onGenerateJournal, onGetJournal, onListJournalDates, onSaveNotes, onSelectIssue }: TimelineViewProps) {
+export function TimelineView({ issues, closedIssues, milestones, me, onGenerateJournal, onGetJournal, onListJournalDates, onSaveNotes, onSelectIssue, share }: TimelineViewProps) {
   const [selectedDate, setSelectedDate] = useState(ymd(new Date()));
   const [month, setMonth] = useState(() => {
     const d = new Date();
@@ -300,6 +304,9 @@ export function TimelineView({ issues, closedIssues, milestones, me, onGenerateJ
       <h3 className="jv-sec-title">
         {tr("📓 日誌")}
         <span className="grow" />
+        {share && journalContent && !loading && (
+          <JournalShare date={selectedDate} journal={withNotes(journalContent, notesText)} user={me} {...share} />
+        )}
         <button type="button" className="btn-primary jv-btn" onClick={handleGenerate} disabled={generating || loading}>
           {generating ? tr("作っています…") : journalContent ? tr("更新") : tr("日誌を作る")}
         </button>

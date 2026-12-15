@@ -46,5 +46,26 @@ export function useJournal({ owner, repo, setStatus }: RepoScope) {
     }
   }
 
-  return { generateJournal, getJournal, listJournalDates, saveJournalNotes };
+  /** 日報を、プロジェクトの Discord に送る（4-6 #154） */
+  async function sendDailyReport(text: string): Promise<void> {
+    try {
+      setStatus(await invoke<string>("send_daily_report", { owner, repo, text }));
+    } catch (e) {
+      setStatus(String(e));
+      throw e;
+    }
+  }
+
+  /** 日誌を Markdown のファイルに書き出す（保存の窓で場所を選ぶ。やめたら何も出さない） */
+  async function exportJournalMarkdown(date: string, text: string): Promise<void> {
+    try {
+      const result = await invoke<string>("export_journal_markdown", { date, text });
+      if (result) setStatus(result);
+    } catch (e) {
+      setStatus(String(e));
+      throw e;
+    }
+  }
+
+  return { generateJournal, getJournal, listJournalDates, saveJournalNotes, sendDailyReport, exportJournalMarkdown };
 }

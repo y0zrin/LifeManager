@@ -1,9 +1,10 @@
 // 設定 → タスク の「ラベル」（#281）。区分（種別・状態・優先・セクション・見積・そのほか）ごとのタブに分け、
 // タブの中は、名前の頭を外した札を折り返して並べる（1 個 1 行の縦長にしない）。
-// 「＋」で、その区分のラベルを作る（頭はアプリが付ける）。札を押すと、札の下で直す・消す
+// 「＋」で、その区分のラベルを作る（頭はアプリが付ける）。札を押すと、札の下で直す・消す。
+// いちばん右の「＋ 区分」で、区分の名前とはじめのラベルを入れて、区分を足す（#282。区分はラベルの頭から読む）
 import { useMemo, useState, type KeyboardEvent } from "react";
 import type { GitHubLabel } from "../../lib/types";
-import { labelCategories, prefixOf, type LabelCategory } from "../../lib/labelCategory";
+import { labelCategories, prefixOf, validateCategoryName, type LabelCategory } from "../../lib/labelCategory";
 import { labelValueText, tr } from "../../lib/i18n";
 
 /** 開いているタブ（区分の頭）をこの PC に覚える */
@@ -22,7 +23,7 @@ function loadTab(): string {
 /** 札の字の色（LabelBadge と同じ: 色の値が 0x7fffff より大きければ黒） */
 const inkOf = (color: string) => (parseInt(color, 16) > 0x7fffff ? "#000" : "#fff");
 
-type Form = { mode: "new" } | { mode: "edit"; label: GitHubLabel; confirmDelete: boolean };
+type Form = { mode: "new" } | { mode: "edit"; label: GitHubLabel; confirmDelete: boolean } | { mode: "category" };
 
 interface LabelSettingsProps {
   labels: GitHubLabel[];
@@ -41,6 +42,9 @@ export function LabelSettings({ labels, onCreate, onUpdate, onDelete, onSetup }:
   const [color, setColor] = useState("#0E8A16");
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
+  // 「＋ 区分」で足す区分の名前
+  const [categoryName, setCategoryName] = useState("");
+  const addingCategory = form?.mode === "category";
 
   const setTab = (prefix: string) => {
     setTabState(prefix);
@@ -52,10 +56,11 @@ export function LabelSettings({ labels, onCreate, onUpdate, onDelete, onSetup }:
     }
   };
 
-  const openNew = () => {
-    setForm({ mode: "new" });
+  const openNew = (mode: "new" | "category" = "new") => {
+    setForm({ mode });
     setValue("");
     setDescription("");
+    setCategoryName("");
     setColor(`#${PALETTE[Math.floor(Math.random() * PALETTE.length)]}`);
   };
 
@@ -88,10 +93,20 @@ export function LabelSettings({ labels, onCreate, onUpdate, onDelete, onSetup }:
   // 見積のラベルは、名前を変えると見積もりとして読めなくなるので、色と説明だけ直す
   const fixedName = editing !== null && !current.canAdd;
   const name = `${prefix}${value.trim()}`;
+  // 区分の名前のわけ（空のときは出さず、作成を押せなくするだけ）
+  const categoryError = addingCategory && categoryName.trim() ? validateCategoryName(categoryName, value, categories) : null;
   const submit = () => {
     if (!value.trim() || busy) return;
     const hex = color.replace("#", "");
-    if (form?.mode === "new") void run(() => onCreate(name, hex, description.trim()));
+    if (addingCategory) {
+      if (!categoryName.trim() || categoryError) return;
+      const head = `${categoryName.trim()}:`;
+      // 作れたら、足した区分のタブを開く
+      void run(async () => {
+        await onCreate(`${head}${value.trim()}`, hex, "");
+        setTab(head);
+      });
+    } else if (form?.mode === "new") void run(() => onCreate(name, hex, description.trim()));
     else if (editing) void run(() => onUpdate(editing.name, name, hex, description.trim()));
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -118,8 +133,8 @@ export function LabelSettings({ labels, onCreate, onUpdate, onDelete, onSetup }:
             key={c.prefix}
             type="button"
             role="tab"
-            aria-selected={c === current}
-            className={`ls-tab${c === current ? " on" : ""}`}
+            aria-selected={c === current && !addingCategory}
+            className={`ls-tab${c === current && !addingCategory ? " on" : ""}`}
             title={c.canAdd ? undefined : tr("見積もりのラベルは、タスクに見積もりを付けたときに作ります")}
             onClick={() => setTab(c.prefix)}
           >
@@ -127,9 +142,36 @@ export function LabelSettings({ labels, onCreate, onUpdate, onDelete, onSetup }:
             <span className="ls-tab-n">{c.labels.length}</span>
           </button>
         ))}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={addingCategory}
+          className={`ls-tab ls-addtab${addingCategory ? " on" : ""}`}
+          title={tr("ラベルの区分を足す")}
+          onClick={() => (addingCategory ? setForm(null) : openNew("category"))}
+        >
+          {tr("＋ 区分")}
+        </button>
       </div>
 
       <div className="ls-pane" role="tabpanel">
+        {addingCategory ? (
+          <div className="ls-form ls-form--category">
+            <span className="ls-prefix">{tr("区分の名前")}</span>
+            <input className="ls-input" value={categoryName} onChange={(e) => setCategoryName(e.target.value)} onKeyDown={onKey} placeholder={tr("例: 工程")} autoFocus />
+            <span className="ls-prefix">{tr("はじめのラベル")}</span>
+            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="color-picker-input" aria-label={tr("色")} />
+            <input className="ls-input" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKey} placeholder={tr("例: 企画")} />
+            <button type="button" className="btn-primary" onClick={submit} disabled={!categoryName.trim() || !value.trim() || !!categoryError || busy}>
+              {busy ? tr("作成中...") : tr("作成")}
+            </button>
+            <button type="button" className="btn-sm" onClick={() => setForm(null)}>
+              {tr("やめる")}
+            </button>
+            {categoryError && <span className="ls-warn">{categoryError}</span>}
+          </div>
+        ) : (
+        <>
         <div className="ls-chips">
           {current.labels.map((l) => (
             <button
@@ -140,7 +182,8 @@ export function LabelSettings({ labels, onCreate, onUpdate, onDelete, onSetup }:
               title={l.description || undefined}
               onClick={() => openEdit(l)}
             >
-              {labelValueText(l.name)}
+              {/* 足した区分は頭を外してそのまま（データなので訳さない） */}
+              {current.builtin ? labelValueText(l.name) : l.name.slice(current.prefix.length)}
             </button>
           ))}
           {current.canAdd && (
@@ -200,6 +243,8 @@ export function LabelSettings({ labels, onCreate, onUpdate, onDelete, onSetup }:
               </>
             )}
           </div>
+        )}
+        </>
         )}
       </div>
     </div>

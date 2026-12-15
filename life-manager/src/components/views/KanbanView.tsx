@@ -18,6 +18,7 @@ import { closingIssues, listPulls, pullVerdicts } from "../../lib/pulls";
 import { issueForBranch } from "../../lib/branchName";
 import { isEnter, isEscape } from "../../lib/keys";
 import { inCategory, isSectionLabel, SECTION_PREFIX, sectionOf } from "../../lib/section";
+import { addedCategories } from "../../lib/labelCategory";
 import { isMobile as isPhone } from "../../lib/platform";
 import { tr } from "../../lib/i18n";
 import { pauseRemoteRefresh } from "../../lib/remoteRefresh";
@@ -371,8 +372,8 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
   }, [focus?.nonce]);
   const categoryNames: Record<string, string> = { "種別:": tr("種別"), [SECTION_PREFIX]: tr("セクション"), "優先:": tr("優先"), [ESTIMATE_PREFIX]: tr("見積") };
   const filterProps: TaskFilterProps = {
-    categories: Object.keys(categoryNames)
-      .map((prefix) => ({ prefix, name: categoryNames[prefix], labels: labels.filter((l) => inCategory(l.name, prefix)) }))
+    // 決まった区分のあとに、チームが足した区分（#282）
+    categories: [...Object.keys(categoryNames).map((prefix) => ({ prefix, name: categoryNames[prefix], labels: labels.filter((l) => inCategory(l.name, prefix)) })), ...addedCategories(labels)]
       .filter((c) => c.labels.length > 0),
     filters,
     onFiltersChange: setFilters,

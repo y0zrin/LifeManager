@@ -10759,7 +10759,8 @@ html.stage-still .desk-buncho::after {
   white-space: nowrap;
 }
 
-.task-table .est-chip {
+.task-table .est-chip,
+.ticket-card--lean .ticket-meta .est-chip {
   margin-left: 0;
 }
 

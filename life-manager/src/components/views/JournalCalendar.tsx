@@ -2,6 +2,7 @@ import type { GitHubIssue, GitHubMilestone } from "../../lib/types";
 import { parseGanttDates } from "../../lib/ganttParser";
 import { isSending } from "../../lib/issueRef";
 import { tr, trx, weekdayName, monthLong } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
 
 /** カレンダーの帯（ガントの日付があるタスク）。kind は帯の色（状態） */
 export interface CalTask {
@@ -114,7 +115,8 @@ export function JournalCalendar({ month, selected, today, journals, tasks, miles
       </span>
       <button type="button" className="jc-nav" onClick={() => onMonth(1)} aria-label={tr("次の月")}>▶</button>
       <button type="button" className="btn-sm jc-today" onClick={onToday}>{tr("今日")}</button>
-      {!compact && (
+      {/* PC は凡例を出さない（📓 と帯と 🎯 は、乗せると何かが出る。#314） */}
+      {!compact && isMobile && (
         <span className="jc-legend" aria-hidden="true">
           <span><i className="jc-swatch" />{tr("タスクの期間")}</span>
           {trx("<0>🎯 マイルストーンの期限</0><1>📓 日誌あり</1>", undefined, [<span />, <span />])}

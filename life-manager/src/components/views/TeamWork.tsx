@@ -40,12 +40,15 @@ export function TeamWork({ owner, repo, team, motion, compact = false, onOpen }:
   const [settled, setSettled] = useState(false);
   const [reached, setReached] = useState<number | null>(null);
   const raf = useRef(0);
+  // 前に読んだ数（つながらない）を返されたか。そのときは「前に見た数」として覚え直さない（#275）
+  const cached = useRef(false);
 
   useEffect(() => {
     let alive = true;
     teamTotals(owner, repo)
-      .then((t) => {
+      .then(({ cached_at, ...t }) => {
         if (!alive) return;
+        cached.current = (cached_at ?? null) !== null;
         setTotals(fillMissing(t, seen?.parts));
         setError(null);
       })
@@ -78,7 +81,7 @@ export function TeamWork({ owner, repo, team, motion, compact = false, onOpen }:
     }
     if (seen) setReached(crossedStep(seen.total, total));
     // 読めなかった数が残っている（前に見た数もない）ときは、覚えない（次に全部読めたとき、まちがった「+」にしない）
-    if (!TEAM_PARTS.some((p) => totals[p.key] === null)) saveTeamSeen(key, { total, at: new Date().toISOString(), parts: totals });
+    if (!cached.current && !TEAM_PARTS.some((p) => totals[p.key] === null)) saveTeamSeen(key, { total, at: new Date().toISOString(), parts: totals });
     return () => cancelAnimationFrame(raf.current);
     // 読めた数が変わったときだけ（前に見た数は、開いたときのもの）
     // eslint-disable-next-line react-hooks/exhaustive-deps

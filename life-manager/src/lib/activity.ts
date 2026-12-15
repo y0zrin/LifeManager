@@ -52,6 +52,8 @@ export interface ActivityFeed {
   events: ActivityEvent[];
   /** 開いているプルリク（プルリクの権限がなければ null） */
   pulls: ActivityPull[] | null;
+  /** つながらないときに返した、前に読んだものの読んだ時刻（つながっていれば null。時刻の分からない前の写しは ""。#275） */
+  cached_at?: string | null;
 }
 
 export const activityFeed = (owner: string, repo: string) => invoke<ActivityFeed>("activity_feed", { owner, repo });

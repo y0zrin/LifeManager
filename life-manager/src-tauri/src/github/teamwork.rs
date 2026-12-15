@@ -11,9 +11,17 @@ async fn client_of(state: &ClientState<'_>) -> Result<GitHubClient, String> {
     return Ok(guard.as_ref().ok_or("トークンが未設定です")?.clone());
 }
 
+/// つながらないときは、前に読んだ数（cached_at に読んだ時刻。#275）
 #[tauri::command]
-pub async fn team_totals(state: ClientState<'_>, owner: String, repo: String) -> Result<Value, String> {
+pub async fn team_totals(app: tauri::AppHandle, state: ClientState<'_>, owner: String, repo: String) -> Result<Value, String> {
     let client = client_of(&state).await?;
+    let fetch = async { count_totals(&client, &owner, &repo).await.map(|v| v.to_string()) };
+    let (json, cached_at) = crate::offline::read_through_at(&app, &owner, &repo, "team_totals", fetch).await?;
+    return crate::offline::with_cached_at(&json, cached_at);
+}
+
+async fn count_totals(client: &GitHubClient, owner: &str, repo: &str) -> Result<Value, String> {
+    let (owner, repo) = (owner.to_string(), repo.to_string());
     let done_query = format!("repo:{}/{} is:issue is:closed", owner, repo);
     let merged_query = format!("repo:{}/{} is:pr is:merged", owner, repo);
     let (commits, done, merged, comments, releases) = tokio::join!(

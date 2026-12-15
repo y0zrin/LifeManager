@@ -1328,7 +1328,8 @@ function App() {
           )}
 
           {/* プルリク */}
-          {view === "pulls" && gh.connected && (
+          {/* GitHub にしかない画面は、ローカルのプロジェクトに切り替えた直後（オーバービューへ移る前）にも描かない（4-7 #161） */}
+          {view === "pulls" && gh.connected && !gh.isLocal && (
             <PullsView
               owner={gh.owner}
               repo={gh.repo}
@@ -1350,7 +1351,7 @@ function App() {
           )}
 
           {/* Actions */}
-          {view === "actions" && gh.connected && (
+          {view === "actions" && gh.connected && !gh.isLocal && (
             <ActionsView
               owner={gh.owner}
               repo={gh.repo}
@@ -1369,7 +1370,7 @@ function App() {
           )}
 
           {/* リリース */}
-          {view === "releases" && gh.connected && (
+          {view === "releases" && gh.connected && !gh.isLocal && (
             <ReleasesView
               owner={gh.owner}
               repo={gh.repo}
@@ -1381,7 +1382,7 @@ function App() {
           )}
 
           {/* ヒストリー（あなたがすること・チームの動き） */}
-          {view === "activity" && gh.connected && (
+          {view === "activity" && gh.connected && !gh.isLocal && (
             <ActivityView owner={gh.owner} repo={gh.repo} activity={activity} onOpenIssue={openIssue} onOpenPull={openPull} onOpenRun={(runId) => openRun(runId)}
               team={gh.collaborators} motion={display.settings.motion === "normal"} milestones={gh.milestones} issues={gh.issues} closedIssues={gh.closedIssues}
               today={

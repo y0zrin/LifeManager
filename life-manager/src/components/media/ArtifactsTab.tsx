@@ -6,7 +6,6 @@ import { baseName, blobUrl, guessSprite, KIND_GROUPS, KIND_ICONS, KIND_LABELS, k
 import { patchFor } from "../../lib/showFiles";
 import { MediaViewer } from "./MediaViewer";
 import { tr, trx } from "../../lib/i18n";
-import { isLocalProject } from "../../lib/project";
 
 interface ArtifactCommit {
   sha: string;
@@ -93,12 +92,6 @@ export function ArtifactsTab({ owner, repo, number, folder, onCount }: Artifacts
     let alive = true;
     setData(null);
     setError(null);
-    // ローカルのプロジェクトは GitHub を読まない（この PC の git から探すのは 4-8 #162。4-7 #161）
-    if (isLocalProject(owner)) {
-      setData({ commits: [], files: [] });
-      onCount?.(0);
-      return;
-    }
     invoke<Artifacts>("issue_artifacts", { owner, repo, number, folder: folder ?? null })
       .then((d) => {
         if (!alive) return;

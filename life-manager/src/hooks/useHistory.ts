@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readGitHubHistory, readHistory, splitGitError } from "../lib/git";
 import type { GitHistory } from "../lib/types";
+import { isLocalProject } from "../lib/project";
+import { tr } from "../lib/i18n";
 
 interface HistorySource {
   /** この PC の作業フォルダ。なければ GitHub API から読む */
@@ -24,7 +26,11 @@ export function useHistory({ folder, owner, repo }: HistorySource, active: boole
     if (!owner || !repo) return;
     setLoading(true);
     try {
-      const h = folder ? await readHistory(folder) : await readGitHubHistory(owner, repo);
+      // ローカルのプロジェクトは GitHub にないので、作品のフォルダがなければ読まない（4-8 #162）
+      if (!folder && isLocalProject(owner)) throw new Error(tr("作品のフォルダが見つかりません"));
+      const read = folder ? await readHistory(folder) : await readGitHubHistory(owner, repo);
+      // ローカルのプロジェクトでは、作品の git に origin があっても GitHub の控え（origin/…）を見せない（4-8 #162）
+      const h = isLocalProject(owner) ? { ...read, refs: read.refs.filter((r) => r.kind !== "remote") } : read;
       if (my !== seq.current) return;
       setHistory(h);
       setError(null);

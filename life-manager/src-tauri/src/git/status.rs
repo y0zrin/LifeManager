@@ -77,7 +77,8 @@ pub struct FolderCheck {
     /// リポジトリのいちばん上のフォルダ（選んだのが中のフォルダでも、ここを保存する）
     pub top_level: String,
     pub remote_url: Option<String>,
-    /// origin が、このプロジェクトの GitHub リポジトリ（owner/repo）を指している
+    /// origin が、このプロジェクトの GitHub リポジトリ（owner/repo）を指している。
+    /// ローカルのプロジェクト（owner が _local）は origin を見ず、git のリポジトリなら true（4-8 #162）
     pub matches_project: bool,
 }
 
@@ -403,11 +404,12 @@ pub fn check_folder(path: &Path, owner: &str, repo: &str) -> FolderCheck {
         }
     };
     let remote_url = run(path, &["remote", "get-url", "origin"]).ok().map(|r| r.output.trim().to_string());
-    let matches_project = remote_url
-        .as_deref()
-        .and_then(github_repo_of)
-        .map(|(o, r)| o == owner.to_lowercase() && r == repo.to_lowercase())
-        .unwrap_or(false);
+    let matches_project = crate::local::is_local(owner)
+        || remote_url
+            .as_deref()
+            .and_then(github_repo_of)
+            .map(|(o, r)| o == owner.to_lowercase() && r == repo.to_lowercase())
+            .unwrap_or(false);
     FolderCheck { is_repo: true, top_level, remote_url, matches_project }
 }
 

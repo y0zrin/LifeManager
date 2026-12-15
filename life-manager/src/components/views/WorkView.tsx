@@ -97,6 +97,9 @@ type IssueChoice = number | null;
 const STEP_NAMES = [tr("作業を選ぶ"), tr("作業報告"), tr("コミット・プッシュ"), tr("完了")];
 /** 上の 1 行の段に出す短い名前 */
 const STEP_SHORT = [tr("選ぶ"), tr("作業報告"), tr("コミット・プッシュ"), tr("完了")];
+// ローカルのプロジェクト: ③ はコミットだけ（プッシュ・プルリクはない）。④ でブランチを既定のブランチにマージする（4-8 #162）
+const STEP_NAMES_LOCAL = [tr("作業を選ぶ"), tr("作業報告"), tr("コミット"), tr("完了")];
+const STEP_SHORT_LOCAL = [tr("選ぶ"), tr("作業報告"), tr("コミット"), tr("完了")];
 const IN_PROGRESS = "状態:進行中";
 /** 作業を止めた・引き継いだときに Issue に書くコメントの、続きのブランチのところ（受け取る人は、このブランチで続ける） */
 const CONTINUE_ON = /続きはブランチ「([^」]+)」にあります。/;
@@ -461,9 +464,13 @@ function Workspace({
   }, [commitRequest, focusCommit, onCommitRequestHandled]);
 
   // --- 作業の流れ ---
+  // ローカルのプロジェクト: GitHub がないので、送る・プルリクの段はない（作品の git に origin があっても使わない。4-8 #162）
+  const localProject = isLocalProject(owner);
+  const stepNames = localProject ? STEP_NAMES_LOCAL : STEP_NAMES;
+  const stepShort = localProject ? STEP_SHORT_LOCAL : STEP_SHORT;
   // 公開済み = 同じ名前の GitHub のブランチが上流（origin/main から作ったブランチは、最初のプッシュまで上流が main になっている）
-  const published = !!st.upstream && st.upstream === `origin/${st.branch}`;
-  const needsPush = published ? st.ahead > 0 : st.unpushed > 0;
+  const published = !localProject && !!st.upstream && st.upstream === `origin/${st.branch}`;
+  const needsPush = !localProject && (published ? st.ahead > 0 : st.unpushed > 0);
   const defaultBranch = st.default_branch ?? (g.branches.some((b) => b.name === "main") ? "main" : "master");
   const onDefault = !!st.branch && st.branch === defaultBranch;
   const lastCommit = g.lastCommit?.branch === st.branch ? g.lastCommit : null;
@@ -518,7 +525,9 @@ function Workspace({
       "",
       issue ? `#${issue.number} ${issue.title}` : closedIssue ? `#${closedIssue.number}` : tr("選ぶ"),
       reports > 0 ? tr("作業報告 {reports} 回", { reports }) : tr("作業報告"),
-      changeCount ? tr("コミット・プッシュ（{changeCount} ファイル）", { changeCount }) : needsPush ? tr("コミット・プッシュ（{v}）", { v: published ? `↑${st.ahead}` : tr("未公開") }) : tr("コミット・プッシュ"),
+      localProject
+        ? changeCount ? tr("コミット（{changeCount} ファイル）", { changeCount }) : tr("コミット")
+        : changeCount ? tr("コミット・プッシュ（{changeCount} ファイル）", { changeCount }) : needsPush ? tr("コミット・プッシュ（{v}）", { v: published ? `↑${st.ahead}` : tr("未公開") }) : tr("コミット・プッシュ"),
       closedIssue
         ? tr("完了（閉じました）")
         : onBranch && pr
@@ -542,7 +551,8 @@ function Workspace({
   // 既定のブランチに戻って最新にする
   const backToDefault = async () => {
     const switched = await g.exec(tr("切り替えています"), (p) => gitApi.switchBranch(p, defaultBranch, false), tr("{defaultBranch} に切り替えました", { defaultBranch }));
-    if (switched.ok) await g.exec(tr("プルしています"), gitApi.pull, tr("{defaultBranch} を最新にしました", { defaultBranch }));
+    // ローカルのプロジェクトは GitHub から取り込まない
+    if (switched.ok && !localProject) await g.exec(tr("プルしています"), gitApi.pull, tr("{defaultBranch} を最新にしました", { defaultBranch }));
     return switched.ok;
   };
   // 終えたブランチを消す（先に既定のブランチに戻る）。pc = この PC から（GitHub には残す）、both = この PC と GitHub から
@@ -567,13 +577,13 @@ function Workspace({
     const onGitHub = mode === "both" && published && isAdmin;
     setDropAsk(null);
     // PC からだけ消すときは、作業が GitHub に残るよう、送っていないコミットを先に送る
-    if (mode === "pc" && (!published || needsPush)) {
+    if (mode === "pc" && !localProject && (!published || needsPush)) {
       const pushed = await g.exec(tr("プッシュしています"), gitApi.push, tr("{name} を GitHub に送りました", { name }));
       if (!pushed.ok) return;
     }
     if (!(await backToDefault())) return;
     const removed = await g.exec(tr("削除しています"), (p) => gitApi.deleteBranch(p, name, true), tr("{name} を削除しました", { name }));
-    if (!removed.ok || !onGitHub) return;
+    if (!removed.ok || !onGitHub || localProject) return;
     try {
       await deletePullBranch(owner, repo, name);
       g.notify("ok", tr("GitHub のブランチ {name} も消しました", { name }));
@@ -584,7 +594,7 @@ function Workspace({
     // この PC の控え（origin/…）も片づける（ブランチの画面に「GitHub にだけある」と残らないように）
     await g.exec(tr("GitHub から読んでいます"), gitApi.fetch, "", { quiet: true, inlineError: true });
   };
-  const toDefault: StepButton = { label: tr("{defaultBranch} に戻って最新にする", { defaultBranch }), run: () => void backToDefault() };
+  const toDefault: StepButton = { label: localProject ? tr("{defaultBranch} に戻る", { defaultBranch }) : tr("{defaultBranch} に戻って最新にする", { defaultBranch }), run: () => void backToDefault() };
   // GitHub からも消せるのはリーダー（リポジトリの管理者）だけ。リーダーは 2 つから選ぶ
   const askDrops: StepButton[] = [
     { label: tr("このブランチを PC から消す…"), run: () => setDropAsk("pc") },
@@ -617,7 +627,7 @@ function Workspace({
     if (mode === "hand" && (!to || !onHandOverIssue)) return;
     // 作業のブランチは必ず GitHub に送る（受け取る人が、そのブランチでコミットの履歴ごと続けられるように）。
     // 送るコミットがなくても送る（GitHub で消されていれば作り直す）。既定のブランチでも、送っていないコミットは送る
-    if (onBranch || needsPush) {
+    if (!localProject && (onBranch || needsPush)) {
       const pushed = await g.exec(tr("プッシュしています"), gitApi.push, tr("プッシュしました"));
       if (!pushed.ok) return;
     }
@@ -642,9 +652,9 @@ function Workspace({
   const leavePanel: ReactNode =
     !issue || !leaveMode ? null : changeCount > 0 ? (
       <div className="w-step-note">
-        <span className="w-step-note-text">{tr("コミットしていない変更があります。③ でコミットしてプッシュしてから、もう一度押します。")}</span>
+        <span className="w-step-note-text">{localProject ? tr("コミットしていない変更があります。③ でコミットしてから、もう一度押します。") : tr("コミットしていない変更があります。③ でコミットしてプッシュしてから、もう一度押します。")}</span>
         <span className="w-step-note-actions">
-          <button type="button" className="btn-sm" onClick={() => { setLeaveMode(null); setViewStep(3); }}>{tr("③ コミット・プッシュへ")}</button>
+          <button type="button" className="btn-sm" onClick={() => { setLeaveMode(null); setViewStep(3); }}>{localProject ? tr("③ コミットへ") : tr("③ コミット・プッシュへ")}</button>
           <button type="button" className="btn-sm" onClick={() => setLeaveMode(null)}>{tr("やめる")}</button>
         </span>
       </div>
@@ -685,8 +695,12 @@ function Workspace({
   const gRef = useRef(g);
   gRef.current = g;
   const checkRemote = useCallback(
-    async (name: string) => (await gRef.current.exec(tr("GitHub を調べています"), (p) => gitApi.fetchBranch(p, name), "", { quiet: true, inlineError: true })).ok,
-    [],
+    async (name: string) =>
+      // ローカルのプロジェクトは GitHub を見ず、この PC にそのブランチがあるか
+      localProject
+        ? gRef.current.branches.some((b) => b.name === name)
+        : (await gRef.current.exec(tr("GitHub を調べています"), (p) => gitApi.fetchBranch(p, name), "", { quiet: true, inlineError: true })).ok,
+    [localProject],
   );
   // 止めた・引き継いだときのコメント（「続きはブランチ「…」にあります。」）から、続きのブランチを読む（いちばん新しいもの）。
   // チームの人が書いたものだけ（公開のリポジトリには、だれでもコメントを書けるので）
@@ -710,7 +724,7 @@ function Workspace({
   const dropLosesWork = hasOwnCommits && !pr?.merged;
   const dropConfirm: ReactNode = (
     <>
-      {dropAsk !== "both"
+      {dropAsk !== "both" && !localProject
         ? trx("ブランチ <0>{branch}</0> を、この PC から消します。GitHub のブランチは残ります。", { branch: st.branch }, [<b />])
         : published
           ? dropLosesWork
@@ -741,7 +755,19 @@ function Workspace({
 
   // ④ 完了の画面: ブランチで作業していれば、プルリク → マージ → 閉じる。既定のブランチで直接なら、そのまま閉じる
   const unsentNote =
-    changeCount > 0 || needsPush ? <span className="w-flow-warn">{tr("まだコミット・プッシュしていない変更があります（③ コミット・プッシュ）。")}</span> : null;
+    changeCount > 0 || needsPush ? (
+      <span className="w-flow-warn">{localProject ? tr("まだコミットしていない変更があります（③ コミット）。") : tr("まだコミット・プッシュしていない変更があります（③ コミット・プッシュ）。")}</span>
+    ) : null;
+  // ローカルのプロジェクトの ④: 作業のブランチを既定のブランチにマージして完了にする。
+  // 競合したら閉じない（競合の帯が出る。直してコミットすると、既定のブランチの上で ④ から完了にできる）
+  const mergeAndFinish = (n: number) => async () => {
+    const branchName = st.branch;
+    const switched = await g.exec(tr("切り替えています"), (p) => gitApi.switchBranch(p, defaultBranch, false), tr("{defaultBranch} に切り替えました", { defaultBranch }));
+    if (!switched.ok) return;
+    const merged = await g.exec(tr("マージしています"), (p) => gitApi.merge(p, branchName), tr("{branch} を {defaultBranch} にマージしました", { branch: branchName, defaultBranch }));
+    if (!merged.ok) return;
+    await finish(n)();
+  };
   const complete: { hint: ReactNode; buttons: StepButton[] } = (() => {
     if (closedIssue) {
       if (dropAsk && onBranch) return { hint: dropConfirm, buttons: [] };
@@ -770,6 +796,23 @@ function Workspace({
     }
     if (!issue) return { hint: <>{tr("先に ① で、取り組む Issue を選びます。")}</>, buttons: [{ label: tr("① 作業を選ぶ"), run: () => setViewStep(1), primary: true }] };
     const done: StepButton = { label: tr("#{number} を完了にする", { number: issue.number }), run: finish(issue.number) };
+    if (localProject && onBranch && hasOwnCommits) {
+      if (changeCount > 0) {
+        return { hint: unsentNote, buttons: [{ label: tr("③ コミットへ"), run: () => setViewStep(3), primary: true }, { label: tr("マージせずに完了にする"), run: done.run }] };
+      }
+      return {
+        hint: null,
+        buttons: [
+          {
+            label: tr("{defaultBranch} にマージして完了", { defaultBranch }),
+            run: mergeAndFinish(issue.number),
+            primary: true,
+            title: `${gitApi.displayCommand(["switch", defaultBranch])} → ${gitApi.displayCommand(["merge", "--no-edit", st.branch])}`,
+          },
+          { label: tr("マージせずに完了にする"), run: done.run },
+        ],
+      };
+    }
     if (onBranch && hasOwnCommits) {
       if (!published || needsPush) {
         return {
@@ -855,14 +898,14 @@ function Workspace({
   return (
     <div className={`wview${changeCount === 0 ? " no-changes" : ""}${draft.allowEmpty ? " empty" : ""}`}>
       <ol className="w-steps" aria-label={tr("作業の流れ")}>
-        {STEP_SHORT.map((name, i) => {
+        {stepShort.map((name, i) => {
           const n = i + 1;
           // 済みの印は ① だけ（② と ③ は完了までくり返す）
           const done = n === 1 && flow.step > 1 && !!(issue ?? closedIssue);
           return (
             <Fragment key={n}>
               {n === 4 && (
-                <li className="w-steps-loop" title={tr("完了にするまで、② 作業報告と ③ コミット・プッシュをくり返します")}>
+                <li className="w-steps-loop" title={localProject ? tr("完了にするまで、② 作業報告と ③ コミットをくり返します") : tr("完了にするまで、② 作業報告と ③ コミット・プッシュをくり返します")}>
                   {isMobile ? trx("↻<0> 完了までくり返す</0>", undefined, [<span className="w-loop-lb" />]) : "↻"}
                 </li>
               )}
@@ -871,7 +914,7 @@ function Workspace({
                   type="button"
                   className={`w-step${done ? " done" : n === flow.step ? " now" : ""}${n === shown ? " shown" : ""}`}
                   aria-current={n === flow.step ? "step" : undefined}
-                  title={`${n}. ${STEP_NAMES[i]}：${flow.labels[n]}`}
+                  title={`${n}. ${stepNames[i]}：${flow.labels[n]}`}
                   onClick={() => setViewStep(n === flow.step ? null : n)}
                 >
                   <i>{done ? "✓" : n}</i>
@@ -949,18 +992,23 @@ function Workspace({
                 const who = currentUser || "だれか";
                 await g.exec(tr("作業の始まりを記録しています"), (p) => gitApi.commit(p, [`${who} が作業開始しました (#${n})`], false, true), tr("作業の始まりを記録しました"));
               }
-              await g.exec(tr("プッシュしています"), gitApi.push, tr("{name} を GitHub に送りました", { name }));
+              // ローカルのプロジェクトは送らない（4-8 #162）
+              if (!localProject) await g.exec(tr("プッシュしています"), gitApi.push, tr("{name} を GitHub に送りました", { name }));
             };
             // 別の作業のブランチにいるときは、既定のブランチの最新から作る（前の作業のコミットが混ざらないように）
-            if (how === "create" && onBranch) {
+            if (how === "create" && onBranch && localProject) actions.createBranch(own, defaultBranch, announce);
+            else if (how === "create" && onBranch) {
               void g
                 .exec(tr("GitHub から読んでいます"), gitApi.fetch, tr("GitHub から読みました"), { quiet: true })
                 .then((r) => actions.createBranch(own, r.ok ? `origin/${defaultBranch}` : defaultBranch, announce));
             } else if (how === "create") actions.createBranch(own, undefined, announce);
             else if (how === "switch") actions.requestSwitch(own);
             else if (how === "continue") {
-              // 続きのブランチ（引き継いだ作業など）: GitHub の最新にしてから切り替える。この PC になければ、GitHub のブランチを追いかけて作る
-              if (own === st.branch) void actions.pull();
+              // 続きのブランチ（引き継いだ作業など）: GitHub の最新にしてから切り替える。この PC になければ、GitHub のブランチを追いかけて作る。
+              // ローカルのプロジェクトは、この PC のブランチに切り替えるだけ
+              if (localProject) {
+                if (own !== st.branch) actions.requestSwitch(own);
+              } else if (own === st.branch) void actions.pull();
               else {
                 const local = g.branches.some((b) => b.name === own);
                 void g.exec(tr("GitHub から読んでいます"), (p) => gitApi.pullBranch(p, own), "", { quiet: true }).then((r) => {
@@ -990,12 +1038,13 @@ function Workspace({
           onComment={onComment}
           onReported={() => issue && bumpReports(issue.number)}
           changesWaiting={changeCount > 0 || needsPush}
+          localProject={localProject}
           onGoCommit={() => setViewStep(3)}
           onGoComplete={() => setViewStep(4)}
           onPickIssue={() => setViewStep(1)}
         />
       ) : shown === 4 ? (
-        <StepPanel n={4} current={flow.step === 4} hint={complete.hint} status={null} buttons={completeButtons} busy={g.busy !== null} />
+        <StepPanel n={4} name={stepNames[3]} current={flow.step === 4} hint={complete.hint} status={null} buttons={completeButtons} busy={g.busy !== null} />
       ) : (
       <>
       {/* ③ コミット・プッシュ: 今のブランチと、変更がないときのプッシュ（またはプル） */}
@@ -1029,7 +1078,11 @@ function Workspace({
             <span className="w-cp-none">{tr("変更はありません")}</span>
           ) : (
             isMobile ? (
-              <span className="w-cp-none">{trx("変更にチェックを入れ、要約を書いて「コミットしてプッシュ」（<0>git add</0> → <1>git commit</1> → <2>git push</2>）", undefined, [<code />, <code />, <code />])}</span>
+              <span className="w-cp-none">
+                {localProject
+                  ? trx("変更にチェックを入れ、要約を書いて「コミット」（<0>git add</0> → <1>git commit</1>）", undefined, [<code />, <code />])
+                  : trx("変更にチェックを入れ、要約を書いて「コミットしてプッシュ」（<0>git add</0> → <1>git commit</1> → <2>git push</2>）", undefined, [<code />, <code />, <code />])}
+              </span>
             ) : null // PC は説明の文を出さない（「コミットしてプッシュ」のボタンのツールチップにある。#314）
           )}
         </span>
@@ -1075,6 +1128,7 @@ function Workspace({
             summaryRef={summaryRef}
             summaryError={summaryError}
             busy={g.busy !== null}
+            localProject={localProject}
             onCommit={async (messages, push) => {
               if (!draft.summary.trim()) {
                 setSummaryError(true);
@@ -1084,7 +1138,7 @@ function Workspace({
               const r = await actions.commit(messages, draft.amend, draft.allowEmpty);
               if (!r.ok) return;
               onDraftChange({ ...draft, summary: "", body: "", closes: false, amend: false, allowEmpty: false });
-              if (push) await actions.push();
+              if (push && !localProject) await actions.push();
             }}
           />
         </div>
@@ -1110,16 +1164,16 @@ function Workspace({
 
 // --- 段の画面（④ 完了） ---
 
-type StepButton = { label: string; run: () => void; primary?: boolean };
+type StepButton = { label: string; run: () => void; primary?: boolean; /** ツールチップ（実行する git のコマンドなど） */ title?: string };
 
-function StepPanel({ n, current, hint, status, buttons, busy }: { n: number; current: boolean; hint: ReactNode; status: string | null; buttons: StepButton[]; busy: boolean }) {
+function StepPanel({ n, name, current, hint, status, buttons, busy }: { n: number; name: string; current: boolean; hint: ReactNode; status: string | null; buttons: StepButton[]; busy: boolean }) {
   return (
     <div className="w-step-panel">
       {/* PC は、上の手順の並びと同じ見出しを出さない（ほかの段の状態があるときだけ出す。#314） */}
       {(isMobile || (!current && status)) && (
         <h4 className="w-step-title">
           <i>{n}</i>
-          {STEP_NAMES[n - 1]}
+          {name}
           {!current && status && <span className="w-step-status">{status}</span>}
         </h4>
       )}
@@ -1127,7 +1181,7 @@ function StepPanel({ n, current, hint, status, buttons, busy }: { n: number; cur
       {buttons.length > 0 && (
         <div className="w-step-actions">
           {buttons.map((b) => (
-            <button key={b.label} type="button" className={b.primary ? "btn-primary" : "btn-sm"} disabled={busy} onClick={b.run}>
+            <button key={b.label} type="button" className={b.primary ? "btn-primary" : "btn-sm"} disabled={busy} onClick={b.run} title={b.title}>
               {b.label}
             </button>
           ))}
@@ -1401,7 +1455,13 @@ function IssueStep({ issues, milestones, owner, repo, issue, closedIssue, choice
                       {tr("やめる")}
                     </button>
                   </div>
-                  {handedGone && <p className="w-start-note">{trx("続きのブランチ「{name}」は、GitHub にもうありません。", { name: handedName })}</p>}
+                  {handedGone && (
+                    <p className="w-start-note">
+                      {isLocalProject(owner)
+                        ? trx("続きのブランチ「{name}」は、この PC にもうありません。", { name: handedName })
+                        : trx("続きのブランチ「{name}」は、GitHub にもうありません。", { name: handedName })}
+                    </p>
+                  )}
                   {onDefault && !chosen && !continueOn && !pickedReading && <p className="w-start-note">{trx("今は既定のブランチ（{branch}）にいるので、ここで始めると既定のブランチに直接コミットします。", { branch })}</p>}
                 </div>
               )}
@@ -1447,6 +1507,8 @@ interface ReportStepProps {
   onReported: () => void;
   /** コミット・プッシュしていない変更がある（③ へのボタンを出す） */
   changesWaiting: boolean;
+  /** ローカルのプロジェクト（③ はコミットだけ） */
+  localProject: boolean;
   onGoCommit: () => void;
   onGoComplete: () => void;
   onPickIssue: () => void;
@@ -1455,7 +1517,7 @@ interface ReportStepProps {
 /** 作業報告の下に出す、前のコメントの数 */
 const PAST_REPORTS = 4;
 
-function ReportStep({ issue, onOpenIssue, onListComments, onComment, onReported, changesWaiting, onGoCommit, onGoComplete, onPickIssue }: ReportStepProps) {
+function ReportStep({ issue, onOpenIssue, onListComments, onComment, onReported, changesWaiting, localProject, onGoCommit, onGoComplete, onPickIssue }: ReportStepProps) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -1548,7 +1610,7 @@ function ReportStep({ issue, onOpenIssue, onListComments, onComment, onReported,
         </button>
         {changesWaiting && (
           <button type="button" className="btn-sm" onClick={onGoCommit}>
-            {tr("③ コミット・プッシュへ")}
+            {localProject ? tr("③ コミットへ") : tr("③ コミット・プッシュへ")}
           </button>
         )}
         <button type="button" className="btn-sm" onClick={onGoComplete}>
@@ -1720,6 +1782,8 @@ interface CommitFormProps {
   summaryRef: RefObject<HTMLInputElement | null>;
   summaryError: boolean;
   busy: boolean;
+  /** ローカルのプロジェクト: 「コミット」だけ。Closes の案内と、プッシュ済みの見張りはない（4-8 #162） */
+  localProject: boolean;
   onCommit: (messages: string[], push: boolean) => void;
 }
 
@@ -1736,6 +1800,7 @@ function CommitForm({
   summaryRef,
   summaryError,
   busy,
+  localProject,
   onCommit,
 }: CommitFormProps) {
   const set = (patch: Partial<CommitDraft>) => onDraftChange({ ...draft, ...patch });
@@ -1744,13 +1809,13 @@ function CommitForm({
   const summary = draft.summary.trim();
   const tag = issue ? `#${issue.number}` : "";
   const withIssue = issue && draft.linkIssue && !summary.includes(tag) ? `${summary} (${tag})` : summary;
-  const messages = [withIssue, draft.body.trim(), issue && draft.closes ? `Closes ${tag}` : ""].filter(Boolean);
+  const messages = [withIssue, draft.body.trim(), issue && draft.closes && !localProject ? `Closes ${tag}` : ""].filter(Boolean);
   const preview = gitApi.displayCommand(
     gitApi.commitArgs(summary ? messages : [issue && draft.linkIssue ? `… (${tag})` : "…", ...messages.slice(1)], draft.amend, draft.allowEmpty),
   );
 
   // プッシュ済みのコミットを修正すると、送り直すのに強制プッシュが要る。学ぶ段階ではできないようにしておく
-  const lastPushed = !!st.head && (st.upstream ? st.ahead === 0 : st.unpushed === 0);
+  const lastPushed = !localProject && !!st.head && (st.upstream ? st.ahead === 0 : st.unpushed === 0);
   // マージの途中で競合を直し終えたら、変更がなくてもコミットでマージを終える（競合を「今のブランチの方」で直すと、変更は 0 になる）
   const concludingMerge = st.operation === "merge" && !hasConflicts;
   const nothingToCommit = stagedCount === 0 && !draft.amend && !draft.allowEmpty && !concludingMerge;
@@ -1787,7 +1852,7 @@ function CommitForm({
             {trx("要約の末尾に Issue 番号（{tag}）を付ける", { tag })}
           </label>
         )}
-        {issue && (
+        {issue && !localProject && (
           <label className="chk">
             <input type="checkbox" checked={draft.closes} onChange={(e) => set({ closes: e.target.checked })} />
             {trx("マージされたら {tag} を閉じる（Closes {tag}）", { tag })}
@@ -1826,6 +1891,13 @@ function CommitForm({
       )}
       {hasConflicts && <p className="w-form-note">{tr("競合しているファイルを直して、ステージしてからコミットします")}</p>}
       <div className="dr-actions">
+        {localProject ? (
+          // ローカルのプロジェクトは送る先がないので、コミットだけ（4-8 #162）
+          <button type="button" className="btn-primary" disabled={blocked} onClick={() => onCommit(messages, false)} title={gitApi.displayCommand(["commit"])}>
+            {tr("コミット")}
+          </button>
+        ) : (
+          <>
         <button
           type="button"
           className="btn-primary"
@@ -1838,6 +1910,8 @@ function CommitForm({
         <button type="button" className="btn-sm" disabled={blocked} onClick={() => onCommit(messages, false)}>
           {tr("コミットだけ")}
         </button>
+          </>
+        )}
       </div>
     </div>
   );

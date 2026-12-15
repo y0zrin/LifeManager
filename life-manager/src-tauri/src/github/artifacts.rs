@@ -171,10 +171,46 @@ pub fn merge_files(commits: &[(LocalCommit, Option<u64>)]) -> Vec<ArtifactFile> 
     map.into_values().collect()
 }
 
-/// Issue の成果物（つながるコミットで変わったファイル）
+/// 同じコミットは 1 回だけ（短い番号と長い番号も同じとみる）。コミットの番号でないものは外し、多くても MAX_COMMITS 個
+fn unique_shas(shas: Vec<String>) -> Vec<String> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut unique = Vec::new();
+    for sha in shas {
+        if !is_sha(&sha) {
+            continue;
+        }
+        let key = sha[..7].to_lowercase();
+        if seen.insert(key) {
+            unique.push(sha);
+        }
+    }
+    unique.truncate(MAX_COMMITS);
+    return unique;
+}
+
+/// ローカルのプロジェクトの成果物: 作品のフォルダの git で、メッセージが #番号 に触れたコミット（すべてのブランチ。4-8 #162）
+pub fn local_artifacts(dir: &std::path::Path, number: u32) -> Artifacts {
+    let mut commits: Vec<(LocalCommit, Option<u64>)> = Vec::new();
+    let mut listed: Vec<ArtifactCommit> = Vec::new();
+    for sha in unique_shas(commits_mentioning(dir, number)) {
+        let Some(commit) = local_commit(dir, &sha) else { continue };
+        listed.push(ArtifactCommit { sha: commit.sha.clone(), message: commit.message.clone(), author: commit.author.clone(), date: commit.date.clone(), pull: None, local: true });
+        commits.push((commit, None));
+    }
+    listed.sort_by_key(|c| std::cmp::Reverse(instant(&c.date)));
+    let files = merge_files(&commits);
+    return Artifacts { commits: listed, files };
+}
+
+/// Issue の成果物（つながるコミットで変わったファイル）。ローカルのプロジェクトは GitHub に聞かず、作品のフォルダの git だけを見る
 #[tauri::command]
 pub async fn issue_artifacts(state: ClientState<'_>, owner: String, repo: String, number: u32, folder: Option<String>) -> Result<Artifacts, String> {
-    crate::data::github_only(&owner)?;
+    if crate::local::is_local(&owner) {
+        let Some(dir) = folder.filter(|f| !f.trim().is_empty()).map(PathBuf::from) else {
+            return Ok(Artifacts { commits: Vec::new(), files: Vec::new() });
+        };
+        return tauri::async_runtime::spawn_blocking(move || local_artifacts(&dir, number)).await.map_err(|e| e.to_string());
+    }
     let client = client_of(&state).await?;
     let timeline = parse(&client.list_timeline(&owner, &repo, number).await?)?;
     let (mut shas, pulls) = linked_from_timeline(&timeline, &owner, &repo);
@@ -199,19 +235,7 @@ pub async fn issue_artifacts(state: ClientState<'_>, owner: String, repo: String
         shas.extend(found);
     }
 
-    // 同じコミットは 1 回だけ（短い番号と長い番号も同じとみる）
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut unique = Vec::new();
-    for sha in shas {
-        if !is_sha(&sha) {
-            continue;
-        }
-        let key = sha[..7].to_lowercase();
-        if seen.insert(key) {
-            unique.push(sha);
-        }
-    }
-    unique.truncate(MAX_COMMITS);
+    let unique = unique_shas(shas);
 
     let mut commits: Vec<(LocalCommit, Option<u64>)> = Vec::new();
     let mut listed: Vec<ArtifactCommit> = Vec::new();
@@ -307,5 +331,35 @@ mod tests {
         // 仲間の 14:00（日本）= 05:00Z は、自分の 13:00+09:00 より新しい
         let commits = vec![(commit("mine", "2026-09-30T13:00:00+09:00"), None), (commit("theirs", "2026-09-30T05:00:00Z"), None)];
         assert_eq!(merge_files(&commits)[0].sha, "theirs");
+    }
+
+    // 4-8 #162: ローカルのプロジェクトの成果物は、作品の git の #番号 に触れたコミット（マージしていないブランチのものも）。#31 は #3 に数えない
+    #[test]
+    fn local_artifacts_read_commits_mentioning_the_number() {
+        let s = crate::local::tests::Scratch::new("artifacts");
+        let dir = s.root.join("work");
+        std::fs::create_dir_all(&dir).unwrap();
+        let git = |args: &[&str]| {
+            crate::git::runner::run(&dir, args).unwrap();
+        };
+        git(&["init", "--quiet", "-b", "main"]);
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        git(&["add", "-A"]);
+        git(&["commit", "--quiet", "-m", "最初"]);
+        git(&["switch", "--quiet", "-c", "feature"]);
+        std::fs::write(dir.join("player.png"), "png").unwrap();
+        git(&["add", "-A"]);
+        git(&["commit", "--quiet", "-m", "プレイヤーの絵 (#3)"]);
+        std::fs::write(dir.join("b.txt"), "b").unwrap();
+        git(&["add", "-A"]);
+        git(&["commit", "--quiet", "-m", "ほかの作業 (#31)"]);
+        git(&["switch", "--quiet", "main"]);
+
+        let found = local_artifacts(&dir, 3);
+        assert_eq!(found.commits.len(), 1);
+        assert!(found.commits[0].local && found.commits[0].pull.is_none());
+        assert_eq!(found.commits[0].message.lines().next(), Some("プレイヤーの絵 (#3)"));
+        assert_eq!(found.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), vec!["player.png"]);
+        assert!(local_artifacts(&dir, 4).commits.is_empty());
     }
 }

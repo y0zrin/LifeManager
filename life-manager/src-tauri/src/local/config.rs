@@ -1,5 +1,5 @@
 //! 設定ファイル（config/*.yaml）。中身は GitHub のリポジトリに置く config/*.yaml と同じ（offline::config の read_part・write_part を使う）。
-//! 1.1 の詳細設計 2.1。ボード・見積もりの単位・保存した見方は、タスクの画面が読むので 4-3 #158 で足す
+//! 1.1 の詳細設計 2.1。4-5 の予定だったが、ボード・見積もりの単位・保存した見方はタスクの画面が読むので 4-3 #158 で足す
 use super::record::{self, Done};
 use super::LocalProject;
 use crate::offline::config;
@@ -41,6 +41,7 @@ mod tests {
     use super::*;
     use crate::local::tests::Scratch;
 
+    // UT-17: 1.0 の config/*.yaml と同じ YAML で読み書きする
     #[test]
     fn config_is_read_and_written_in_the_data_folder() {
         let s = Scratch::new("config");

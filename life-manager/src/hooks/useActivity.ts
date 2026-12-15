@@ -49,7 +49,8 @@ export function useActivity(
       setError(null);
       // 自分のプルリクの、承認・修正の依頼とチェック（どちらも読めなければ出さない）
       const mine = (f.pulls ?? []).filter((p) => p.user.toLowerCase() === me.toLowerCase());
-      if (f.pulls === null) {
+      // 前に読んだもの（つながらない）のときも、読めたことにしない（おしらせが覚えを外さないように。#275）
+      if (f.pulls === null || (f.cached_at ?? null) !== null) {
         setPullsSettled(false);
       } else if (mine.length > 0) {
         const v = pullVerdicts(owner, repo, mine.map((p) => p.number)).then((v) => {

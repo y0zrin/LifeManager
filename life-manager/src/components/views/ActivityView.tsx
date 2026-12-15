@@ -10,6 +10,7 @@ import type { GitHubIssue, GitHubMilestone, GitHubUser } from "../../lib/types";
 import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
 import { usePopReveal } from "../../hooks/usePopReveal";
+import { shortWhen } from "../../lib/history";
 
 interface ActivityViewProps {
   owner: string;
@@ -129,6 +130,10 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
 
   return (
     <div className="activity pr-ui">
+      {/* つながらないときは前に読んだもの。いつ読んだかは今の状態なので、PC でも出す（#275） */}
+      {feed && feed.cached_at != null && (
+        <p className="av-cached">{feed.cached_at ? tr("ヒストリーは {when} に読んだものです", { when: shortWhen(feed.cached_at) }) : tr("ヒストリーは前に読んだものです")}</p>
+      )}
       {/* 広いときは 2 列: 左にチームの仕事とあなたがすること、右にチームの動き（#227） */}
       <div className="av-cols">
         <div className="av-side">

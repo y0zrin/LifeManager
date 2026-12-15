@@ -14,7 +14,8 @@ export interface TeamTotals {
   releases: number | null;
 }
 
-export const teamTotals = (owner: string, repo: string) => invoke<TeamTotals>("team_totals", { owner, repo });
+/** cached_at は、つながらないときに返した前に読んだ数の読んだ時刻（つながっていれば null。#275） */
+export const teamTotals = (owner: string, repo: string) => invoke<TeamTotals & { cached_at?: string | null }>("team_totals", { owner, repo });
 
 export const TEAM_PARTS: { key: keyof TeamTotals; icon: string; label: string }[] = [
   { key: "commits", icon: "⬆", label: tr("コミット") },

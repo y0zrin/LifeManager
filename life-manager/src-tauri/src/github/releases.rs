@@ -424,10 +424,18 @@ fn merge_recent_comments(events: &mut Vec<Value>, comments: &Value) {
 }
 
 /// アクティビティ: リポジトリで起きたこと（100 件）と、開いているプルリク（「あなたがすること」のもと）。
-/// 名前を呼ばれた・🆘 が遅れないよう、最近 14 日のコメント（50 件）も読んで足す
+/// つながらないときは、前に読んだもの（cached_at に読んだ時刻。#275）
 #[tauri::command]
-pub async fn activity_feed(state: ClientState<'_>, owner: String, repo: String) -> Result<Value, String> {
+pub async fn activity_feed(app: tauri::AppHandle, state: ClientState<'_>, owner: String, repo: String) -> Result<Value, String> {
     let client = client_of(&state).await?;
+    let fetch = async { read_activity(&client, &owner, &repo).await.map(|v| v.to_string()) };
+    let (json, cached_at) = crate::offline::read_through_at(&app, &owner, &repo, "activity", fetch).await?;
+    return crate::offline::with_cached_at(&json, cached_at);
+}
+
+/// 名前を呼ばれた・🆘 が遅れないよう、最近 14 日のコメント（50 件）も読んで足す
+async fn read_activity(client: &GitHubClient, owner: &str, repo: &str) -> Result<Value, String> {
+    let (owner, repo) = (owner.to_string(), repo.to_string());
     let since = (chrono::Utc::now() - chrono::Duration::days(14)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     let (events, pulls, comments) = tokio::join!(
         client.list_repo_events(&owner, &repo),

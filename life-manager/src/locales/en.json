@@ -1891,6 +1891,8 @@
  "ヒストリー": "History",
  "ヒストリー ›": "History ›",
  "ヒストリーの「あなたがすること」で見られます": "Listed in History under \"Your to-dos\"",
+ "ヒストリーは {when} に読んだものです": "This history was loaded at {when}",
+ "ヒストリーは前に読んだものです": "This history was loaded earlier",
  "ファイル": "files",
  "ファイルが見つかりません: {0}": "File not found: {0}",
  "ファイルの一覧を作れませんでした": "Couldn't create the file list",

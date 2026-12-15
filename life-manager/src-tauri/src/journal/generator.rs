@@ -113,6 +113,12 @@ pub fn pick_day<'a, Tz: chrono::TimeZone>(closed: &'a [Value], all: &'a [Value],
     return DayItems { completed, memos, created };
 }
 
+/// 日誌を書き出すときの、初めのファイル名（「日誌_2026-10-02.md」。日付の数字と「-」だけを使う。4-6 #154）
+pub fn export_file_name(date: &str) -> String {
+    let date: String = date.chars().filter(|c| c.is_ascii_digit() || *c == '-').collect();
+    return format!("日誌_{}.md", date);
+}
+
 /// 日誌の Markdown（1.0 と同じ形）。notes があれば「## ノート」を完了の上に置く（GitHub もローカルも使う。4-5 #160）
 pub fn render_journal(day: chrono::NaiveDate, completed: &[&Value], memos: &[&Value], created: usize, in_progress: usize, notes: Option<&str>) -> String {
     let weekday = weekday_jp(&day);

@@ -24836,6 +24836,23 @@ button.jv-plan:hover {
   font-size: var(--font-sm);
 }
 
+/* 「📤 日報を送る ▾」「💾 ファイルで出す ▾」のメニュー（4-6 #154。形は「クローズ ▾」と同じ） */
+.jv-share-pop {
+  width: max-content;
+  min-width: 180px;
+  font-weight: 400;
+}
+
+/* 日誌を印刷する枠（画面には出さない） */
+.jv-print-frame {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  border: 0;
+}
+
 .jv-none {
   color: var(--text-muted);
   font-size: var(--font-sm);

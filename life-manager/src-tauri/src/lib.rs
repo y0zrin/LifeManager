@@ -1494,6 +1494,59 @@ async fn test_discord_webhook(webhook_url: String) -> Result<String, String> {
     .await;
 }
 
+// --- 日報（4-6 #154。ローカルのプロジェクトの日誌から） ---
+
+/// Discord の 1 つのメッセージに入る長さ（2000 字。送るときに「@everyone」を足すので、その分を空ける）
+const REPORT_MAX_CHARS: usize = 1900;
+
+/// 長い日報を切って「…」
+fn fit_report(text: &str) -> String {
+    if text.chars().count() <= REPORT_MAX_CHARS {
+        return text.to_string();
+    }
+    let cut: String = text.chars().take(REPORT_MAX_CHARS - 1).collect();
+    return format!("{}…", cut);
+}
+
+/// 日報を、プロジェクトの Discord の Webhook に送る
+#[tauri::command]
+async fn send_daily_report(owner: String, repo: String, text: String) -> Result<String, String> {
+    let Some(url) = notify::discord::load_webhook_url_for_project(&owner, &repo) else {
+        return Err("Discord の Webhook URL が入っていません。設定 → 通知 の Discord で入れてください".to_string());
+    };
+    notify::discord::send_discord(&url, &fit_report(&text)).await?;
+    return Ok("日報を Discord に送りました".to_string());
+}
+
+/// 日誌を Markdown のファイルに書き出す（保存の窓で場所を選ぶ）。やめたときは空を返す
+#[tauri::command]
+async fn export_journal_markdown(app: tauri::AppHandle, date: String, text: String) -> Result<String, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let name = journal::generator::export_file_name(&date);
+    let picked = tauri::async_runtime::spawn_blocking(move || app.dialog().file().set_file_name(name).add_filter("Markdown", &["md"]).blocking_save_file())
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(picked) = picked else { return Ok(String::new()) };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, text.replace("\r\n", "\n")).map_err(|e| format!("{} に書き出せませんでした: {}", path.display(), e))?;
+    return Ok(format!("{} に書き出しました", path.display()));
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+
+    // Discord の 2000 字に入るよう、長い日報は切って「…」
+    #[test]
+    fn long_reports_are_cut_to_fit_discord() {
+        assert_eq!(fit_report("【日報】短い"), "【日報】短い");
+        let long = "あ".repeat(3000);
+        let fitted = fit_report(&long);
+        assert_eq!(fitted.chars().count(), REPORT_MAX_CHARS);
+        assert!(fitted.ends_with('…'));
+    }
+}
+
 // --- アプリ起動 ---
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1621,6 +1674,8 @@ pub fn run() {
             set_discord_webhook,
             load_discord_webhook,
             test_discord_webhook,
+            send_daily_report,
+            export_journal_markdown,
             github::releases::list_releases,
             github::releases::release_milestones,
             github::releases::milestone_closed_issues,

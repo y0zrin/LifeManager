@@ -1570,6 +1570,7 @@ function App() {
               onListJournalDates={gh.listJournalDates}
               onSaveNotes={gh.saveJournalNotes}
               onSelectIssue={setSelectedIssue}
+              share={gh.isLocal ? { onDiscord: gh.sendDailyReport, onSaveMarkdown: gh.exportJournalMarkdown, onStatus: gh.setStatus } : undefined}
             />
           )}
 

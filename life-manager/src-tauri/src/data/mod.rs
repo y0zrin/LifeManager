@@ -224,26 +224,27 @@ pub async fn update_milestone(
     };
 }
 
-// --- コメント・変更の履歴（ローカルは 4-4 #159 で足す。それまでは空） ---
+// --- コメント・変更の履歴 ---
 
 pub async fn list_comments(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: i64) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::list_comments(app, c, owner, repo, number).await,
-        Backend::Local(_) => Ok("[]".to_string()),
+        Backend::Local(p) => local::comments::list(p, number),
     };
 }
 
 pub async fn create_comment(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: i64, body: String, notice: Option<Notice>) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::create_comment(app, c, owner, repo, number, body, notice).await,
-        Backend::Local(_) => Err(not_for_local()),
+        // Discord への知らせは、ローカルのプロジェクトでは出さない（タスクを作るときと同じ）
+        Backend::Local(p) => local::comments::create(p, number, &body),
     };
 }
 
 pub async fn list_timeline(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: u32) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::list_timeline(app, c, owner, repo, number).await,
-        Backend::Local(_) => Ok(offline::timeline_payload("[]", None)),
+        Backend::Local(p) => Ok(offline::timeline_payload(&local::history::list(p, number as i64)?, None)),
     };
 }
 

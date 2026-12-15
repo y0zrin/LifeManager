@@ -1,5 +1,6 @@
 //! タスク（tasks/番号/task.md）を読む・作る・変える・親子にする。1.1 の基本設計 2.3・詳細設計 2.4〜2.5・4-3 #158。
 //! 画面には GitHub の Issue と同じ形で返す（画面の読み方を変えずにすむ）
+use super::history::{self, Names, Stamp};
 use super::meta::{self, Milestone};
 use super::record::{self, Done};
 use super::{front, now, Label, LocalProject};
@@ -108,6 +109,15 @@ impl Task {
         return number_of(self.get("parent"));
     }
 
+    pub fn state_reason(&self) -> Option<String> {
+        return self.text("state_reason");
+    }
+
+    /// 重複の先の番号
+    pub fn duplicate_of(&self) -> Option<i64> {
+        return number_of(self.get("duplicate_of"));
+    }
+
     fn markdown(&self) -> String {
         let mut fields = self.fields.clone();
         fields.insert(Value::String("number".into()), Value::Number(self.number.into()));
@@ -166,6 +176,18 @@ pub fn all(p: &LocalProject) -> Vec<Task> {
 
 fn must_read(p: &LocalProject, number: i64) -> Result<Task, String> {
     return read(p, number).ok_or_else(|| format!("#{} のタスクが見つかりません", number));
+}
+
+/// 更新の日時だけを進める（コメントを書いたとき。鍵を取った中で呼ぶ。変更の履歴には足さない）
+pub fn touch(p: &LocalProject, number: i64, at: &str) -> Result<(), String> {
+    let mut t = must_read(p, number)?;
+    t.set("updated_at", Value::String(at.to_string()));
+    return write(p, &t);
+}
+
+/// タスクがなければエラー（コメント・変更の履歴を読む・書く前に）
+pub fn must_exist(p: &LocalProject, number: i64) -> Result<(), String> {
+    return must_read(p, number).map(|_| ());
 }
 
 fn write(p: &LocalProject, task: &Task) -> Result<(), String> {
@@ -332,13 +354,16 @@ pub fn create(
         task.set("parent", Value::Null);
         task.set("author", Value::String(person(p)));
         task.set("created_at", Value::String(at.clone()));
-        task.set("updated_at", Value::String(at));
+        task.set("updated_at", Value::String(at.clone()));
         task.set("closed_at", Value::Null);
         // タスクを書いてから番号を進める（途中で止まっても、次は tasks/ の番号から続く）
         write(p, &task)?;
         manifest.next_task = number + 1;
         p.save_manifest(&manifest)?;
         meta::ensure_labels(p, &labels)?;
+        // 作ったときに付けたラベル・担当・マイルストーンも履歴に（GitHub と同じ。進行中で作ったタスクのサイクルタイムが出るように）
+        let author = task.text("author").unwrap_or_default();
+        history::keep(p, number, &history::events(&Names::load(p), None, &task, &Stamp { actor: &author, at: &at }));
         record::noted(p, &[Done::TaskCreated(number)]);
         return Ok(number);
     })?;
@@ -412,7 +437,7 @@ impl Task {
     }
 }
 
-/// 変える（鍵を取った中で呼ぶ）。変える前と後を返す（4-4 で変更の履歴を足す）
+/// 変える（鍵を取った中で呼ぶ）。変える前と後を返す。変えたことを変更の履歴（history.jsonl）に足す
 pub fn change(p: &LocalProject, number: i64, c: Changes) -> Result<(Task, Task), String> {
     let before = must_read(p, number)?;
     let mut t = before.clone();
@@ -466,9 +491,11 @@ pub fn change(p: &LocalProject, number: i64, c: Changes) -> Result<(Task, Task),
     if t == before {
         return Ok((before, t));
     }
-    t.set("updated_at", Value::String(now()));
+    let at = now();
+    t.set("updated_at", Value::String(at.clone()));
     write(p, &t)?;
     meta::ensure_labels(p, &t.labels())?;
+    history::keep(p, number, &history::events(&Names::load(p), Some(&before), &t, &Stamp { actor: &person(p), at: &at }));
     record::noted(p, &what_changed(&before, &t));
     return Ok((before, t));
 }
@@ -528,8 +555,9 @@ pub fn link(p: &LocalProject, parent: i64, child: i64, add: bool, replace_parent
     p.locked(|| -> Result<(), String> {
         let tasks = all(p);
         let find = |n: i64| tasks.iter().find(|t| t.number == n).cloned().ok_or_else(|| format!("#{} のタスクが見つかりません", n));
-        find(parent)?;
+        let up = find(parent)?;
         let mut c = find(child)?;
+        let before = c.parent();
         if add {
             if parent == child {
                 return Err("タスクを自分の子にはできません".to_string());
@@ -551,9 +579,23 @@ pub fn link(p: &LocalProject, parent: i64, child: i64, add: bool, replace_parent
             }
             c.set("parent", Value::Null);
         }
-        c.set("updated_at", Value::String(now()));
+        let at = now();
+        c.set("updated_at", Value::String(at.clone()));
         write(p, &c)?;
-        record::noted(p, &[if add { Done::SubIssueAdded(parent, child) } else { Done::SubIssueRemoved(parent, child) }]);
+        // 子と親の両方の履歴に（付け替えたときは、前の親からも外す。2.6）
+        let actor = person(p);
+        let stamp = Stamp { actor: &actor, at: &at };
+        let mut done = Vec::new();
+        if let Some(old) = before.filter(|old| add && *old != parent).and_then(|old| tasks.iter().find(|t| t.number == old)) {
+            history::keep(p, child, &[history::relation("parent_issue_removed", old, &stamp)]);
+            history::keep(p, old.number, &[history::relation("sub_issue_removed", &c, &stamp)]);
+            done.push(Done::SubIssueRemoved(old.number, child));
+        }
+        let (to_child, to_parent) = if add { ("parent_issue_added", "sub_issue_added") } else { ("parent_issue_removed", "sub_issue_removed") };
+        history::keep(p, child, &[history::relation(to_child, &up, &stamp)]);
+        history::keep(p, parent, &[history::relation(to_parent, &c, &stamp)]);
+        done.push(if add { Done::SubIssueAdded(parent, child) } else { Done::SubIssueRemoved(parent, child) });
+        record::noted(p, &done);
         return Ok(());
     })?;
     return one(p, parent);
@@ -751,5 +793,36 @@ mod tests {
         let text = p.read_text("tasks/3/task.md").unwrap().unwrap();
         assert!(text.contains("memo: あとで"), "{}", text);
         assert!(text.ends_with("---\n本文\n"), "{}", text);
+    }
+
+    // UT-12: 子にする・付け替える・外すと、子と親の両方の history.jsonl に足される。作る・変えるときも履歴に残る
+    #[test]
+    fn history_follows_changes_and_sub_issues() {
+        let s = Scratch::new("history-tasks");
+        let p = project(&s, "game");
+        let events = |n: i64| history::read(&p, n).iter().map(|e| e["event"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        // 進行中で作ったタスクも、付けた時刻が残る（サイクルタイム）
+        let n = parse(&create(&p, "ジャンプ", "", vec!["状態:進行中".into()], None, Some(vec!["y0zrin".into()])).unwrap())["number"].as_i64().unwrap();
+        assert_eq!(events(n), vec!["labeled", "assigned"]);
+        assert_eq!(history::read(&p, n)[0]["label"]["name"], "状態:進行中");
+        // 本文だけ変えても出来事はない。閉じると closed
+        update(&p, n, Changes { body: Some("本文".into()), ..Default::default() }).unwrap();
+        close(&p, n);
+        assert_eq!(events(n), vec!["labeled", "assigned", "closed"]);
+
+        let (a, b, child) = (make(&p, "親 a"), make(&p, "親 b"), make(&p, "子"));
+        link(&p, a, child, true, false).unwrap();
+        link(&p, b, child, true, true).unwrap();
+        link(&p, b, child, false, false).unwrap();
+        assert_eq!(events(child), vec!["parent_issue_added", "parent_issue_removed", "parent_issue_added", "parent_issue_removed"]);
+        assert_eq!(events(a), vec!["sub_issue_added", "sub_issue_removed"]);
+        assert_eq!(events(b), vec!["sub_issue_added", "sub_issue_removed"]);
+        assert_eq!(history::read(&p, child)[0]["parent_issue"], json!({ "number": a, "title": "親 a" }));
+        assert_eq!(history::read(&p, a)[0]["sub_issue"]["title"], "子");
+        // 同じ親に 2 回付けても、1 回分だけ
+        link(&p, a, child, true, false).unwrap();
+        link(&p, a, child, true, false).unwrap();
+        assert_eq!(events(a).len(), 3);
+        assert!(history::list(&p, 99).is_err());
     }
 }

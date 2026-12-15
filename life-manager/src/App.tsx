@@ -1629,6 +1629,13 @@ function App() {
               initialPane={settingsPane ?? undefined}
               initialSection={settingsSection ?? undefined}
               onTestNotice={notices.test}
+              onOpenMigrated={async (o, r, root) => {
+                // GitHub へ移した: 作業フォルダは同じ作品のフォルダ。一覧を読み直して、GitHub のプロジェクトに切り替える（4-9 #163）
+                await localFolders.setFolder(o, r, root);
+                await gh.loadProjects();
+                await handleSwitchProject(o, r);
+                setView("dashboard");
+              }}
             />
           )}
         </div>

@@ -27,6 +27,7 @@ fn plain_file(name: &str) -> bool {
 
 /// テンプレートを置く（同じ名前のファイルは置き換える）。置いたあとの一覧を返す
 pub fn add(p: &LocalProject, added: &[IssueTemplate]) -> Result<Vec<IssueTemplate>, String> {
+    p.writable()?;
     if let Some(bad) = added.iter().find(|t| !plain_file(&t.file)) {
         return Err(format!("テンプレートのファイルの名前に使えない文字があります: {}", bad.file));
     }

@@ -12652,6 +12652,52 @@ html.stage-still .desk-buncho::after {
   gap: 6px;
 }
 
+/* GitHub へ移す（4-9 #163）: 段の一覧（済んだ ✓・今 ●・まだ ○）と数 */
+.migrate-steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-sm);
+}
+
+.migrate-steps li {
+  display: flex;
+  gap: 8px;
+  color: var(--text-faint);
+}
+
+.migrate-steps li::before {
+  content: "○";
+  width: 1em;
+  text-align: center;
+}
+
+.migrate-steps li.done {
+  color: var(--text-muted);
+}
+
+.migrate-steps li.done::before {
+  content: "✓";
+  color: var(--accent-green-hover);
+}
+
+.migrate-steps li.on {
+  color: var(--text-primary);
+}
+
+.migrate-steps li.on::before {
+  content: "●";
+  color: var(--accent-blue);
+}
+
+.migrate-count {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .publish-done {
   font-family: var(--font-mono);
   font-size: var(--font-xs);

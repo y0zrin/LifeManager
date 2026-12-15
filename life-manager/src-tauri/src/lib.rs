@@ -116,6 +116,62 @@ async fn local_info(app: tauri::AppHandle, state: tauri::State<'_, Mutex<Option<
     };
 }
 
+/// GitHub へ移すものの数と、前に移しかけた先（確かめる段。L-11・4-9 #163）
+#[tauri::command]
+async fn local_migrate_plan(app: tauri::AppHandle, state: tauri::State<'_, Mutex<Option<GitHubClient>>>, name: String) -> Result<String, String> {
+    let p = match data::backend_for(&app, &state, local::LOCAL_OWNER, &name).await? {
+        data::Backend::Local(p) => p,
+        data::Backend::GitHub(_) => return Err(local::folder_missing(&name)),
+    };
+    let progress = local::migrate::read_progress(&p)?;
+    return Ok(serde_json::json!({
+        "plan": local::migrate::plan(&p),
+        "root": p.root.display().to_string(),
+        "progress": progress.map(|g| serde_json::json!({ "owner": g.owner, "repo": g.repo, "done": g.done, "finished": g.finished_at.is_some() })),
+    })
+    .to_string());
+}
+
+/// GitHub へ移す（続きからも。L-11・4-9 #163）。段ごとに migrate-progress（{ step, done, total }）を出す。
+/// 終わったら、GitHub のプロジェクトを一覧と作業フォルダ（同じ作品のフォルダ）に足し、ローカルのプロジェクトに移した印（migrated）を付ける
+#[tauri::command]
+async fn local_migrate(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    name: String,
+    owner: String,
+    repo: String,
+) -> Result<String, String> {
+    use tauri::Emitter;
+    let p = match data::backend_for(&app, &state, local::LOCAL_OWNER, &name).await? {
+        data::Backend::Local(p) => p,
+        data::Backend::GitHub(_) => return Err(local::folder_missing(&name)),
+    };
+    let client = state.lock().await.clone().ok_or("GitHub でログインしていません。ログインしてから、もう一度移してください")?;
+    // 担当は、移す人の GitHub のアカウントにする（ローカルの名前は GitHub のアカウントとは限らない）
+    let me: serde_json::Value = serde_json::from_str(&client.get_authenticated_user().await?).map_err(|e| e.to_string())?;
+    let login = me["login"].as_str().unwrap_or_default().to_string();
+    let remote = local::migrate::GitHubRemote { client: &client, owner: &owner, repo: &repo };
+    let emitter = app.clone();
+    let report = move |step: &str, done: usize, total: usize| {
+        let _ = emitter.emit("migrate-progress", serde_json::json!({ "step": step, "done": done, "total": total }));
+    };
+    let progress = local::migrate::run(&p, &remote, &owner, &repo, &login, &report).await?;
+    let mut list = read_projects();
+    let same = |e: &serde_json::Value| {
+        local::projects::kind_of(e) == "github"
+            && e["owner"].as_str().map_or(false, |o| o.eq_ignore_ascii_case(&owner))
+            && e["repo"].as_str().map_or(false, |r| r.eq_ignore_ascii_case(&repo))
+    };
+    if !list.iter().any(same) {
+        list.push(serde_json::json!({ "owner": owner, "repo": repo, "name": format!("{}/{}", owner, repo) }));
+    }
+    local::projects::mark_migrated(&mut list, &name, &progress.target());
+    write_projects(&list)?;
+    set_local_folder(owner.clone(), repo.clone(), Some(p.root.display().to_string()))?;
+    return Ok(serde_json::json!({ "owner": owner, "repo": repo, "tasks": progress.tasks.len() }).to_string());
+}
+
 /// ローカルのプロジェクトを一覧（なければ足す）・作業フォルダ（_local/名前）・開くプロジェクトに入れる。一覧の 1 件を返す
 fn register_local(mut list: Vec<serde_json::Value>, entry: serde_json::Value) -> Result<String, String> {
     let name = entry["repo"].as_str().unwrap_or_default().to_string();
@@ -1620,6 +1676,8 @@ pub fn run() {
             local_create,
             local_open,
             local_info,
+            local_migrate_plan,
+            local_migrate,
             set_project_token,
             has_project_token,
             load_local_folders,

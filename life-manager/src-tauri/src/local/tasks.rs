@@ -113,6 +113,19 @@ impl Task {
         return self.text("state_reason");
     }
 
+    /// 作った・変えた・閉じた日時（GitHub へ移すとき。4-9 #163）
+    pub fn created_at(&self) -> Option<String> {
+        return self.text("created_at");
+    }
+
+    pub fn updated_at(&self) -> Option<String> {
+        return self.text("updated_at");
+    }
+
+    pub fn closed_at(&self) -> Option<String> {
+        return self.text("closed_at");
+    }
+
     /// 重複の先の番号
     pub fn duplicate_of(&self) -> Option<i64> {
         return number_of(self.get("duplicate_of"));

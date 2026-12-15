@@ -39,6 +39,43 @@ export function localInfo(name: string): Promise<LocalInfo> {
   return invoke<LocalInfo>("local_info", { name });
 }
 
+/** GitHub へ移すものの数（4-9 #163） */
+export interface MigratePlan {
+  labels: number;
+  milestones: number;
+  tasks: number;
+  comments: number;
+  journals: number;
+}
+
+/** 移すものの数と、前に移しかけた先（local_migrate_plan） */
+export interface MigrateInfo {
+  plan: MigratePlan;
+  /** 作品のフォルダ（GitHub に上げるフォルダ） */
+  root: string;
+  progress: { owner: string; repo: string; done: string[]; finished: boolean } | null;
+}
+
+/** 移す段（Rust の local::migrate::STEPS と同じ順）。migrate-progress の step */
+export const MIGRATE_STEPS = ["labels", "milestones", "tasks", "numbers", "links", "files"] as const;
+export type MigrateStep = (typeof MIGRATE_STEPS)[number];
+
+/** 段ごとの進み（migrate-progress） */
+export interface MigrateProgress {
+  step: MigrateStep;
+  done: number;
+  total: number;
+}
+
+export async function migratePlan(name: string): Promise<MigrateInfo> {
+  return JSON.parse(await invoke<string>("local_migrate_plan", { name }));
+}
+
+/** GitHub へ移す（続きからも）。終わると、GitHub のプロジェクトが一覧と作業フォルダに入る */
+export async function migrateToGitHub(name: string, owner: string, repo: string): Promise<{ owner: string; repo: string; tasks: number }> {
+  return JSON.parse(await invoke<string>("local_migrate", { name, owner, repo }));
+}
+
 /** 選んだフォルダの様子（local_probe） */
 export interface LocalProbe {
   /** 作品のフォルダ（git のリポジトリの中を選んだら、いちばん上） */

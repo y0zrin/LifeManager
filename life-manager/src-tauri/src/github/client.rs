@@ -2,6 +2,8 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION, USER_AGENT};
 
 const BASE_URL: &str = "https://api.github.com";
+/// Issue の取り込み API の Accept（プレビュー）
+const IMPORT_ACCEPT: &str = "application/vnd.github.golden-comet-preview+json";
 
 /// 通信そのものができなかった（オフラインなど）ときのエラーの頭に付ける。これが付いたエラーは、つながってから送り直せる
 pub const NETWORK_ERROR: &str = "通信できませんでした: ";
@@ -359,6 +361,34 @@ impl GitHubClient {
         );
         let payload = serde_json::json!({ "body": body });
         return self.post(&url, &payload).await;
+    }
+
+    /// コメントを書き換える（GitHub へ移したあと、#番号を新しい番号に直す。4-9 #163）
+    pub async fn update_comment(&self, owner: &str, repo: &str, comment_id: u64, body: &str) -> Result<String, String> {
+        let url = format!("{}/repos/{}/{}/issues/comments/{}", BASE_URL, owner, repo, comment_id);
+        return self.patch_json(&url, &serde_json::json!({ "body": body })).await;
+    }
+
+    // --- Issue の取り込み（作った日・閉じた日を残して送る。正式でないプレビューの API。GitHub へ移す 4-9 #163） ---
+
+    /// 取り込みを頼む。GitHub の答え（状態の番号と中身）をそのまま返す（使えないときの見分けは呼ぶ側で）
+    pub async fn import_issue(&self, owner: &str, repo: &str, payload: &serde_json::Value) -> Result<(u16, String), String> {
+        let url = format!("{}/repos/{}/{}/import/issues", BASE_URL, owner, repo);
+        let response = self.send_accepting(self.http.post(&url).json(payload), IMPORT_ACCEPT).await?;
+        let status = response.status().as_u16();
+        return Ok((status, response.text().await.map_err(network_error)?));
+    }
+
+    /// 頼んだ取り込みの様子（pending・imported・failed）
+    pub async fn import_status(&self, owner: &str, repo: &str, import_id: i64) -> Result<String, String> {
+        let url = format!("{}/repos/{}/{}/import/issues/{}", BASE_URL, owner, repo, import_id);
+        let response = self.send_accepting(self.http.get(&url), IMPORT_ACCEPT).await?;
+        let status = response.status();
+        let body = response.text().await.map_err(network_error)?;
+        if !status.is_success() {
+            return Err(format!("HTTP {}: {}", status, body));
+        }
+        return Ok(body);
     }
 
     // --- ファイル（Issue テンプレートなど） ---
@@ -1337,15 +1367,25 @@ impl GitHubClient {
     /// 送る。ログインの鍵が GitHub に断られた（401）ときは、鍵を新しくして 1 回だけ送り直す
     /// （鍵は期限の前でも、アプリの権限が変わった・取り消された、などで使えなくなることがある）
     async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
+        return self.send_accepting(request, "application/vnd.github+json").await;
+    }
+
+    /// 送る（Accept を選ぶ。プレビューの API は、決まった Accept でないと使えない）
+    async fn send_accepting(&self, request: reqwest::RequestBuilder, accept: &'static str) -> Result<reqwest::Response, String> {
+        let headers = |token: &str| {
+            let mut headers = Self::headers_for(token);
+            headers.insert(ACCEPT, HeaderValue::from_static(accept));
+            return headers;
+        };
         let token = self.current_token().await;
         let again = if self.follow.is_some() { request.try_clone() } else { None };
-        let response = request.headers(Self::headers_for(&token)).send().await.map_err(network_error)?;
+        let response = request.headers(headers(&token)).send().await.map_err(network_error)?;
         if response.status() != reqwest::StatusCode::UNAUTHORIZED {
             return Ok(response);
         }
         let (Some(again), Some(slot)) = (again, self.follow) else { return Ok(response) };
         match crate::tokens::recover_rejected_in(slot, &token).await {
-            Some(fresh) => again.headers(Self::headers_for(&fresh)).send().await.map_err(network_error),
+            Some(fresh) => again.headers(headers(&fresh)).send().await.map_err(network_error),
             None => Ok(response),
         }
     }

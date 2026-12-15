@@ -23,6 +23,7 @@ import type { MilestoneBar } from "../../lib/milestoneStage";
 import type { NoticeCorner } from "../../lib/notices";
 import { tr, trx, weekdayName, joinWeekdays } from "../../lib/i18n";
 import { LanguageSelect } from "../common/LanguageSelect";
+import { plainText, slotText, unparen } from "../../lib/splitNote";
 
 interface SettingsViewProps {
   labels: GitHubLabel[];
@@ -132,6 +133,39 @@ const MEMO_BUTTON_OPTIONS: { value: MemoButtonPosition; label: string; note: str
   { value: "bottom-left", label: tr("左下"), note: tr("はじめはこれ"), dot: { cx: 10, cy: 24 } },
   { value: "hidden", label: tr("隠す"), note: tr("Ctrl+M だけで開きます"), dot: null },
 ];
+
+// 情報の引き算（#318）: PC は、選ぶものの説明と区分の下の説明を出さず、title にする。スマホは今のまま
+const LEAN = !isMobile;
+/** 選ぶものの小さな説明のうち、PC でも出すもの */
+const DEFAULT_NOTE = tr("はじめはこれ");
+/** 選ぶものの説明（opt.note など）を出すか。PC は「はじめはこれ」だけを出す */
+const noteShown = (note: string) => !!note && (!LEAN || note === DEFAULT_NOTE);
+/** 選ぶものの title（PC で出さなかった説明） */
+const noteTip = (note: string) => (LEAN && note && note !== DEFAULT_NOTE ? note : undefined);
+/** 区分の見出しの title（PC で出さなかった、区分の下の説明） */
+const hintTip = (text: string) => (LEAN ? text : undefined);
+
+// 「<0>名前</0><1>説明</1>」の選ぶもの（訳した文）。PC は名前だけを出し、説明は選ぶものの title にする
+const CHOICES = {
+  trayKeep: tr("<0>インジケーターに残す（はじめはこれ）</0><1>画面の右下のインジケーター（タスクトレイ）に残り、おしらせを出し続けます。終えるときはアイコンを右クリック →「終了する」</1>"),
+  trayQuit: tr("<0>終了する</0><1>閉じているあいだはおしらせも出ません</1>"),
+  branchLabel: tr("<0>ラベル</0><1>Sourcetree と同じ。ブランチ名はコミットの横に付きます</1>"),
+  branchLine: tr("<0>線</0><1>ブランチごとに 1 本の線。いつ切られたかが分かります</1>"),
+  motionNormal: tr("<0>ふつう（はじめはこれ）</0><1>動いた向きで動きが変わります。縦に並んだものは上下、横に並んだもの（タブ・横の帯）は左右、作業 ⇄ ブランチ ⇄ 全体図 とカード ⇄ 詳細 は寄る・引く</1>"),
+  motionReduced: tr("<0>少なめ</0><1>画面はうすく出るだけ。OS で「視差効果を減らす」（アニメーションを減らす）にしているときも、動きは少なくなります</1>"),
+  stageOn: tr("<0>動かす（はじめはこれ）</0><1>画面の後ろでテーマの粒が動きます（黒板はチョークの粉、クエストは金の粒、ナイトは星、スプリングは花びら、ウィンターは雪 など）</1>"),
+  stageOff: tr("<0>止める</0><1>粒は止まったまま出ます。画面の動きを「少なめ」にしたときも、OS でアニメーションを減らしているときも止まります</1>"),
+};
+/** 選ぶものの名前と説明（スマホは今と同じ <b>名前</b><small>説明</small>。PC は名前だけ） */
+function ChoiceText({ t }: { t: string }) {
+  return (
+    <>
+      <b>{slotText(t, 0)}</b>
+      {!LEAN && <small>{slotText(t, 1)}</small>}
+    </>
+  );
+}
+const choiceTip = (t: string) => (LEAN ? slotText(t, 1) ?? undefined : undefined);
 
 export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice }: SettingsViewProps) {
   const [activePane, setActivePane] = useState<SettingsPane>(initialPane ?? "connection");
@@ -356,45 +390,55 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
         onOpenFolder={onOpenWork}
         onOpenGitSetup={onOpenSetup}
       />
-      <div className="settings-repo-note">
+      <div className={`settings-repo-note${LEAN ? " settings-repo-note--lean" : ""}`}>
+        {!LEAN && (
         <span>
           {owner && repo
             ? trx("リポジトリの追加・切り替え・この PC のフォルダは、左上の <0>{owner}/{repo}</0> から行います。", { owner, repo }, [<b />])
             : trx("リポジトリの追加・切り替え・この PC のフォルダは、左上の <0>リポジトリ</0> から行います。", undefined, [<b />])}
         </span>
-        <button type="button" className="btn-sm" onClick={onOpenAddRepo}>{tr("＋ リポジトリを追加…")}</button>
+        )}
+        <button type="button" className="btn-sm" onClick={onOpenAddRepo}
+          title={hintTip(owner && repo
+            ? plainText(tr("リポジトリの追加・切り替え・この PC のフォルダは、左上の <0>{owner}/{repo}</0> から行います。", { owner, repo }))
+            : plainText(tr("リポジトリの追加・切り替え・この PC のフォルダは、左上の <0>リポジトリ</0> から行います。")))}>
+          {tr("＋ リポジトリを追加…")}
+        </button>
       </div>
-      <TeamPane owner={owner} repo={repo} login={login} />
+      <TeamPane owner={owner} repo={repo} login={login} lean={LEAN} />
       </>}
 
       {/* === トークンペイン（いつものトークン・プロジェクトごとのトークン・ログアウト） === */}
-      {activePane === "tokens" && <TokenSettings projects={projects} onChanged={onTokensChanged} onSignOut={onSignOut} />}
+      {activePane === "tokens" && <TokenSettings projects={projects} onChanged={onTokensChanged} onSignOut={onSignOut} lean={LEAN} />}
 
       {/* === タスクペイン（見積もりの単位・ボードの区画・ラベル。どれもチームで一つ） === */}
       {activePane === "tasks" && <>
 
       {/* 見積もりの単位（ラベル「見積:3pt」などの単位。チームで一つ） */}
       <div className="form-card">
-        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}>{tr("見積もりの単位")}</h3>
+        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}
+          title={hintTip(plainText(tr("チームで一つの単位を使います（リポジトリの <0>config/estimate.yaml</0> に置き、GitHub に送ります）。 単位を変えても、付けてある見積もりのラベルはそのままです。時間・日・人月どうしは 1 日＝{HOURS_PER_DAY} 時間、1 人月＝{DAYS_PER_PERSON_MONTH} 日で換算して合計し、 ポイントと時間の単位は換算しません。", { HOURS_PER_DAY, DAYS_PER_PERSON_MONTH })))}>
+          {tr("見積もりの単位")}
+        </h3>
         <div className="display-opts">
           {UNIT_KEYS.map((key) => (
-            <label key={key} className="display-opt">
+            <label key={key} className="display-opt" title={noteTip(UNITS[key].guide)}>
               <input type="radio" name="estimate-unit" checked={estimateUnit === key}
                 onChange={() => { onSaveEstimateUnit(key).catch(() => undefined); }} />
               <span>
                 <b>{UNITS[key].name}<span className="est-unit-values">{UNITS[key].values.map((v) => formatEstimate(v, key)).join(tr("・"))}</span></b>
-                <small>{UNITS[key].guide}</small>
+                {noteShown(UNITS[key].guide) && <small>{UNITS[key].guide}</small>}
               </span>
             </label>
           ))}
         </div>
-        <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
+        {!LEAN && <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
           {trx("チームで一つの単位を使います（リポジトリの <0>config/estimate.yaml</0> に置き、GitHub に送ります）。 単位を変えても、付けてある見積もりのラベルはそのままです。時間・日・人月どうしは 1 日＝{HOURS_PER_DAY} 時間、1 人月＝{DAYS_PER_PERSON_MONTH} 日で換算して合計し、 ポイントと時間の単位は換算しません。", { HOURS_PER_DAY, DAYS_PER_PERSON_MONTH }, [<code />])}
-        </p>
+        </p>}
       </div>
 
       {/* ボードの区画（config/board.yaml） */}
-      <BoardColumnsSetting boardConfig={boardConfig} labels={labels} onSave={onSaveBoardConfig} />
+      <BoardColumnsSetting boardConfig={boardConfig} labels={labels} onSave={onSaveBoardConfig} lean={LEAN} />
 
       {/* ラベル（区分ごとのタブ。#281） */}
       <LabelSettings labels={labels} onCreate={onCreateLabel} onUpdate={onUpdateLabel} onDelete={onDeleteLabel} onSetup={onSetupLabels} />
@@ -407,14 +451,15 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       {/* アプリのおしらせ（PC だけ。アプリの窓の外の小さな窓と、× でインジケーターに残す） */}
       {!isMobile && (
       <div className="form-card">
-        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-xs)" }}>{tr("アプリのおしらせ")}</h3>
-        <p className="settings-hint" style={{ marginBottom: "var(--space-sm)" }}>
-          {tr("担当になった・レビューを頼まれた・名前を呼ばれた・修正を頼まれた・承認された・期限が近い・チェックや Actions の失敗・🆘 助けを求められた・マイルストーンの達成を、画面の角の小さな窓に出します（× か「開く」まで残ります）。届いた知らせは上のバーの 🔔 に 60 日残ります。")}
-        </p>
+        {/* この区分は PC だけ。説明は見出しの title（#318） */}
+        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}
+          title={tr("担当になった・レビューを頼まれた・名前を呼ばれた・修正を頼まれた・承認された・期限が近い・チェックや Actions の失敗・🆘 助けを求められた・マイルストーンの達成を、画面の角の小さな窓に出します（× か「開く」まで残ります）。届いた知らせは上のバーの 🔔 に 60 日残ります。")}>
+          {tr("アプリのおしらせ")}
+        </h3>
         <div className="settings-subtitle">{tr("出す場所")}</div>
         <div className="display-opts pos-opts">
           {NOTICE_CORNER_OPTIONS.map((opt) => (
-            <label key={opt.value} className="display-opt">
+            <label key={opt.value} className="display-opt" title={noteTip(opt.note)}>
               <input type="radio" name="notice-corner" checked={displaySettings.noticeCorner === opt.value}
                 onChange={() => onChangeDisplaySettings({ noticeCorner: opt.value })} />
               <svg className="display-preview" width="46" height="34" aria-hidden="true">
@@ -423,25 +468,25 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
               </svg>
               <span>
                 <b>{opt.label}</b>
-                {opt.note && <small>{opt.note}</small>}
+                {noteShown(opt.note) && <small>{opt.note}</small>}
               </span>
             </label>
           ))}
         </div>
         <div className="settings-subtitle" style={{ marginTop: "var(--space-md)" }}>{tr("× を押したとき")}</div>
         <div className="display-opts">
-          <label className="display-opt">
+          <label className="display-opt" title={choiceTip(CHOICES.trayKeep)}>
             <input type="radio" name="close-to-tray" checked={displaySettings.closeToTray}
               onChange={() => onChangeDisplaySettings({ closeToTray: true })} />
             <span>
-              {trx("<0>インジケーターに残す（はじめはこれ）</0><1>画面の右下のインジケーター（タスクトレイ）に残り、おしらせを出し続けます。終えるときはアイコンを右クリック →「終了する」</1>", undefined, [<b />, <small />])}
+              <ChoiceText t={CHOICES.trayKeep} />
             </span>
           </label>
-          <label className="display-opt">
+          <label className="display-opt" title={choiceTip(CHOICES.trayQuit)}>
             <input type="radio" name="close-to-tray" checked={!displaySettings.closeToTray}
               onChange={() => onChangeDisplaySettings({ closeToTray: false })} />
             <span>
-              {trx("<0>終了する</0><1>閉じているあいだはおしらせも出ません</1>", undefined, [<b />, <small />])}
+              <ChoiceText t={CHOICES.trayQuit} />
             </span>
           </label>
         </div>
@@ -456,8 +501,10 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       {/* Discord Webhook */}
       <div className="form-card">
         <h3 className="settings-section-title" style={{ marginBottom: "var(--space-xs)" }}>{tr("Discord Webhook通知")}</h3>
-        <p style={{ fontSize: "var(--font-sm)", color: "var(--accent-blue)", marginBottom: "10px" }}>
-          {trx("対象: <0>{owner}/{repo}</0><1>（プロジェクトごとに個別設定）</1>", { owner, repo }, [<strong />, <span style={{ color: "var(--text-faint)", marginLeft: "6px" }} />])}
+        <p style={{ fontSize: "var(--font-sm)", color: "var(--accent-blue)", marginBottom: "10px" }}
+          title={hintTip(unparen(slotText(tr("対象: <0>{owner}/{repo}</0><1>（プロジェクトごとに個別設定）</1>", { owner, repo }), 1) ?? ""))}>
+          {/* PC は「（プロジェクトごとに個別設定）」を出さず、title にする（#318） */}
+          {trx("対象: <0>{owner}/{repo}</0><1>（プロジェクトごとに個別設定）</1>", { owner, repo }, [<strong />, LEAN ? <span hidden /> : <span style={{ color: "var(--text-faint)", marginLeft: "6px" }} />])}
         </p>
 
         {/* ステータス表示 */}
@@ -716,27 +763,30 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       </div>
 
       <div className="form-card" id="settings-theme">
-        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}>{tr("テーマ")}</h3>
+        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}
+          title={hintTip(tr("アプリ全体の色が変わります。ボードと、ボードの下の机も、テーマのものになります。"))}>
+          {tr("テーマ")}
+        </h3>
         {/* 選ぶ画面のような大きなカード。カードは、それぞれのテーマの色と模様で描き、ミニの画面が動く（選んでいるカードと、マウスを乗せたカード） */}
         <div className="theme-cards" role="radiogroup" aria-label={tr("テーマ")}>
           {THEMES.map((t) => {
             const on = displaySettings.theme === t.key;
             return (
               <button key={t.key} type="button" role="radio" aria-checked={on} className={`theme-card theme-card--${t.key}${on ? " on" : ""}`}
-                onClick={() => onChangeDisplaySettings({ theme: t.key })}>
+                onClick={() => onChangeDisplaySettings({ theme: t.key })} title={noteTip(t.about)}>
                 <ThemeMini theme={t.key} />
                 <span className="theme-card-name">
                   {t.label}
                   {on && <span className="theme-card-on">{tr("使っている")}</span>}
                 </span>
-                <span className="theme-card-about">{t.about}</span>
+                {noteShown(t.about) && <span className="theme-card-about">{t.about}</span>}
               </button>
             );
           })}
         </div>
-        <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
+        {!LEAN && <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
           {tr("アプリ全体の色が変わります。ボードと、ボードの下の机も、テーマのものになります。")}
-        </p>
+        </p>}
       </div>
 
       {/* 全体図は PC だけ（スマホは git の操作をしない） */}
@@ -744,7 +794,7 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       <div className="form-card">
         <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}>{tr("全体図でのブランチの見せ方")}</h3>
         <div className="display-opts">
-          <label className="display-opt">
+          <label className="display-opt" title={choiceTip(CHOICES.branchLabel)}>
             <input type="radio" name="branch-style" checked={displaySettings.branchStyle === "label"}
               onChange={() => onChangeDisplaySettings({ branchStyle: "label" })} />
             <svg className="display-preview" width="46" height="34" aria-hidden="true">
@@ -755,10 +805,10 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
               <rect x="18" y="20" width="16" height="8" rx="4" className="pv-label" />
             </svg>
             <span>
-              {trx("<0>ラベル</0><1>Sourcetree と同じ。ブランチ名はコミットの横に付きます</1>", undefined, [<b />, <small />])}
+              <ChoiceText t={CHOICES.branchLabel} />
             </span>
           </label>
-          <label className="display-opt">
+          <label className="display-opt" title={choiceTip(CHOICES.branchLine)}>
             <input type="radio" name="branch-style" checked={displaySettings.branchStyle === "line"}
               onChange={() => onChangeDisplaySettings({ branchStyle: "line" })} />
             <svg className="display-preview" width="46" height="34" aria-hidden="true">
@@ -769,7 +819,7 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
               <circle cx="10" cy="14" r="3" className="pv-node" />
             </svg>
             <span>
-              {trx("<0>線</0><1>ブランチごとに 1 本の線。いつ切られたかが分かります</1>", undefined, [<b />, <small />])}
+              <ChoiceText t={CHOICES.branchLine} />
             </span>
           </label>
         </div>
@@ -778,7 +828,10 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
 
       <div className="form-card" id="settings-gantt-colors">
         <div className="settings-section-header">
-          <h3 className="settings-section-title">{tr("ガントの帯の色")}</h3>
+          <h3 className="settings-section-title"
+            title={hintTip(tr("完了・クリティカルパス（遅れると全体が遅れるタスク）・優先:高・状態（進行中・ブロック）の順に効きます。どれでもない帯は「デフォルト」の色です。"))}>
+            {tr("ガントの帯の色")}
+          </h3>
           <button type="button" className="btn-sm"
             disabled={JSON.stringify(displaySettings.ganttColors) === JSON.stringify(DEFAULT_BAR_COLORS)}
             onClick={() => onChangeDisplaySettings({ ganttColors: DEFAULT_BAR_COLORS })}>
@@ -794,18 +847,21 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
             </label>
           ))}
         </div>
-        <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
+        {!LEAN && <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
           {tr("完了・クリティカルパス（遅れると全体が遅れるタスク）・優先:高・状態（進行中・ブロック）の順に効きます。どれでもない帯は「デフォルト」の色です。")}
-        </p>
+        </p>}
       </div>
 
       {/* サイドバーは PC だけ（スマホは下のナビ） */}
       {!isMobile && (
       <div className="form-card">
-        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}>{tr("サイドバーの位置")}</h3>
+        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}
+          title={hintTip(tr("サイドバーの「たたむ」（Ctrl+B）で隠すと、その端にマウスを寄せたときだけ出てきます。"))}>
+          {tr("サイドバーの位置")}
+        </h3>
         <div className="display-opts pos-opts">
           {SIDEBAR_POSITION_OPTIONS.map((opt) => (
-            <label key={opt.value} className="display-opt">
+            <label key={opt.value} className="display-opt" title={noteTip(opt.note)}>
               <input type="radio" name="sidebar-position" checked={displaySettings.sidebarPosition === opt.value}
                 onChange={() => onChangeDisplaySettings({ sidebarPosition: opt.value })} />
               <svg className="display-preview" width="46" height="34" aria-hidden="true">
@@ -814,22 +870,25 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
               </svg>
               <span>
                 <b>{opt.label}</b>
-                {opt.note && <small>{opt.note}</small>}
+                {noteShown(opt.note) && <small>{opt.note}</small>}
               </span>
             </label>
           ))}
         </div>
-        <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
+        {!LEAN && <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
           {tr("サイドバーの「たたむ」（Ctrl+B）で隠すと、その端にマウスを寄せたときだけ出てきます。")}
-        </p>
+        </p>}
       </div>
       )}
 
       <div className="form-card">
-        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}>{tr("メモのボタン（📝）")}</h3>
+        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}
+          title={hintTip(tr("どの場所でも Ctrl+M でメモの欄が開きます。ボタンはサイドバーや上のバーにかぶらない所に出ます。"))}>
+          {tr("メモのボタン（📝）")}
+        </h3>
         <div className="display-opts pos-opts">
           {MEMO_BUTTON_OPTIONS.filter((opt) => !(isMobile && opt.value === "hidden")).map((opt) => (
-            <label key={opt.value} className="display-opt">
+            <label key={opt.value} className="display-opt" title={noteTip(opt.note)}>
               <input type="radio" name="memo-button" checked={displaySettings.memoButton === opt.value}
                 onChange={() => onChangeDisplaySettings({ memoButton: opt.value })} />
               <svg className="display-preview" width="46" height="34" aria-hidden="true">
@@ -838,26 +897,26 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
               </svg>
               <span>
                 <b>{opt.label}</b>
-                {opt.note && <small>{opt.note}</small>}
+                {noteShown(opt.note) && <small>{opt.note}</small>}
               </span>
             </label>
           ))}
         </div>
-        <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
-          {isMobile ? tr("ボタンは下の帯にかぶらない所に出ます。") : tr("どの場所でも Ctrl+M でメモの欄が開きます。ボタンはサイドバーや上のバーにかぶらない所に出ます。")}
-        </p>
+        {!LEAN && <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
+          {tr("ボタンは下の帯にかぶらない所に出ます。")}
+        </p>}
       </div>
 
       <div className="form-card">
         <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}>{tr("マイルストーンのバー")}</h3>
         <div className="display-opts">
           {MILESTONE_BAR_OPTIONS.map((opt) => (
-            <label key={opt.value} className="display-opt">
+            <label key={opt.value} className="display-opt" title={noteTip(opt.note)}>
               <input type="radio" name="milestone-bar" checked={displaySettings.milestoneBar === opt.value}
                 onChange={() => onChangeDisplaySettings({ milestoneBar: opt.value })} />
               <span>
                 <b>{opt.label}</b>
-                <small>{opt.note}</small>
+                {noteShown(opt.note) && <small>{opt.note}</small>}
               </span>
             </label>
           ))}
@@ -867,18 +926,18 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       <div className="form-card">
         <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}>{tr("画面の動き")}</h3>
         <div className="display-opts">
-          <label className="display-opt">
+          <label className="display-opt" title={choiceTip(CHOICES.motionNormal)}>
             <input type="radio" name="motion" checked={displaySettings.motion === "normal"}
               onChange={() => onChangeDisplaySettings({ motion: "normal" })} />
             <span>
-              {trx("<0>ふつう（はじめはこれ）</0><1>動いた向きで動きが変わります。縦に並んだものは上下、横に並んだもの（タブ・横の帯）は左右、作業 ⇄ ブランチ ⇄ 全体図 とカード ⇄ 詳細 は寄る・引く</1>", undefined, [<b />, <small />])}
+              <ChoiceText t={CHOICES.motionNormal} />
             </span>
           </label>
-          <label className="display-opt">
+          <label className="display-opt" title={choiceTip(CHOICES.motionReduced)}>
             <input type="radio" name="motion" checked={displaySettings.motion === "reduced"}
               onChange={() => onChangeDisplaySettings({ motion: "reduced" })} />
             <span>
-              {trx("<0>少なめ</0><1>画面はうすく出るだけ。OS で「視差効果を減らす」（アニメーションを減らす）にしているときも、動きは少なくなります</1>", undefined, [<b />, <small />])}
+              <ChoiceText t={CHOICES.motionReduced} />
             </span>
           </label>
         </div>
@@ -900,18 +959,18 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       <div className="form-card">
         <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}>{tr("背景の動き")}</h3>
         <div className="display-opts">
-          <label className="display-opt">
+          <label className="display-opt" title={choiceTip(CHOICES.stageOn)}>
             <input type="radio" name="stage-motion" checked={displaySettings.stageMotion}
               onChange={() => onChangeDisplaySettings({ stageMotion: true })} />
             <span>
-              {trx("<0>動かす（はじめはこれ）</0><1>画面の後ろでテーマの粒が動きます（黒板はチョークの粉、クエストは金の粒、ナイトは星、スプリングは花びら、ウィンターは雪 など）</1>", undefined, [<b />, <small />])}
+              <ChoiceText t={CHOICES.stageOn} />
             </span>
           </label>
-          <label className="display-opt">
+          <label className="display-opt" title={choiceTip(CHOICES.stageOff)}>
             <input type="radio" name="stage-motion" checked={!displaySettings.stageMotion}
               onChange={() => onChangeDisplaySettings({ stageMotion: false })} />
             <span>
-              {trx("<0>止める</0><1>粒は止まったまま出ます。画面の動きを「少なめ」にしたときも、OS でアニメーションを減らしているときも止まります</1>", undefined, [<b />, <small />])}
+              <ChoiceText t={CHOICES.stageOff} />
             </span>
           </label>
         </div>
@@ -924,23 +983,24 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       {activePane === "other" && <>
 
       {/* この PC の git（PC のみ） */}
-      {!isMobile && <GitInfoCard onOpenSetup={onOpenSetup} setupVersion={setupVersion} />}
+      {!isMobile && <GitInfoCard onOpenSetup={onOpenSetup} setupVersion={setupVersion} lean={LEAN} />}
 
       {/* Actions の「はじめる準備」に出すもの（今のリポジトリ・この PC）。スマホに Actions の画面はないので出さない */}
       {owner && repo && !isMobile && (
         <div className="form-card" id="settings-actions-setup">
-          <h3 className="settings-section-title" style={{ marginBottom: "var(--space-xs)" }}>{tr("Actions の「はじめる準備」に出すもの")}</h3>
-          <p className="settings-hint" style={{ marginBottom: "var(--space-sm)" }}>
-            {trx("{owner}/{repo} の Actions の画面に出す勧めです。そこで「今は使わない」を押すと、ここのチェックが外れます。チェックしてあっても、要るときだけ出ます。", { owner, repo })}
-          </p>
+          {/* この区分は PC だけ。説明は見出しの title（#318） */}
+          <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}
+            title={tr("{owner}/{repo} の Actions の画面に出す勧めです。そこで「今は使わない」を押すと、ここのチェックが外れます。チェックしてあっても、要るときだけ出ます。", { owner, repo })}>
+            {tr("Actions の「はじめる準備」に出すもの")}
+          </h3>
           <div className="display-opts">
             {SETUP_ITEMS.map((item) => (
-              <label key={item.key} className="display-opt">
+              <label key={item.key} className="display-opt" title={noteTip(item.about)}>
                 <input type="checkbox" checked={!setupHidden.includes(item.key)}
                   onChange={(e) => toggleSetupItem(item.key, e.target.checked)} />
                 <span>
                   <b>{item.label}</b>
-                  <small>{item.about}</small>
+                  {noteShown(item.about) && <small>{item.about}</small>}
                 </span>
               </label>
             ))}
@@ -951,7 +1011,10 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       {/* バージョン（新しいバージョンを確かめる。PC のみ） */}
       {!isMobile && (
         <div className="form-card" id="settings-update">
-          <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}>{tr("バージョン")}</h3>
+          <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}
+            title={tr("起動したときにも確かめます。新しいバージョンがあると、画面の上にお知らせが出ます。")}>
+            {tr("バージョン")}
+          </h3>
           <div className="update-row">
             <span>Life Manager <b>{appVersion ? `v${appVersion}` : "…"}</b></span>
             <button type="button" className="btn-sm" onClick={checkUpdate} disabled={updateCheck === "checking" || update.updating}>
@@ -970,20 +1033,17 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
           ) : updateCheck === "error" ? (
             <p className="update-result update-result--error">{tr("確かめられませんでした。インターネットにつながっているか確かめて、もう一度押してください")}</p>
           ) : null}
-          <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
-            {tr("起動したときにも確かめます。新しいバージョンがあると、画面の上にお知らせが出ます。")}
-          </p>
         </div>
       )}
 
       {/* フィードバック */}
       <div className="form-card">
           <div className="settings-section-header">
-            <h3 className="settings-section-title">{tr("フィードバック")}</h3>
+            <h3 className="settings-section-title" title={hintTip(tr("バグ報告や機能要望をメールで送信できます。"))}>{tr("フィードバック")}</h3>
           </div>
-          <p className="settings-hint" style={{ marginBottom: "var(--space-sm)" }}>
+          {!LEAN && <p className="settings-hint" style={{ marginBottom: "var(--space-sm)" }}>
             {tr("バグ報告や機能要望をメールで送信できます。")}
-          </p>
+          </p>}
           <div className="flex-row" style={{ gap: "var(--space-xs)", marginBottom: "var(--space-sm)" }}>
             {(["bug", "feature", "other"] as const).map((cat) => {
               const catLabel = cat === "bug" ? tr("バグ報告") : cat === "feature" ? tr("機能要望") : tr("その他");

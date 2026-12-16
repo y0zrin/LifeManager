@@ -1,5 +1,5 @@
 /**
- * 日報（4-6 #154・詳細設計 4.5）。日誌（journal/日付.md）から、リーダーへ送る短い文と、ファイルで出す形を作る。
+ * 日報（4-6 #154・詳細設計 4.5）。人の日誌（4-45 #345 からは personJournal で組んだもの）から、リーダーへ送る短い文と、ファイルで出す形を作る。
  * チームやリーダーに渡す文なので、日本語のまま（訳さない。日誌の見出しと同じ）
  */
 
@@ -82,37 +82,39 @@ export function buildDailyReport({ date, user, notes, closed, memos, inProgress,
   return lines.join("\n");
 }
 
-/** 日誌の「## ノート」を notes にする（空なら節ごと外す）。置き場所は最初の節の上（Rust の replace_notes と同じ） */
-export function withNotes(md: string, notes: string): string {
-  const lines = md.replace(/\r\n/g, "\n").split("\n");
-  const kept: string[] = [];
-  let inNotes = false;
-  for (const line of lines) {
-    if (line.startsWith("## ")) inNotes = line.slice(3).trim() === "ノート";
-    if (!inNotes) kept.push(line);
-  }
-  const text = notes.replace(/\r\n/g, "\n").trim();
-  if (!text) return kept.join("\n");
-  const at = kept.findIndex((l) => l.startsWith("## "));
-  const block = ["## ノート", text, ""];
-  if (at < 0) return [...kept, "", ...block].join("\n");
-  return [...kept.slice(0, at), ...block, ...kept.slice(at)].join("\n");
+/** 番号と題のあるもの（タスク・明日の予定） */
+interface Numbered {
+  number: number;
+  title: string;
 }
 
-/** 日誌の「## 明日の予定」を plan にする（空なら節ごと外す）。置き場所は「## ノート」のすぐ下（なければ最初の節の上。4-44 #341） */
-export function withPlan(md: string, plan: { number: number; title: string }[]): string {
-  const lines = md.replace(/\r\n/g, "\n").split("\n");
-  const kept: string[] = [];
-  let inPlan = false;
-  for (const line of lines) {
-    if (line.startsWith("## ")) inPlan = line.slice(3).trim() === "明日の予定";
-    if (!inPlan) kept.push(line);
-  }
-  if (plan.length === 0) return kept.join("\n");
-  const at = kept.findIndex((l) => l.startsWith("## ") && l.slice(3).trim() !== "ノート");
-  const block = ["## 明日の予定", ...plan.map((p) => `- [#${p.number}] ${p.title}`), ""];
-  if (at < 0) return [...kept, "", ...block].join("\n");
-  return [...kept.slice(0, at), ...block, ...kept.slice(at)].join("\n");
+export interface PersonJournalInput {
+  /** YYYY-MM-DD */
+  date: string;
+  /** 日誌を書いた人の名前（見出しに付ける） */
+  user: string;
+  notes: string;
+  plan: Numbered[];
+  /** その日に終えたタスク */
+  done: Numbered[];
+  /** その日に作ったメモ */
+  memos: Numbered[];
+  /** 進行中のタスクの数 */
+  inProgress: number;
+}
+
+/**
+ * 人の日誌の Markdown（ファイルで出す日誌と、日報の元。4-45 #345）。ノート・明日の予定（どちらもあれば）・完了・メモ・統計の順。
+ * 見出しは 1.0 の日誌と同じ日本語（parseJournal で読める形）
+ */
+export function personJournal({ date, user, notes, plan, done, memos, inProgress }: PersonJournalInput): string {
+  const items = (list: Numbered[]) => (list.length > 0 ? list.map((i) => `- [#${i.number}] ${i.title}`) : ["- なし"]);
+  const lines = [`# ${dayLabel(date)} ${user}`.trimEnd(), ""];
+  const n = notes.replace(/\r\n/g, "\n").trim();
+  if (n) lines.push("## ノート", n, "");
+  if (plan.length > 0) lines.push("## 明日の予定", ...items(plan), "");
+  lines.push("## 完了", ...items(done), "", "## メモ", ...items(memos), "", "## 統計", `- 完了: ${done.length}`, `- 進行中: ${inProgress}`, "");
+  return lines.join("\n");
 }
 
 /** メールのアプリを開く mailto:（件名は 1 行目。本文が長いときは切って「…」） */

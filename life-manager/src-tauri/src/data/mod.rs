@@ -5,7 +5,7 @@
 use crate::credential::CredentialEntry as Entry;
 use crate::github::client::GitHubClient;
 use crate::github::templates::IssueTemplate;
-use crate::journal::generator::PersonNotes;
+use crate::journal::generator::{JournalDay, PersonNotes};
 use crate::local::{self, LocalProject};
 use crate::offline::{self, store::Changes, store::Notice};
 use serde_json::{json, Value};
@@ -339,26 +339,13 @@ pub async fn save_config(app: &AppHandle, b: &Backend, owner: &str, repo: &str, 
     };
 }
 
-// --- 日誌（4-5 #160。ローカルは local::journal。ノートは人ごとのファイル） ---
+// --- 日誌（4-5 #160。ローカルは local::journal。日誌は人ごとのノートのファイルだけ。4-45 #345） ---
 
-pub async fn generate_journal(app: &AppHandle, b: &Backend, owner: &str, repo: &str, date: &str) -> Result<offline::JournalResult, String> {
+/// 日誌を書いた日と人（日誌のカレンダーの 📓。4-45 #345）
+pub async fn list_journal_days(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<Vec<JournalDay>, String> {
     return match b {
-        Backend::GitHub(c) => offline::generate_journal(app, c, owner, repo, date).await,
-        Backend::Local(p) => Ok(offline::JournalResult { content: local::journal::generate(p, date)?, pending: false }),
-    };
-}
-
-pub async fn get_journal(app: &AppHandle, b: &Backend, owner: &str, repo: &str, date: &str) -> Result<String, String> {
-    return match b {
-        Backend::GitHub(c) => offline::get_journal(app, c, owner, repo, date).await,
-        Backend::Local(p) => local::journal::get(p, date),
-    };
-}
-
-pub async fn list_journal_dates(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<Vec<String>, String> {
-    return match b {
-        Backend::GitHub(c) => offline::list_journal_dates(app, c, owner, repo).await,
-        Backend::Local(p) => Ok(local::journal::dates(p)),
+        Backend::GitHub(c) => offline::list_journal_days(app, c, owner, repo).await,
+        Backend::Local(p) => Ok(local::journal::days(p)),
     };
 }
 

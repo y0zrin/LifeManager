@@ -1,36 +1,15 @@
-// 日誌（その日の Issue の動きのまとめと、手で書くノート）
+// 日誌（人ごとのノートと明日の予定。その日に終えたタスクと作ったメモは、画面がタスクから数える。4-45 #345）
 import { invoke } from "../../lib/invoke";
 import type { JournalResult } from "../../lib/types";
-import type { PersonNotes } from "../../lib/journalNotes";
+import type { JournalDay, PersonNotes } from "../../lib/journalNotes";
 import { PENDING_NOTE, type RepoScope } from "./shared";
 import { tr } from "../../lib/i18n";
 
 export function useJournal({ owner, repo, setStatus }: RepoScope) {
-  async function generateJournal(date: string): Promise<string> {
+  /** 日誌を書いた日と人（日誌のカレンダーの 📓）。読めなければ空 */
+  async function listJournalDays(): Promise<JournalDay[]> {
     try {
-      const result = await invoke<JournalResult>("generate_journal", { owner, repo, date });
-      setStatus(result.pending ? tr("つながっていないので、{date}のジャーナルはつながったら作ります", { date }) : tr("{date}のジャーナルを生成しました", { date }));
-      return result.content;
-    } catch (e) {
-      setStatus(tr("ジャーナル生成エラー: ") + e);
-      throw e;
-    }
-  }
-
-  async function getJournal(date: string): Promise<string> {
-    try {
-      const result = await invoke("get_journal", { owner, repo, date });
-      return result as string;
-    } catch {
-      // ジャーナルが見つからない場合は空文字を返す
-      return "";
-    }
-  }
-
-  /** 日誌がある日（YYYY-MM-DD。日誌のカレンダーの 📓）。読めなければ空 */
-  async function listJournalDates(): Promise<string[]> {
-    try {
-      return await invoke<string[]>("list_journal_dates", { owner, repo });
+      return await invoke<JournalDay[]>("list_journal_days", { owner, repo });
     } catch {
       return [];
     }
@@ -78,5 +57,5 @@ export function useJournal({ owner, repo, setStatus }: RepoScope) {
     }
   }
 
-  return { generateJournal, getJournal, listJournalDates, getJournalNotes, saveJournalNotes, sendDailyReport, exportJournalMarkdown };
+  return { listJournalDays, getJournalNotes, saveJournalNotes, sendDailyReport, exportJournalMarkdown };
 }

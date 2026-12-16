@@ -624,32 +624,10 @@ pub async fn save_config(app: &AppHandle, client: &GitHubClient, owner: &str, re
 
 #[derive(Debug, Serialize)]
 pub struct JournalResult {
-    /// 日誌の Markdown。ノートを保存したときは、保存したノート（4-43 #340）
+    /// 保存したノート（そろえたもの。4-43 #340）
     pub content: String,
     /// 送信待ちに並べた
     pub pending: bool,
-}
-
-/// 日誌を読む（つながらないときは最後に読んだもの。送信待ちのノートがあれば重ねる）
-pub async fn get_journal(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, date: &str) -> Result<String, String> {
-    let key = format!("journal:{}", date);
-    let fetched = client.get_contents(owner, repo, &format!("journal/{}.md", date)).await;
-    note_result(app, &fetched);
-    let content = match fetched {
-        Ok((content, _)) => {
-            store::remember(app, owner, repo, &key, &content);
-            Some(content)
-        }
-        Err(e) if is_network_error(&e) => store::read_store(app, owner, repo).reads.remove(&key),
-        Err(_) => None,
-    };
-    let store = store::read_store(app, owner, repo);
-    match (content, store::pending_journal_notes(&store, date)) {
-        (Some(md), Some(notes)) => Ok(generator::replace_notes(&md, &notes)),
-        (Some(md), None) => Ok(md),
-        (None, _) if store::pending_journal_generation(&store, date) => Err(format!("{}の日誌はつながったら作ります", date)),
-        (None, _) => Err(format!("{}のジャーナルが見つかりません", date)),
-    }
 }
 
 /// 日誌のファイルの名前（YYYY-MM-DD.md）から日付。ほかの名前なら None
@@ -659,21 +637,41 @@ pub fn journal_date_of(name: &str) -> Option<String> {
     ok.then(|| date.to_string())
 }
 
-/// 日誌がある日（journal フォルダのファイルの名前から。日誌のカレンダーの 📓）。
-/// つながらないときは、この端末で読んだ日誌の日。どちらにも、送信待ちの日誌の日を足す
-pub async fn list_journal_dates(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<Vec<String>, String> {
-    let fetched = client.list_directory(owner, repo, "journal").await;
+/// 日誌を書いた日と人の写しの鍵（4-45 #345）
+const DAYS_KEY: &str = "journal-days";
+
+/// 日誌を書いた日と人（journal/日付/ログイン名.md。日誌のカレンダーの 📓。4-45 #345）。
+/// つながらないときは、最後に読んだ一覧と、この端末で読んだノート。どちらにも、送信待ちのノートを重ねる
+pub async fn list_journal_days(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<Vec<generator::JournalDay>, String> {
+    let fetched = generator::list_journal_days(client, owner, repo).await;
     note_result(app, &fetched);
     let store = store::read_store(app, owner, repo);
-    let mut dates: Vec<String> = match fetched {
-        Ok(names) => names.iter().filter_map(|n| journal_date_of(n)).collect(),
-        Err(e) if is_network_error(&e) => store.reads.keys().filter_map(|k| k.strip_prefix("journal:").map(String::from)).collect(),
+    let mut days: std::collections::BTreeSet<generator::JournalDay> = match fetched {
+        Ok(days) => {
+            store::remember(app, owner, repo, DAYS_KEY, &serde_json::to_string(&days).unwrap_or_default());
+            days.into_iter().collect()
+        }
+        Err(e) if is_network_error(&e) => {
+            let mut days: std::collections::BTreeSet<generator::JournalDay> =
+                store.reads.get(DAYS_KEY).and_then(|json| serde_json::from_str::<Vec<generator::JournalDay>>(json).ok()).unwrap_or_default().into_iter().collect();
+            for date in store.reads.keys().filter_map(|k| k.strip_prefix("journal-notes:")) {
+                for n in cached_notes(&store, date).unwrap_or_default() {
+                    days.insert(generator::JournalDay { date: date.to_string(), person: n.person });
+                }
+            }
+            days
+        }
         Err(e) => return Err(e),
     };
-    dates.extend(store::pending_journal_dates(&store));
-    dates.sort();
-    dates.dedup();
-    Ok(dates)
+    for (date, person, notes) in store::pending_notes_days(&store) {
+        let day = generator::JournalDay { date, person };
+        if generator::tidy_notes(&notes).is_empty() {
+            days.remove(&day);
+        } else {
+            days.insert(day);
+        }
+    }
+    Ok(days.into_iter().collect())
 }
 
 /// 人のノートの写しの鍵（4-43 #340）
@@ -765,26 +763,6 @@ pub async fn save_journal_notes(
     store::with_store(app, owner, repo, |s| store::enqueue_journal_notes(s, date, Some(person), body.clone(), Some(base)))?;
     queued(app, client, owner, repo);
     Ok(JournalResult { content: body, pending: true })
-}
-
-/// 日誌を作る。つながらないときは、つながってから作る
-pub async fn generate_journal(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, date: &str) -> Result<JournalResult, String> {
-    let key = format!("journal:{}", date);
-    let result = retry_if_stale(|| generator::generate_journal(client, owner, repo, date)).await;
-    note_result(app, &result);
-    match result {
-        Ok(md) => {
-            store::remember(app, owner, repo, &key, &md);
-            Ok(JournalResult { content: md, pending: false })
-        }
-        Err(e) if is_network_error(&e) => {
-            store::with_store(app, owner, repo, |s| store::enqueue_generate_journal(s, date))?;
-            queued(app, client, owner, repo);
-            let content = store::read_store(app, owner, repo).reads.remove(&key).unwrap_or_default();
-            Ok(JournalResult { content, pending: true })
-        }
-        Err(e) => Err(e),
-    }
 }
 
 // --- ログインしている人 ---

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDailyReport, journalHtml, mailtoUrl, parseJournal, withNotes, withPlan } from "./dailyReport";
+import { buildDailyReport, journalHtml, mailtoUrl, parseJournal, personJournal } from "./dailyReport";
 
 const MD = [
   "# 2026-10-02 (金)",
@@ -44,33 +44,34 @@ describe("dailyReport", () => {
     expect(buildDailyReport({ date: "2026-10-03", user: "y0zrin", ...parts })).toBe("【日報】2026-10-03（土） y0zrin\nノート:\n一行目\n二行目");
   });
 
-  // UT-49（4-44 #341）: 明日の予定を、最後の行に「明日の予定: …」で出す。日誌では「## ノート」のすぐ下に置く
-  it("adds tomorrow's plan", () => {
-    const md = withPlan(withNotes(MD, "書いた"), [
-      { number: 14, title: "効果音" },
-      { number: 15, title: "当たり判定がずれる" },
-    ]);
-    expect(md).toContain("## ノート\n書いた\n\n## 明日の予定\n- [#14] 効果音\n- [#15] 当たり判定がずれる\n\n## 完了\n");
-    const report = buildDailyReport({ date: "2026-10-02", user: "y0zrin", ...parseJournal(md) });
-    expect(report.split("\n").slice(-2)).toEqual(["進行中: 2 件", "明日の予定: #14 効果音、#15 当たり判定がずれる"]);
-    expect(parseJournal(md).notes).toBe("書いた");
-    // 予定を空にすると節ごと外す。ノートがなければ最初の節の上
-    expect(withPlan(md, [])).toBe(withNotes(MD, "書いた"));
-    expect(withPlan(withNotes(MD, ""), [{ number: 1, title: "a" }])).toContain("# 2026-10-02 (金)\n\n## 明日の予定\n- [#1] a\n\n## 完了\n");
+  // UT-49（4-44 #341・4-45 #345）: 人の日誌は、ノート・明日の予定・完了・メモ・統計の順。日報の最後の行は明日の予定
+  it("builds a person's journal and its report", () => {
+    const md = personJournal({
+      date: "2026-10-02",
+      user: "y0zrin",
+      notes: "書いた\r\n",
+      plan: [
+        { number: 14, title: "効果音" },
+        { number: 15, title: "当たり判定がずれる" },
+      ],
+      done: [{ number: 12, title: "ジャンプ" }],
+      memos: [],
+      inProgress: 2,
+    });
+    expect(md).toBe(
+      ["# 2026-10-02（金） y0zrin", "", "## ノート", "書いた", "", "## 明日の予定", "- [#14] 効果音", "- [#15] 当たり判定がずれる", "", "## 完了", "- [#12] ジャンプ", "", "## メモ", "- なし", "", "## 統計", "- 完了: 1", "- 進行中: 2", ""].join("\n"),
+    );
+    expect(buildDailyReport({ date: "2026-10-02", user: "y0zrin", ...parseJournal(md) })).toBe(
+      ["【日報】2026-10-02（金） y0zrin", "ノート: 書いた", "終えたタスク: #12 ジャンプ", "進行中: 2 件", "明日の予定: #14 効果音、#15 当たり判定がずれる"].join("\n"),
+    );
+    // ノートと予定がなければ、その節を出さない
+    const empty = personJournal({ date: "2026-10-03", user: "", notes: " ", plan: [], done: [], memos: [], inProgress: 0 });
+    expect(empty).toBe("# 2026-10-03（土）\n\n## 完了\n- なし\n\n## メモ\n- なし\n\n## 統計\n- 完了: 0\n- 進行中: 0\n");
+    expect(buildDailyReport({ date: "2026-10-03", user: "y0zrin", ...parseJournal(empty) })).toBe("【日報】2026-10-03（土） y0zrin");
   });
 
   it("keeps a title that ends in parentheses", () => {
     expect(parseJournal("## 完了\n- [#3] 敵 (仮)\n").closed).toEqual(["#3 敵 (仮)"]);
-  });
-
-  it("replaces the notes above the first section", () => {
-    const changed = withNotes(MD, "書き直した");
-    expect(changed).toContain("# 2026-10-02 (金)\n\n## ノート\n書き直した\n\n## 完了\n");
-    expect(changed).not.toContain("ジャンプの高さ");
-    const without = withNotes(MD, "  ");
-    expect(without).not.toContain("## ノート");
-    expect(without).toContain("# 2026-10-02 (金)\n\n## 完了\n");
-    expect(withNotes(without, "足した")).toBe(changed.replace("書き直した", "足した"));
   });
 
   it("opens the mail app with the first line as the subject and cuts a long body", () => {

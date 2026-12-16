@@ -9,6 +9,14 @@ export interface PersonNotes {
 }
 
 /** 明日の予定に並べたタスク */
+/** 日誌を書いた日と人（日誌のカレンダーの 📓。4-45 #345） */
+export interface JournalDay {
+  /** YYYY-MM-DD */
+  date: string;
+  /** GitHub はログイン名、ローカルは使う人の名前 */
+  person: string;
+}
+
 export interface PlanItem {
   number: number;
   title: string;

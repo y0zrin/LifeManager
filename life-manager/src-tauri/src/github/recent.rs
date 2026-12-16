@@ -90,6 +90,19 @@ pub fn written_in(owner: &str, repo: &str, dir: &str) -> Vec<String> {
     return names_in(&mut m, &key(owner, repo, &format!("{}/", dir)), Instant::now());
 }
 
+/// dir の下（下のフォルダも）で、少し前に自分が書いたファイル（dir からの道筋と、書いた内容。4-45 #345）
+pub fn written_under(owner: &str, repo: &str, dir: &str) -> Vec<(String, String)> {
+    let mut m = map().lock().unwrap_or_else(|e| e.into_inner());
+    return files_under(&mut m, &key(owner, repo, &format!("{}/", dir)), Instant::now());
+}
+
+fn files_under(m: &mut Map, prefix: &str, now: Instant) -> Vec<(String, String)> {
+    m.retain(|_, w| now.duration_since(w.at) < WINDOW);
+    let mut files: Vec<(String, String)> = m.iter().filter_map(|(k, w)| k.strip_prefix(prefix).map(|path| (path.to_string(), w.content.clone()))).collect();
+    files.sort();
+    return files;
+}
+
 fn names_in(m: &mut Map, prefix: &str, now: Instant) -> Vec<String> {
     m.retain(|_, w| now.duration_since(w.at) < WINDOW);
     let mut names: Vec<String> = m.keys().filter_map(|k| k.strip_prefix(prefix)).filter(|n| !n.contains('/')).map(String::from).collect();
@@ -141,7 +154,12 @@ mod tests {
         record(&mut m, key("owner", "repo", "journal/2026-12-16.md"), None, "s2", "x", t);
         record(&mut m, key("owner", "repo", "journal/2026-12-16/sub/a.md"), None, "s3", "x", t);
         assert_eq!(names_in(&mut m, &key("owner", "repo", "journal/2026-12-16/"), t), vec!["taro.md".to_string()]);
+        // 4-45 #345: 下のフォルダまで、道筋と書いた内容で
+        record(&mut m, key("owner", "repo", "journal/2026-12-17/hana.md"), Some("s0"), "s4", "", t);
+        let under = files_under(&mut m, &key("owner", "repo", "journal/"), t);
+        assert_eq!(under.iter().map(|(p, c)| format!("{}={}", p, c)).collect::<Vec<_>>(), vec!["2026-12-16.md=x", "2026-12-16/sub/a.md=x", "2026-12-16/taro.md=x", "2026-12-17/hana.md="]);
         assert!(names_in(&mut m, &key("owner", "repo", "journal/2026-12-16/"), t + WINDOW).is_empty());
+        assert!(files_under(&mut m, &key("owner", "repo", "journal/"), t + WINDOW).is_empty());
     }
 
     #[test]

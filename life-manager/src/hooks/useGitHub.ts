@@ -140,7 +140,7 @@ export function useGitHub() {
     // コメント
     listComments: issueOps.listComments, createComment: issueOps.createComment,
     // ジャーナル
-    generateJournal: journal.generateJournal, getJournal: journal.getJournal, listJournalDates: journal.listJournalDates, getJournalNotes: journal.getJournalNotes, saveJournalNotes: journal.saveJournalNotes,
+    listJournalDays: journal.listJournalDays, getJournalNotes: journal.getJournalNotes, saveJournalNotes: journal.saveJournalNotes,
     sendDailyReport: journal.sendDailyReport, exportJournalMarkdown: journal.exportJournalMarkdown,
     // 認証・設定
     setToken, signOut, reloadAccount, setupLabels: meta.setupLabels, createLabel: meta.createLabel, updateLabel: meta.updateLabel, deleteLabel: meta.deleteLabel,

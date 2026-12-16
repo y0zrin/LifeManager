@@ -1566,11 +1566,10 @@ function App() {
               closedIssues={gh.closedIssues}
               milestones={gh.milestones}
               me={gh.currentUser}
-              onGenerateJournal={gh.generateJournal}
-              onGetJournal={gh.getJournal}
-              onListJournalDates={gh.listJournalDates}
+              onListJournalDays={gh.listJournalDays}
               onGetNotes={gh.getJournalNotes}
               members={gh.isLocal ? [] : gh.collaborators}
+              local={gh.isLocal}
               onSaveNotes={gh.saveJournalNotes}
               onSelectIssue={setSelectedIssue}
               share={gh.isLocal ? { onDiscord: gh.sendDailyReport, onSaveMarkdown: gh.exportJournalMarkdown, onStatus: gh.setStatus } : undefined}

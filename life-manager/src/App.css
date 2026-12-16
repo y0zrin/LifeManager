@@ -4891,7 +4891,7 @@ html.vt-pick.vt-up::view-transition-new(task-detail) { animation-name: vt-from-t
   font-size: var(--font-xs);
 }
 
-/* 内容（いつも見える。長いときはたたむ） */
+/* 内容（いつも見える。たたまずに全部出す。#339） */
 .idm-content {
   position: relative;
   padding: 10px 40px 10px 12px;
@@ -4909,21 +4909,235 @@ html.vt-pick.vt-up::view-transition-new(task-detail) { animation-name: vt-from-t
   background: none;
 }
 
-.idm-content.clamped {
-  max-height: 88px;
-  overflow: hidden;
+/* 本文（Markdown）。文を押すと直す欄になる */
+.idm-body-md {
+  cursor: pointer;
 }
 
-/* たたんだとき、下を薄くして続きがあることを見せる */
-.idm-content.clamped::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 30px;
-  background: linear-gradient(transparent, var(--bg-secondary));
-  pointer-events: none;
+/* --- 重ねて出す詳細の窓が広いとき（PC で窓の幅が 1000px 以上。#339）: 左に本文とタブ、右に設定 --- */
+.modal-content.issue-modal.wide {
+  --idm-h: min(calc((80vh - 120px) * 1.44), calc(100vh - 48px));
+  width: min(1080px, 92vw);
+  max-width: none;
+  height: var(--idm-h);
+}
+
+/* 1 列のとき（右の欄・スマホ・狭い窓）は、包みの div を並びに入れない */
+.idm-one,
+.idm-one > .idm-main {
+  display: contents;
+}
+
+.idm-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: 22px;
+}
+
+.idm-main {
+  min-width: 0;
+}
+
+/* 右の列は、本文を下へ読んでも見えたまま（編集の欄を開いて長くなったら、列の中で動かす） */
+.idm-side {
+  position: sticky;
+  top: 0;
+  max-height: calc(var(--idm-h) - 2 * var(--space-lg));
+  overflow-y: auto;
+  padding-left: 18px;
+  border-left: 1px solid var(--border-default);
+}
+
+.idm-side .idm-props {
+  border: none;
+  background: none;
+}
+
+.idm-side .idm-grp {
+  padding: 2px 0 8px;
+}
+
+/* --- Issue の本文とコメントの Markdown（#339）。長いコードと表は、その枠の中で横に動かす --- */
+.gfm {
+  color: var(--text-secondary);
+  font-size: var(--font-md);
+  line-height: 1.7;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.gfm.timeline-comment-body {
+  white-space: normal;
+}
+
+.gfm > :first-child {
+  margin-top: 0;
+}
+
+.gfm > :last-child {
+  margin-bottom: 0;
+}
+
+.gfm-p {
+  margin: 4px 0 8px;
+}
+
+.gfm-h {
+  margin: 14px 0 4px;
+  color: var(--text-primary);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.gfm-h1 {
+  font-size: var(--font-xl);
+}
+
+.gfm-h2 {
+  font-size: var(--font-lg);
+}
+
+.gfm-h3,
+.gfm-h4 {
+  font-size: var(--font-md);
+}
+
+.gfm-list {
+  margin: 4px 0 8px;
+  padding-left: 22px;
+}
+
+.gfm-list li {
+  margin: 2px 0;
+}
+
+.gfm-list li > .gfm-p {
+  margin: 0;
+}
+
+.gfm-list .gfm-list {
+  margin: 2px 0;
+  padding-left: 22px;
+}
+
+.gfm-tasks {
+  padding-left: 4px;
+  list-style: none;
+}
+
+.gfm-tasks > li:not(.gfm-task) {
+  margin-left: 18px;
+  list-style: disc;
+}
+
+.gfm-task.done > .gfm-task-line .gfm-task-text {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.gfm code {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.gfm-pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  overflow-x: auto;
+}
+
+.gfm-pre code {
+  padding: 0;
+  background: none;
+  line-height: 1.5;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.gfm-table {
+  margin: 8px 0;
+  overflow-x: auto;
+}
+
+.gfm-table table {
+  border-collapse: collapse;
+  font-size: var(--font-sm);
+}
+
+.gfm-table th,
+.gfm-table td {
+  min-width: 4em;
+  padding: 4px 12px;
+  border: 1px solid var(--border-default);
+  text-align: left;
+  overflow-wrap: normal;
+}
+
+.gfm-table th {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gfm-quote {
+  margin: 6px 0;
+  padding: 2px 12px;
+  border-left: 3px solid var(--border-default);
+  color: var(--text-muted);
+}
+
+.gfm-hr {
+  margin: 12px 0;
+  border: none;
+  border-top: 1px solid var(--border-default);
+}
+
+.gfm-link {
+  color: var(--accent-blue);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.gfm-ref {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-blue);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.gfm-ref:hover {
+  background: none;
+}
+
+.gfm-mention {
+  color: var(--accent-blue);
+  font-weight: 600;
+}
+
+.gfm-img {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 10px;
+  border: 1px dashed var(--border-default);
+  border-radius: 12px;
+  color: var(--accent-blue);
+  font-size: var(--font-sm);
+  text-decoration: none;
+  cursor: pointer;
 }
 
 .idm-content-foot {

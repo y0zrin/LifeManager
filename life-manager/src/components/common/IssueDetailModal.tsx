@@ -1,9 +1,12 @@
-import { useState, useEffect, useLayoutEffect, useRef, useContext, type ReactNode } from "react";
+import { useState, useEffect, useRef, useContext, type ReactNode } from "react";
 import type { CloseReason, GitHubIssue, GitHubComment, GitHubLabel, GitHubMilestone, GitHubUser, Reminder, TimelineResult } from "../../lib/types";
 import type { ProgressMode } from "../../lib/ganttTypes";
 import { parseGanttDates, parseDependencies, parseProgress, serializeGanttDates, serializeDependencies, serializeProgress, stripGanttMetadata } from "../../lib/ganttParser";
 import { LabelBadge } from "./LabelBadge";
 import { TaskListBody } from "./TaskListBody";
+import { Markdown } from "./Markdown";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { PendingChip } from "./PendingChip";
 import { ParentCrumb, SubIssues, type SubIssueApi } from "./SubIssues";
 import { CloseMenu, closeReasonText } from "./CloseMenu";
@@ -27,9 +30,6 @@ import { tr, trx, localeTag } from "../../lib/i18n";
 
 /** 詳細のタブ: 履歴（コメントと変更。はじめはこれ）・設定（ラベル・担当・ガントなど）・つながり（サブイシュー・関連）。内容（本文）はタブの上にいつも出す */
 type DetailTab = "history" | "settings" | "links" | "artifacts";
-
-/** 内容をたたんだときの高さ（3 行ほど） */
-const CONTENT_CLAMP_PX = 88;
 
 /** 設定の表で開いている編集の欄（一度に一つ） */
 type EditRow = "labels" | "assignees" | "dates" | "deps" | "progress" | "reminder";
@@ -112,10 +112,9 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
   const [tab, setTab] = useState<DetailTab>("history");
   // 成果物の数（タブを開いて探したあと）
   const [artifactCount, setArtifactCount] = useState<number | null>(null);
-  // 内容が長いときは、たたんでおく（「すべて表示」で全部）
-  const [contentOpen, setContentOpen] = useState(false);
-  const [contentLong, setContentLong] = useState(false);
-  const contentRef = useRef<HTMLDivElement>(null);
+  // 重ねて出す窓が広く取れるとき（PC で窓の幅が 1000px 以上）は、設定を右の列に出す（#339）
+  const roomy = useMediaQuery("(min-width: 1000px)");
+  const wide = !inline && !isMobile && roomy;
   // 履歴の並び（はじめは新しい順。この PC に覚える）
   const [historyOrder, setHistoryOrder] = useHistoryOrder();
   const [openRow, setOpenRow] = useState<EditRow | null>(null);
@@ -151,9 +150,8 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
 
   useEffect(() => {
     loadComments();
-    // 別の Issue に移ったら、履歴のタブから（内容はたたんで）
+    // 別の Issue に移ったら、履歴のタブから
     setTab("history");
-    setContentOpen(false);
     setOpenRow(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [issue.number]);
@@ -374,16 +372,10 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, inline]);
 
-  // 内容がたたむ高さを超えるか（本文が変わったとき・幅が変わって折り返しが変わったときに測り直す）
-  useLayoutEffect(() => {
-    const el = contentRef.current;
-    if (!el) return;
-    const measure = () => setContentLong(el.scrollHeight > CONTENT_CLAMP_PX + 4);
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [issue.body, editingBody]);
+  // 設定のタブを開いたまま広くなったら、設定は右の列に出るので、履歴のタブに戻す
+  useEffect(() => {
+    if (wide && tab === "settings") setTab("history");
+  }, [wide, tab]);
 
   const todoMatch = issue.body?.match(/- \[[ x]\]/g);
   const todoTotal = todoMatch?.length || 0;
@@ -394,7 +386,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
   const commentCount = Math.max(issue.comments ?? 0, comments.length);
   const TABS: { key: DetailTab; label: string; count?: number }[] = [
     { key: "history", label: tr("履歴"), count: commentCount },
-    { key: "settings", label: tr("設定") },
+    ...(wide ? [] : [{ key: "settings" as const, label: tr("設定") }]),
     { key: "links", label: tr("つながり"), count: linkCount },
     ...(artifacts && issue.number > 0 ? [{ key: "artifacts" as const, label: tr("成果物"), count: artifactCount ?? undefined }] : []),
   ];
@@ -454,8 +446,282 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
   );
   const none = (text = tr("なし")) => <span className="idm-none">{text}</span>;
 
+  // 本文とコメントの #12 を押したとき: 読み込んだ Issue ならアプリで開く。ないもの（プルリク・古い Issue）は GitHub のページをブラウザで
+  const openRef = (n: number) => {
+    if (allIssues.some((i) => i.number === n)) onOpenIssue?.(n);
+    else if (issue.html_url && /\/issues\/\d+$/.test(issue.html_url)) openUrl(issue.html_url.replace(/\/issues\/\d+$/, `/issues/${n}`)).catch(() => {});
+  };
+
+  // 設定: ラベル・見積もり・担当・マイルストーン・ガント・リマインダー
+  const settingsPanel = (
+    <div className="idm-props">
+      <div className="idm-grp">
+        <small className="idm-grp-title">{tr("分ける")}</small>
+        {row(
+          "labels",
+          tr("ラベル"),
+          shownLabels.length > 0 ? shownLabels.map((l) => <LabelBadge key={l.name} name={l.name} color={l.color} />) : none(),
+          <>
+            {/* 見積もりは下の「見積もり」で付け替える（ここで選ぶと 2 つ付いてしまうため出さない） */}
+            {labelGroups.map((g) => (
+              <div key={g.prefix} className="idm-label-group">
+                <small>{g.name}</small>
+                {g.labels.map((l) => {
+                  const active = editLabels.includes(l.name);
+                  return (
+                    <span
+                      key={l.name}
+                      className={`label-chip ${active ? "active" : ""}`}
+                      onClick={() => toggleLabel(l.name)}
+                      style={{
+                        color: parseInt(l.color, 16) > 0x7fffff ? "#000" : "#fff",
+                        backgroundColor: `#${l.color}`,
+                      }}
+                    >
+                      {l.name}
+                    </span>
+                  );
+                })}
+              </div>
+            ))}
+            {editorButtons(handleLabelsSave)}
+          </>,
+        )}
+        {/* 見積もりの目安は、ボタンにマウスを乗せると出る（表を低く保つため、ここでは説明の文を出さない） */}
+        {onSetEstimate && row(null, tr("見積もり"), <EstimatePicker value={estimate} onChange={(v) => onSetEstimate(issue.number, v)} other showGuide={false} />)}
+      </div>
+
+      <div className="idm-grp">
+        <small className="idm-grp-title">{tr("だれが・いつまでに")}</small>
+        {row(
+          "assignees",
+          tr("担当"),
+          issue.assignees && issue.assignees.length > 0
+            ? issue.assignees.map((a) => (
+                <span key={a.login} className="idm-person">
+                  <Avatar login={a.login} url={a.avatar_url} className="avatar-sm" />
+                  {a.login}
+                </span>
+              ))
+            : none(tr("だれもいない")),
+          <>
+            <div className="label-selector" style={{ gap: "6px" }}>
+              {collaborators.map((c) => {
+                const active = editAssignees.includes(c.login);
+                return (
+                  <span key={c.login} onClick={() => toggleAssignee(c.login)} className={`idm-pick${active ? " on" : ""}`}>
+                    <Avatar login={c.login} url={c.avatar_url} className="avatar-sm" />
+                    {c.login}
+                  </span>
+                );
+              })}
+            </div>
+            {editorButtons(handleAssigneesSave)}
+          </>,
+        )}
+        {row(
+          null,
+          tr("マイルストーン"),
+          <select
+            className="select-sm idm-select"
+            value={issue.milestone?.number ?? ""}
+            onChange={async (e) => {
+              const val = e.target.value;
+              await updateIssue(issue.number, { milestone: val ? Number(val) : null });
+            }}
+          >
+            <option value="">{tr("マイルストーンなし")}</option>
+            {milestones.map((m) => (
+              <option key={m.number} value={m.number}>
+                {m.title}
+              </option>
+            ))}
+          </select>,
+        )}
+      </div>
+
+      <div className="idm-grp">
+        <small className="idm-grp-title">{tr("ガント")}</small>
+        {row(
+          "dates",
+          tr("日程"),
+          ganttDates ? tr("{md} → {md2}（{ganttDays} 日）", { md: md(ganttDates.start), md2: md(ganttDates.end), ganttDays }) : none(),
+          <>
+            <p className="idm-editor-hint">{tr("ガントの帯になります。")}{!isMobile && tr("ガントで帯をドラッグしても変えられます。")}</p>
+            <div className="idm-field">
+              {tr("開始")}
+              <input type="date" className="idm-input" value={ganttStart} onChange={(e) => setGanttStart(e.target.value)} />{tr("→ 終了")}
+              <input type="date" className="idm-input" value={ganttEnd} onChange={(e) => setGanttEnd(e.target.value)} />
+              {(ganttStart || ganttEnd) && (
+                <button type="button" className="link-button" onClick={() => { setGanttStart(""); setGanttEnd(""); }}>
+                  {tr("日程を外す")}
+                </button>
+              )}
+            </div>
+            {editorButtons(handleGanttSave, ganttSaving || (!!ganttStart !== !!ganttEnd), ganttSaving ? tr("保存中...") : tr("保存"))}
+          </>,
+        )}
+        {row(
+          "deps",
+          tr("先行"),
+          ganttDeps.length > 0
+            ? ganttDeps.map((n) => {
+                const dep = allIssues.find((i) => i.number === n);
+                return (
+                  <span key={n} className="idm-dep">
+                    {issueRef(n)}
+                    {dep ? ` ${dep.title.substring(0, 18)}` : ""}
+                  </span>
+                );
+              })
+            : none(),
+          <>
+            <div className="idm-field" style={{ marginBottom: "6px" }}>
+              {ganttDepsInput.split(",").filter(Boolean).map((s) => {
+                const num = parseInt(s.replace("#", "").trim(), 10);
+                if (isNaN(num)) return null;
+                const depIssue = allIssues.find((i) => i.number === num);
+                return (
+                  <span key={num} className="idm-dep">
+                    {issueRef(num)}{depIssue ? ` ${depIssue.title.substring(0, 15)}` : ""}
+                    <span style={{ cursor: "pointer", color: "var(--text-faint)", marginLeft: "2px" }}
+                      onClick={() => {
+                        const deps = ganttDepsInput.split(",").map(x => x.trim()).filter(x => x && parseInt(x.replace("#", ""), 10) !== num);
+                        setGanttDepsInput(deps.join(","));
+                      }}>×</span>
+                  </span>
+                );
+              })}
+            </div>
+            <div style={{ position: "relative" }}>
+              <input value={depSearch}
+                onChange={(e) => { setDepSearch(e.target.value); setShowDepSuggestions(true); }}
+                onFocus={() => setShowDepSuggestions(true)}
+                onBlur={() => setTimeout(() => setShowDepSuggestions(false), 200)}
+                placeholder={tr("番号か題で探して足す…")}
+                className="idm-input" style={{ width: "240px" }} />
+              {showDepSuggestions && depSuggestions.length > 0 && (
+                <div className="suggestion-dropdown" style={{ maxWidth: "300px" }}>
+                  {depSuggestions.map((s) => (
+                    <button key={s.number} className="suggestion-item"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        const existing = ganttDepsInput.split(",").map(x => x.trim()).filter(Boolean);
+                        if (!existing.some(x => parseInt(x.replace("#", ""), 10) === s.number)) {
+                          const newDeps = [...existing, `#${s.number}`].join(",");
+                          setGanttDepsInput(newDeps);
+                        }
+                        setDepSearch("");
+                        setShowDepSuggestions(false);
+                      }}>
+                      <span className={`suggestion-state suggestion-state--${s.state}`}>
+                        {s.state === "open" ? "●" : "○"}
+                      </span>
+                      <span className="suggestion-number">{issueRef(s.number)}</span>
+                      <span className="suggestion-title">{s.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {editorButtons(handleGanttSave, ganttSaving, ganttSaving ? tr("保存中...") : tr("保存"))}
+          </>,
+          ganttDeps.length > 0 ? "✎" : "＋",
+        )}
+        {row(
+          "progress",
+          tr("進み"),
+          <>
+            {progressText}
+            <span className="idm-mini" aria-hidden="true">
+              <i style={{ width: `${Math.round(Math.max(0, Math.min(1, progressRate)) * 100)}%` }} />
+            </span>
+          </>,
+          <>
+            <div className="idm-field">
+              {tr("数え方")}
+              <select className="select-sm" value={ganttProgressMode} onChange={(e) => {
+                const mode = e.target.value as ProgressMode;
+                setGanttProgressMode(mode);
+                if (mode === "binary") setGanttProgressValue("undone");
+                else setGanttProgressValue("0");
+              }}>
+                <option value="checkbox">{tr("チェックリストの数")}</option>
+                <option value="manual">{tr("手で入れる（%）")}</option>
+                <option value="binary">{tr("達成したか")}</option>
+              </select>
+              {ganttProgressMode === "manual" && (
+                <>
+                  <input value={ganttProgressValue} onChange={(e) => setGanttProgressValue(e.target.value)}
+                    placeholder="0-100" className="idm-input" style={{ width: "64px" }} />
+                  %
+                </>
+              )}
+              {ganttProgressMode === "binary" && (
+                <button type="button" className={`btn-sm ${ganttProgressValue === "done" ? "active" : ""}`}
+                  style={{ backgroundColor: ganttProgressValue === "done" ? "var(--accent-green)" : undefined, color: ganttProgressValue === "done" ? "var(--text-on-accent)" : undefined }}
+                  onClick={() => setGanttProgressValue(ganttProgressValue === "done" ? "undone" : "done")}
+                >
+                  {ganttProgressValue === "done" ? tr("達成") : tr("まだ")}
+                </button>
+              )}
+            </div>
+            {editorButtons(handleGanttSave, ganttSaving, ganttSaving ? tr("保存中...") : tr("保存"))}
+          </>,
+        )}
+      </div>
+
+      <div className="idm-grp">
+        <small className="idm-grp-title">{tr("知らせ")}</small>
+        {row(
+          "reminder",
+          tr("リマインダー"),
+          issueReminders.length > 0
+            ? issueReminders.map((r) => (
+                <span key={r.datetime} className="idm-dep">
+                  {new Date(r.datetime).toLocaleString(localeTag(), { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}（{r.channels.map((c) => (c === "os" ? "OS" : "Discord")).join(tr("・"))}）
+                  <span style={{ cursor: "pointer", color: "var(--accent-red)", marginLeft: "2px" }} title={tr("取り消す")}
+                    onClick={() => onRemoveReminder(issue.number, r.datetime)}>×</span>
+                </span>
+              ))
+            : none(),
+          <>
+            <div className="idm-field">
+              <input type="datetime-local" className="idm-input" value={reminderDatetime} onChange={(e) => setReminderDatetime(e.target.value)} />
+              <label className="chk">
+                <input type="checkbox" checked={reminderChannels.includes("os")}
+                  onChange={(e) => {
+                    if (e.target.checked) setReminderChannels([...reminderChannels, "os"]);
+                    else setReminderChannels(reminderChannels.filter((c) => c !== "os"));
+                  }} />
+                OS
+              </label>
+              <label className="chk">
+                <input type="checkbox" checked={reminderChannels.includes("discord")}
+                  onChange={(e) => {
+                    if (e.target.checked) setReminderChannels([...reminderChannels, "discord"]);
+                    else setReminderChannels(reminderChannels.filter((c) => c !== "discord"));
+                  }} />
+                Discord
+              </label>
+            </div>
+            {editorButtons(
+              async () => {
+                await onAddReminder(issue.number, issue.title, reminderDatetime, reminderChannels);
+                setOpenRow(null);
+              },
+              !reminderDatetime || reminderChannels.length === 0,
+              tr("足す"),
+            )}
+          </>,
+          "＋",
+        )}
+      </div>
+    </div>
+  );
+
   const body = (
-      <div onClick={(e) => e.stopPropagation()} className={inline ? "modal-content issue-detail-inline" : "modal-content issue-modal"}>
+      <div onClick={(e) => e.stopPropagation()} className={inline ? "modal-content issue-detail-inline" : `modal-content issue-modal${wide ? " wide" : ""}`}>
         {inline && (
           <button type="button" onClick={onClose} className="issue-detail-close" title={tr("閉じる")}>×</button>
         )}
@@ -510,7 +776,8 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
             </h2>
           )}
 
-          {/* ラベルと担当の一覧（押すと 設定 のタブで変えられる） */}
+          {/* ラベルと担当の一覧（押すと 設定 のタブで変えられる）。広い窓では右の列に出るので出さない */}
+          {!wide && (
           <button
             type="button"
             className="idm-summary"
@@ -531,9 +798,14 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
               </span>
             ))}
           </button>
+          )}
         </div>
 
-        {/* 内容（本文とチェックリスト）。どのタブでも見える。長いときは 3 行ほどでたたみ、「すべて表示」で全部 */}
+        {/* 広い窓では 2 列（左に本文とタブ、右に設定）。ほかは 1 列（idm-one は並びに影響しない） */}
+        <div className={wide ? "idm-cols" : "idm-one"}>
+        <div className="idm-main">
+
+        {/* 内容（本文とチェックリスト）。どのタブでも見える。たたまずに全部出し、Markdown を整えて出す（#339） */}
         {editingBody ? (
           <div className="idm-content-edit">
             <textarea
@@ -571,17 +843,23 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
           </div>
         ) : (
           <>
-            <div ref={contentRef} className={`idm-content${contentLong && !contentOpen ? " clamped" : ""}`}>
-              {issue.body && todoTotal > 0 ? (
-                /* タスクリストがある場合はTaskListBodyでレンダリング（たたんでいても、見えている所のチェックは付けられる） */
-                <TaskListBody
-                  body={issue.body}
-                  issueNumber={issue.number}
-                  onToggle={onToggleTodo}
-                />
+            <div className="idm-content">
+              {issue.body && visibleBody(issue.body) ? (
+                // 文を押すと直す欄にする（リンク・#番号・チェック・コードの枠と表〔横のスクロールバー〕を押したとき、文を選んだときはしない）
+                <div
+                  className="idm-body-md"
+                  title={isMobile ? tr("押して編集") : tr("クリックして編集")}
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest("a, button, input, label, .gfm-pre, .gfm-table")) return;
+                    if (window.getSelection()?.toString()) return;
+                    setEditingBody(true);
+                  }}
+                >
+                  <TaskListBody body={issue.body} issueNumber={issue.number} onToggle={onToggleTodo} onOpenIssue={openRef} />
+                </div>
               ) : (
                 <div onClick={() => setEditingBody(true)} className="idm-body" title={isMobile ? tr("押して編集") : tr("クリックして編集")}>
-                  {visibleBody(issue.body) || <span style={{ color: "var(--text-faint)" }}>{isMobile ? tr("本文なし（押して追加）") : tr("本文なし（クリックで追加）")}</span>}
+                  <span style={{ color: "var(--text-faint)" }}>{isMobile ? tr("本文なし（押して追加）") : tr("本文なし（クリックで追加）")}</span>
                 </div>
               )}
               {/* 編集ボタン（右上に小さく配置） */}
@@ -589,21 +867,12 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
                 ✏️
               </button>
             </div>
-            {(contentLong || todoTotal > 0) && (
+            {todoTotal > 0 && (
               <div className="idm-content-foot">
-                {contentLong && (
-                  <button type="button" className="link-button" onClick={() => setContentOpen(!contentOpen)} aria-expanded={contentOpen}>
-                    {contentOpen ? tr("たたむ ▴") : tr("すべて表示 ▾")}
-                  </button>
-                )}
-                {todoTotal > 0 && (
-                  <>
-                    <span className="idm-none">{trx("チェック {todoDone}/{todoTotal}", { todoDone, todoTotal })}</span>
-                    <span className="idm-content-bar" aria-hidden="true">
-                      <i style={{ width: `${(todoDone / todoTotal) * 100}%` }} />
-                    </span>
-                  </>
-                )}
+                <span className="idm-none">{trx("チェック {todoDone}/{todoTotal}", { todoDone, todoTotal })}</span>
+                <span className="idm-content-bar" aria-hidden="true">
+                  <i style={{ width: `${(todoDone / todoTotal) * 100}%` }} />
+                </span>
               </div>
             )}
           </>
@@ -626,273 +895,8 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
           ))}
         </div>
 
-        {/* === 設定: ラベル・見積もり・担当・マイルストーン・ガント・リマインダー === */}
-        {tab === "settings" && (
-          <div className="idm-props">
-            <div className="idm-grp">
-              <small className="idm-grp-title">{tr("分ける")}</small>
-              {row(
-                "labels",
-                tr("ラベル"),
-                shownLabels.length > 0 ? shownLabels.map((l) => <LabelBadge key={l.name} name={l.name} color={l.color} />) : none(),
-                <>
-                  {/* 見積もりは下の「見積もり」で付け替える（ここで選ぶと 2 つ付いてしまうため出さない） */}
-                  {labelGroups.map((g) => (
-                    <div key={g.prefix} className="idm-label-group">
-                      <small>{g.name}</small>
-                      {g.labels.map((l) => {
-                        const active = editLabels.includes(l.name);
-                        return (
-                          <span
-                            key={l.name}
-                            className={`label-chip ${active ? "active" : ""}`}
-                            onClick={() => toggleLabel(l.name)}
-                            style={{
-                              color: parseInt(l.color, 16) > 0x7fffff ? "#000" : "#fff",
-                              backgroundColor: `#${l.color}`,
-                            }}
-                          >
-                            {l.name}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  ))}
-                  {editorButtons(handleLabelsSave)}
-                </>,
-              )}
-              {/* 見積もりの目安は、ボタンにマウスを乗せると出る（表を低く保つため、ここでは説明の文を出さない） */}
-              {onSetEstimate && row(null, tr("見積もり"), <EstimatePicker value={estimate} onChange={(v) => onSetEstimate(issue.number, v)} other showGuide={false} />)}
-            </div>
-
-            <div className="idm-grp">
-              <small className="idm-grp-title">{tr("だれが・いつまでに")}</small>
-              {row(
-                "assignees",
-                tr("担当"),
-                issue.assignees && issue.assignees.length > 0
-                  ? issue.assignees.map((a) => (
-                      <span key={a.login} className="idm-person">
-                        <Avatar login={a.login} url={a.avatar_url} className="avatar-sm" />
-                        {a.login}
-                      </span>
-                    ))
-                  : none(tr("だれもいない")),
-                <>
-                  <div className="label-selector" style={{ gap: "6px" }}>
-                    {collaborators.map((c) => {
-                      const active = editAssignees.includes(c.login);
-                      return (
-                        <span key={c.login} onClick={() => toggleAssignee(c.login)} className={`idm-pick${active ? " on" : ""}`}>
-                          <Avatar login={c.login} url={c.avatar_url} className="avatar-sm" />
-                          {c.login}
-                        </span>
-                      );
-                    })}
-                  </div>
-                  {editorButtons(handleAssigneesSave)}
-                </>,
-              )}
-              {row(
-                null,
-                tr("マイルストーン"),
-                <select
-                  className="select-sm idm-select"
-                  value={issue.milestone?.number ?? ""}
-                  onChange={async (e) => {
-                    const val = e.target.value;
-                    await updateIssue(issue.number, { milestone: val ? Number(val) : null });
-                  }}
-                >
-                  <option value="">{tr("マイルストーンなし")}</option>
-                  {milestones.map((m) => (
-                    <option key={m.number} value={m.number}>
-                      {m.title}
-                    </option>
-                  ))}
-                </select>,
-              )}
-            </div>
-
-            <div className="idm-grp">
-              <small className="idm-grp-title">{tr("ガント")}</small>
-              {row(
-                "dates",
-                tr("日程"),
-                ganttDates ? tr("{md} → {md2}（{ganttDays} 日）", { md: md(ganttDates.start), md2: md(ganttDates.end), ganttDays }) : none(),
-                <>
-                  <p className="idm-editor-hint">{tr("ガントの帯になります。")}{!isMobile && tr("ガントで帯をドラッグしても変えられます。")}</p>
-                  <div className="idm-field">
-                    {tr("開始")}
-                    <input type="date" className="idm-input" value={ganttStart} onChange={(e) => setGanttStart(e.target.value)} />{tr("→ 終了")}
-                    <input type="date" className="idm-input" value={ganttEnd} onChange={(e) => setGanttEnd(e.target.value)} />
-                    {(ganttStart || ganttEnd) && (
-                      <button type="button" className="link-button" onClick={() => { setGanttStart(""); setGanttEnd(""); }}>
-                        {tr("日程を外す")}
-                      </button>
-                    )}
-                  </div>
-                  {editorButtons(handleGanttSave, ganttSaving || (!!ganttStart !== !!ganttEnd), ganttSaving ? tr("保存中...") : tr("保存"))}
-                </>,
-              )}
-              {row(
-                "deps",
-                tr("先行"),
-                ganttDeps.length > 0
-                  ? ganttDeps.map((n) => {
-                      const dep = allIssues.find((i) => i.number === n);
-                      return (
-                        <span key={n} className="idm-dep">
-                          {issueRef(n)}
-                          {dep ? ` ${dep.title.substring(0, 18)}` : ""}
-                        </span>
-                      );
-                    })
-                  : none(),
-                <>
-                  <div className="idm-field" style={{ marginBottom: "6px" }}>
-                    {ganttDepsInput.split(",").filter(Boolean).map((s) => {
-                      const num = parseInt(s.replace("#", "").trim(), 10);
-                      if (isNaN(num)) return null;
-                      const depIssue = allIssues.find((i) => i.number === num);
-                      return (
-                        <span key={num} className="idm-dep">
-                          {issueRef(num)}{depIssue ? ` ${depIssue.title.substring(0, 15)}` : ""}
-                          <span style={{ cursor: "pointer", color: "var(--text-faint)", marginLeft: "2px" }}
-                            onClick={() => {
-                              const deps = ganttDepsInput.split(",").map(x => x.trim()).filter(x => x && parseInt(x.replace("#", ""), 10) !== num);
-                              setGanttDepsInput(deps.join(","));
-                            }}>×</span>
-                        </span>
-                      );
-                    })}
-                  </div>
-                  <div style={{ position: "relative" }}>
-                    <input value={depSearch}
-                      onChange={(e) => { setDepSearch(e.target.value); setShowDepSuggestions(true); }}
-                      onFocus={() => setShowDepSuggestions(true)}
-                      onBlur={() => setTimeout(() => setShowDepSuggestions(false), 200)}
-                      placeholder={tr("番号か題で探して足す…")}
-                      className="idm-input" style={{ width: "240px" }} />
-                    {showDepSuggestions && depSuggestions.length > 0 && (
-                      <div className="suggestion-dropdown" style={{ maxWidth: "300px" }}>
-                        {depSuggestions.map((s) => (
-                          <button key={s.number} className="suggestion-item"
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              const existing = ganttDepsInput.split(",").map(x => x.trim()).filter(Boolean);
-                              if (!existing.some(x => parseInt(x.replace("#", ""), 10) === s.number)) {
-                                const newDeps = [...existing, `#${s.number}`].join(",");
-                                setGanttDepsInput(newDeps);
-                              }
-                              setDepSearch("");
-                              setShowDepSuggestions(false);
-                            }}>
-                            <span className={`suggestion-state suggestion-state--${s.state}`}>
-                              {s.state === "open" ? "●" : "○"}
-                            </span>
-                            <span className="suggestion-number">{issueRef(s.number)}</span>
-                            <span className="suggestion-title">{s.title}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  {editorButtons(handleGanttSave, ganttSaving, ganttSaving ? tr("保存中...") : tr("保存"))}
-                </>,
-                ganttDeps.length > 0 ? "✎" : "＋",
-              )}
-              {row(
-                "progress",
-                tr("進み"),
-                <>
-                  {progressText}
-                  <span className="idm-mini" aria-hidden="true">
-                    <i style={{ width: `${Math.round(Math.max(0, Math.min(1, progressRate)) * 100)}%` }} />
-                  </span>
-                </>,
-                <>
-                  <div className="idm-field">
-                    {tr("数え方")}
-                    <select className="select-sm" value={ganttProgressMode} onChange={(e) => {
-                      const mode = e.target.value as ProgressMode;
-                      setGanttProgressMode(mode);
-                      if (mode === "binary") setGanttProgressValue("undone");
-                      else setGanttProgressValue("0");
-                    }}>
-                      <option value="checkbox">{tr("チェックリストの数")}</option>
-                      <option value="manual">{tr("手で入れる（%）")}</option>
-                      <option value="binary">{tr("達成したか")}</option>
-                    </select>
-                    {ganttProgressMode === "manual" && (
-                      <>
-                        <input value={ganttProgressValue} onChange={(e) => setGanttProgressValue(e.target.value)}
-                          placeholder="0-100" className="idm-input" style={{ width: "64px" }} />
-                        %
-                      </>
-                    )}
-                    {ganttProgressMode === "binary" && (
-                      <button type="button" className={`btn-sm ${ganttProgressValue === "done" ? "active" : ""}`}
-                        style={{ backgroundColor: ganttProgressValue === "done" ? "var(--accent-green)" : undefined, color: ganttProgressValue === "done" ? "var(--text-on-accent)" : undefined }}
-                        onClick={() => setGanttProgressValue(ganttProgressValue === "done" ? "undone" : "done")}
-                      >
-                        {ganttProgressValue === "done" ? tr("達成") : tr("まだ")}
-                      </button>
-                    )}
-                  </div>
-                  {editorButtons(handleGanttSave, ganttSaving, ganttSaving ? tr("保存中...") : tr("保存"))}
-                </>,
-              )}
-            </div>
-
-            <div className="idm-grp">
-              <small className="idm-grp-title">{tr("知らせ")}</small>
-              {row(
-                "reminder",
-                tr("リマインダー"),
-                issueReminders.length > 0
-                  ? issueReminders.map((r) => (
-                      <span key={r.datetime} className="idm-dep">
-                        {new Date(r.datetime).toLocaleString(localeTag(), { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}（{r.channels.map((c) => (c === "os" ? "OS" : "Discord")).join(tr("・"))}）
-                        <span style={{ cursor: "pointer", color: "var(--accent-red)", marginLeft: "2px" }} title={tr("取り消す")}
-                          onClick={() => onRemoveReminder(issue.number, r.datetime)}>×</span>
-                      </span>
-                    ))
-                  : none(),
-                <>
-                  <div className="idm-field">
-                    <input type="datetime-local" className="idm-input" value={reminderDatetime} onChange={(e) => setReminderDatetime(e.target.value)} />
-                    <label className="chk">
-                      <input type="checkbox" checked={reminderChannels.includes("os")}
-                        onChange={(e) => {
-                          if (e.target.checked) setReminderChannels([...reminderChannels, "os"]);
-                          else setReminderChannels(reminderChannels.filter((c) => c !== "os"));
-                        }} />
-                      OS
-                    </label>
-                    <label className="chk">
-                      <input type="checkbox" checked={reminderChannels.includes("discord")}
-                        onChange={(e) => {
-                          if (e.target.checked) setReminderChannels([...reminderChannels, "discord"]);
-                          else setReminderChannels(reminderChannels.filter((c) => c !== "discord"));
-                        }} />
-                      Discord
-                    </label>
-                  </div>
-                  {editorButtons(
-                    async () => {
-                      await onAddReminder(issue.number, issue.title, reminderDatetime, reminderChannels);
-                      setOpenRow(null);
-                    },
-                    !reminderDatetime || reminderChannels.length === 0,
-                    tr("足す"),
-                  )}
-                </>,
-                "＋",
-              )}
-            </div>
-          </div>
-        )}
+        {/* === 設定（広い窓では右の列に出す） === */}
+        {tab === "settings" && !wide && settingsPanel}
 
         {/* === 成果物: つながるコミットで変わったファイル（押すとメディアビューワー） === */}
         {tab === "artifacts" && artifacts && issue.number > 0 && (
@@ -961,6 +965,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
                 onResolveHelp={issue.number > 0 ? resolveHelp : undefined}
                 onRetryComment={retryComment}
                 onRestoreComment={restoreComment}
+                onOpenRef={openRef}
               />
             );
           }
@@ -998,9 +1003,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: "13px", color: "var(--text-secondary)", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
-                        {c.body}
-                      </div>
+                      <Markdown text={c.body} onOpenIssue={openRef} className="timeline-comment-body" />
                     </div>
                   ))}
                   {shownComments.length === 0 && (
@@ -1012,6 +1015,9 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
             </>
           );
         })()}
+        </div>
+        {wide && <aside className="idm-side">{settingsPanel}</aside>}
+        </div>
       </div>
   );
   return inline ? body : (

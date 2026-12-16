@@ -126,14 +126,20 @@ export function useGit(folder: string | undefined, active: boolean) {
     setNotices((prev) => prev.filter((n) => n.id !== id));
   }, []);
 
-  // 競合を直し終えた・やめた（マージなどの途中 → 途中でない）ら、「競合で止まりました」の知らせは消す（古いまま残さない）
+  // 競合を直し終えた・やめた（マージなどの途中 → 途中でない、または競合のファイル → なし）ら、
+  // 「競合で止まりました」の知らせは消す（古いまま残さない。退避を戻したときの競合には途中の操作がないので、競合のファイルも見る。4-47 #351）
   const operation = status ? status.operation : undefined;
+  const conflicted = status ? status.conflicted : undefined;
   const lastOperation = useRef<string | null | undefined>(undefined);
+  const lastConflicted = useRef<boolean | undefined>(undefined);
   useEffect(() => {
-    if (operation === undefined) return;
-    if (lastOperation.current && operation === null) setNotices((prev) => prev.filter((n) => !n.conflict));
+    if (operation === undefined || conflicted === undefined) return;
+    if ((lastOperation.current && operation === null) || (lastConflicted.current && !conflicted)) {
+      setNotices((prev) => prev.filter((n) => !n.conflict));
+    }
     lastOperation.current = operation;
-  }, [operation]);
+    lastConflicted.current = conflicted;
+  }, [operation, conflicted]);
 
   /** git の操作を実行して、結果を知らせ、状態を読み直す */
   const exec = useCallback(

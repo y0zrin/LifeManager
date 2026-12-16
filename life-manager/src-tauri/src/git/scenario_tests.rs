@@ -490,6 +490,64 @@ fn stash_push_pop_drop_and_conflict_keeps_the_entry() {
     assert!(!status(&t.a).conflicted);
 }
 
+/// プルが「この PC の変更が上書きされる」で止まる → 退避してからプル → 戻すとぶつかる（4-47 #351。UT-77）
+#[test]
+fn pull_stopped_by_local_changes_then_stash_pull_pop_conflicts() {
+    let t = team("pullstop");
+    // A が送った 2 行目の変更と、B のまだコミットしていない 2 行目の変更
+    write(&t.a, "shared.txt", "一行目\nA が送った\n三行目\n");
+    commit_all(&t.a, "2 行目を変える");
+    git(&t.a, &["push", "-q"]);
+    write(&t.b, "shared.txt", "一行目\nB の作業中\n三行目\n");
+
+    let err = block(git_pull(s(&t.b))).unwrap_err();
+    assert!(err.contains("Your local changes to the following files would be overwritten by merge:"), "{}", err);
+    assert!(err.lines().any(|l| l.starts_with(char::is_whitespace) && l.trim() == "shared.txt"), "{}", err);
+
+    block(git_stash_push(s(&t.b), "プルの前の変更".into())).unwrap();
+    block(git_pull(s(&t.b))).unwrap();
+    assert_eq!(read(&t.b, "shared.txt"), "一行目\nA が送った\n三行目\n");
+    let pop = block(git_stash_pop(s(&t.b), 0)).unwrap_err();
+    assert!(pop.contains("CONFLICT"), "{}", pop);
+    let st = status(&t.b);
+    assert!(st.conflicted);
+    assert!(st.operation.is_none(), "{:?}", st.operation);
+    assert!(st.files.iter().any(|f| f.path == "shared.txt" && f.unstaged == "U"), "{:?}", st.files.iter().map(|f| (&f.path, &f.staged, &f.unstaged)).collect::<Vec<_>>());
+    let list = list_stashes(&t.b).unwrap();
+    assert_eq!(list.len(), 1, "ぶつかったら退避は残る");
+    assert!(list[0].message.ends_with(": プルの前の変更"), "{}", list[0].message);
+
+    // 直してステージしたら、退避を消せる
+    write(&t.b, "shared.txt", "一行目\nA が送った・B の作業中\n三行目\n");
+    block(git_stage(s(&t.b), vec!["shared.txt".into()])).unwrap();
+    assert!(!status(&t.b).conflicted);
+    block(git_stash_drop(s(&t.b), 0)).unwrap();
+    assert!(list_stashes(&t.b).unwrap().is_empty());
+}
+
+/// まだ追加していないファイルが、GitHub の側で足されたファイルと同じ名前のときも、プルは止まる（4-47 #351。UT-77）
+#[test]
+fn pull_stopped_by_untracked_file_then_stash_pull_pop_keeps_the_entry() {
+    let t = team("pullstop-untracked");
+    write(&t.a, "stage.csv", "slime,120,400\n");
+    commit_all(&t.a, "ステージを足す");
+    git(&t.a, &["push", "-q"]);
+    write(&t.b, "stage.csv", "bat,80,300\n");
+
+    let err = block(git_pull(s(&t.b))).unwrap_err();
+    assert!(err.contains("The following untracked working tree files would be overwritten by merge:"), "{}", err);
+    assert!(err.lines().any(|l| l.starts_with(char::is_whitespace) && l.trim() == "stage.csv"), "{}", err);
+
+    block(git_stash_push(s(&t.b), "プルの前の変更".into())).unwrap();
+    block(git_pull(s(&t.b))).unwrap();
+    assert_eq!(read(&t.b, "stage.csv"), "slime,120,400\n");
+    // 同じ名前のファイルがもうあるので、退避は戻せない（git は退避を残す）
+    let pop = block(git_stash_pop(s(&t.b), 0)).unwrap_err();
+    assert!(!pop.contains("CONFLICT"), "{}", pop);
+    assert_eq!(list_stashes(&t.b).unwrap().len(), 1, "{}", pop);
+    assert_eq!(read(&t.b, "stage.csv"), "slime,120,400\n");
+}
+
 // ---------------------------------------------------------------- ブランチ・タグ・取り消し
 
 #[test]

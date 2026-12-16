@@ -3835,5 +3835,14 @@
  "当てはまるタスクはありません": "No matching tasks",
  "明日の予定": "Plan for tomorrow",
  "＋ タスクを選ぶ": "+ Choose tasks",
- "{md} の日誌の「明日の予定」に並べたタスク": "Added to \"Plan for tomorrow\" in the journal for {md}"
+ "{md} の日誌の「明日の予定」に並べたタスク": "Added to \"Plan for tomorrow\" in the journal for {md}",
+ "プルが止まりました。この PC で変えたファイルを、GitHub の変更が上書きしてしまうので、git が止めました": "Pull stopped. Git stopped it because the changes on GitHub would overwrite files you changed on this PC",
+ "変更を退避してからプルする": "Stash changes, then pull",
+ "プルの前の変更": "Changes before pull",
+ "（変更は stash@{0} に退避してあります。「退避中」から戻せます）": "(Your changes are stashed in stash@{0}. You can restore them from \"Stashed\".)",
+ "退避してからプルしています": "Stashing and pulling",
+ "{v} から取り込みました（退避した変更は戻しました）": "Pulled from {v} (stashed changes restored)",
+ "プルの前の変更は stash@{0} に退避したままです。マージを終えてから「退避中」から戻します": "Your changes from before the pull are still in stash@{0}. Finish the merge, then restore them from \"Stashed\"",
+ "退避を消しています": "Dropping the stash",
+ "戻し終えた退避を消しました": "Dropped the stash you finished restoring"
 }

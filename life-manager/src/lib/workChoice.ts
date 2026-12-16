@@ -26,3 +26,55 @@ export function opensFree(
   if (localProject || !st.upstream) return false;
   return st.behind > 0 || st.ahead > 0;
 }
+
+/**
+ * 作業をするの札で切り替えるときに、もとのブランチの変更を退避する印（4-46 #350）。
+ * 言語を変えたあとでも同じ退避を見つけられるよう、日本語のまま（訳さない）
+ */
+export function workStashMessage(branch: string): string {
+  return `${branch} の作業中`;
+}
+
+/** そのブランチを離れるときに退避した変更（git の %gs は「On ブランチ: 印」）。いちばん新しいもの（番号の小さいもの）。なければ null */
+export function findWorkStash<T extends { index: number; message: string }>(stashes: T[], branch: string): T | null {
+  if (!branch) return null;
+  const want = `On ${branch}: ${workStashMessage(branch)}`;
+  const found = stashes.filter((s) => s.message === want);
+  return found.length > 0 ? found.reduce((a, b) => (b.index < a.index ? b : a)) : null;
+}
+
+/**
+ * タスクなしの欄の段（4-46 #350）: 1 この PC の変更 → 2 プル → 3 直す → 4 コミット → 5 プッシュ。
+ * 今の段を返す（6 はそろった）。ローカルのプロジェクトは、プルとプッシュを見ない
+ */
+export function syncStep(
+  st: Pick<GitStatus, "files" | "conflicted" | "upstream" | "ahead" | "behind">,
+  localProject: boolean,
+  needsPush: boolean,
+): number {
+  if (st.conflicted) return 3;
+  if (!localProject && st.upstream && st.behind > 0) return 2;
+  if (st.files.length > 0) return 4;
+  if (!localProject && needsPush) return 5;
+  return 6;
+}
+
+interface WorkIssue {
+  number: number;
+  labels: { name: string }[];
+  assignees?: { login: string }[] | null;
+}
+
+/**
+ * 自分の作業の札に出すタスク（4-46 #350）: 今のタスクと、自分が担当で進行中のタスクのうち、作業のブランチがこの PC にあるもの。番号の順。
+ * branchOf は、そのタスクの作業のブランチがこの PC にあれば名前を、なければ null を返す
+ */
+export function myWork<T extends WorkIssue>(issues: T[], login: string, current: number | null, inProgressLabel: string, branchOf: (issue: T) => string | null): T[] {
+  return issues
+    .filter(
+      (i) =>
+        i.number === current ||
+        (!!login && !!i.assignees?.some((a) => a.login === login) && i.labels.some((l) => l.name === inProgressLabel) && branchOf(i) !== null),
+    )
+    .sort((a, b) => a.number - b.number);
+}

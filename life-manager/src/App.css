@@ -25804,3 +25804,304 @@ button.jv-plan:hover {
   top: var(--space-md);
   right: var(--space-md);
 }
+
+/* 作業をする（PC。4-46 #350）: 自分の作業の札・今のタスクの欄・その下に変更とコミット */
+.w-mine {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px var(--space-lg) 6px;
+}
+
+.w-mine-k {
+  margin-right: 2px;
+  color: var(--text-muted);
+  font-size: var(--font-xs);
+  font-weight: 700;
+}
+
+.w-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+  min-height: 0;
+  padding: 4px 10px;
+  border: 1.5px solid var(--panel-line);
+  border-radius: 999px;
+  background: var(--picker-card);
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+  cursor: pointer;
+}
+
+.w-chip .t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.w-chip small {
+  color: var(--text-faint);
+  font-size: var(--font-xs);
+  white-space: nowrap;
+}
+
+.w-chip.on {
+  border-color: var(--view-work);
+  background: color-mix(in srgb, var(--view-work) 18%, var(--picker-card));
+  box-shadow: 0 0 0 1px var(--view-work);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.w-chip.on small {
+  color: var(--text-secondary);
+}
+
+.w-chip.free.on {
+  border-color: var(--text-muted);
+  background: var(--bg-tertiary);
+  box-shadow: none;
+}
+
+.w-chip.warn,
+.w-chip.warn.on {
+  border-color: var(--accent-yellow);
+  background: var(--accent-yellow-bg);
+  box-shadow: none;
+  color: var(--accent-yellow);
+}
+
+.w-chip.add {
+  border-style: dashed;
+  background: none;
+  color: var(--accent-blue);
+}
+
+.w-chip.add.on {
+  border-style: solid;
+  border-color: var(--accent-blue);
+  background: var(--accent-blue-bg);
+  box-shadow: none;
+}
+
+.w-now {
+  flex: none;
+  margin: 0 var(--space-lg) 10px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--view-work);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--view-work) 7%, var(--picker-card));
+}
+
+.w-now.free {
+  border-color: var(--border-default);
+  background: var(--picker-card);
+}
+
+.w-now.warn {
+  border-color: var(--accent-yellow);
+  background: var(--accent-yellow-bg);
+}
+
+.w-now.closed {
+  border-color: var(--accent-green);
+}
+
+.w-now-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.w-now-k {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--view-work);
+  color: var(--bg-primary);
+  font-size: var(--font-xs);
+  font-weight: 800;
+}
+
+.w-now.free .w-now-k {
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
+.w-now.warn .w-now-k {
+  background: var(--accent-yellow);
+  color: var(--bg-primary);
+}
+
+.w-now.closed .w-now-k {
+  background: var(--accent-green);
+}
+
+.w-now-t {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--font-lg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.w-now-act {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.w-now-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}
+
+.w-now-meta b {
+  color: var(--text-secondary);
+}
+
+.w-now-more {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.w-now .w-step-note {
+  margin: 8px 0 0;
+}
+
+.w-now-flow {
+  display: inline-flex;
+  gap: 4px;
+  margin: 0 0 0 10px;
+  padding: 0;
+  list-style: none;
+  color: var(--text-faint);
+  font-size: var(--font-xs);
+}
+
+.w-now-flow li {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.w-now-flow li + li::before {
+  content: "→";
+  margin-right: 4px;
+  color: var(--text-faint);
+}
+
+.w-now-flow i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+  font-size: 10px;
+  font-style: normal;
+}
+
+.w-now-flow li.done {
+  color: var(--accent-green);
+}
+
+.w-now-flow li.done i {
+  border-color: var(--accent-green);
+}
+
+.w-now-flow li.now {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.w-now-flow li.now i {
+  border-color: var(--view-work);
+  background: var(--view-work);
+  color: var(--bg-primary);
+}
+
+.w-report-row {
+  margin-top: 8px;
+}
+
+.w-report-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.w-report-line .w-report-text {
+  flex: 1;
+  max-width: none;
+  min-height: 34px;
+  margin: 0;
+  padding: 6px 10px;
+  background: var(--bg-secondary);
+}
+
+.w-past-toggle {
+  min-height: 0;
+  padding: 4px 6px;
+  border: none;
+  background: none;
+  color: var(--accent-blue);
+  font-size: var(--font-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.w-report-row .w-report-past {
+  max-height: 240px;
+  margin-top: 8px;
+  overflow: auto;
+}
+
+.w-finish {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--panel-line);
+}
+
+.w-finish .hint {
+  margin: 0 0 6px;
+  color: var(--text-secondary);
+}
+
+.w-pick-sec {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.w-pick-h {
+  flex: none;
+  padding: 4px var(--space-lg) 0;
+  color: var(--text-primary);
+  font-size: var(--font-lg);
+  font-weight: 700;
+}
+
+.w-banner .btn-primary {
+  flex: none;
+  margin-left: auto;
+}
+
+.w-banner .btn-primary + .btn-sm {
+  margin-left: 0;
+}

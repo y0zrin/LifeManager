@@ -120,7 +120,7 @@ export function GitignoreEditor({ folder, onSave, onClose }: GitignoreEditorProp
           ))}
         </dl>
         <p className="git-dialog-note">
-          {trx("すでに git で管理しているファイルは、ここに書いても無視されません。「作業をする」の ③ でファイルを右クリックして「無視する」を選ぶと、管理から外せます（<0>git rm --cached</0>）。", undefined, [<code />])}
+          {trx("すでに git で管理しているファイルは、ここに書いても無視されません。「作業をする」の変更の一覧でファイルを右クリックして「無視する」を選ぶと、管理から外せます（<0>git rm --cached</0>）。", undefined, [<code />])}
         </p>
         {error && <p className="git-dialog-error">{error}</p>}
         <div className="git-dialog-actions">

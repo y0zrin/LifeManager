@@ -83,7 +83,7 @@ export function ConflictNotice({ folder, status, onFix, onAbort, onClose }: Conf
         </div>
         <b>{tr("直し方")}</b>
         <ol>
-          <li>{tr("「作業をする」の ③ で競合のファイルを選ぶと、右に「競合を直す」が出ます")}</li>
+          <li>{tr("「作業をする」で競合のファイルを選ぶと、右に「競合を直す」が出ます")}</li>
           <li>{trx("か所ごとに、<0>どちらを使うか</0>を選びます（両方を残す・自分で書く もできます）", undefined, [<b />])}</li>
           <li>
             {op === "merge" || !op

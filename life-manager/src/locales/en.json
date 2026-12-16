@@ -3838,5 +3838,11 @@
  "チーム全体の日誌": "Journal for the whole team",
  "{login} の日誌": "Journal for {login}",
  "ログインしている人が分からないため、ノートを保存できません": "Can't save the notes because the signed-in user is unknown",
- "{0} の日誌のノート": "Notes in the journal for {0}"
+ "{0} の日誌のノート": "Notes in the journal for {0}",
+ "タスクを検索": "Search tasks",
+ "ほかのタスク": "Other tasks",
+ "当てはまるタスクはありません": "No matching tasks",
+ "明日の予定": "Plan for tomorrow",
+ "＋ タスクを選ぶ": "+ Choose tasks",
+ "{md} に {who} が日誌の「明日の予定」に並べたタスク": "Added to \"Plan for tomorrow\" in the journal by {who} on {md}"
 }

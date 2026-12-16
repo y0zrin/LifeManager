@@ -45,16 +45,22 @@ export function md(s: string): string {
   return `${m}/${d}`;
 }
 
+/** タスクの帯の色（kind）と、状態の字（日誌の予定の行でも使う） */
+export function taskStatus(i: GitHubIssue): { kind: CalTask["kind"]; status: string } {
+  const st = i.labels.find((l) => l.name.startsWith("状態:"))?.name ?? "";
+  const kind: CalTask["kind"] =
+    i.state === "closed" ? "done" : st === "状態:進行中" ? "prog" : CHECK_STATES.has(st) ? "check" : st === "状態:ブロック" ? "block" : "todo";
+  const status = i.state === "closed" ? tr("完了") : st ? tr(st.replace("状態:", "")) : tr("状態なし");
+  return { kind, status };
+}
+
 /** ガントの日付があるタスク（閉じたものも。送っている途中の仮の Issue は出さない） */
 export function calendarTasks(issues: GitHubIssue[], me: string): CalTask[] {
   return issues.flatMap((i) => {
     if (isSending(i.number)) return [];
     const g = parseGanttDates(i.body);
     if (!g) return [];
-    const st = i.labels.find((l) => l.name.startsWith("状態:"))?.name ?? "";
-    const kind: CalTask["kind"] =
-      i.state === "closed" ? "done" : st === "状態:進行中" ? "prog" : CHECK_STATES.has(st) ? "check" : st === "状態:ブロック" ? "block" : "todo";
-    const status = i.state === "closed" ? tr("完了") : st ? tr(st.replace("状態:", "")) : tr("状態なし");
+    const { kind, status } = taskStatus(i);
     return [{ number: i.number, title: i.title, start: g.start, end: g.end, kind, status, mine: !!me && (i.assignees ?? []).some((a) => a.login === me) }];
   });
 }

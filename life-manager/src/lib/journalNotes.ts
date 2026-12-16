@@ -45,3 +45,34 @@ export function buildPersonNotes(note: string, plan: PlanItem[]): string {
   const list = plan.map((p) => `- [#${p.number}] ${p.title.replace(/\s+/g, " ").trim()}`.trimEnd()).join("\n");
   return text ? `${text}\n\n${PLAN_HEAD}\n${list}` : `${PLAN_HEAD}\n${list}`;
 }
+
+/** 選んだ日の前の日から、days 日前までの日付（新しい順。この PC の日付で） */
+export function planDays(date: string, days = 7): string[] {
+  const [y, m, d] = date.split("-").map(Number);
+  const out: string[] = [];
+  for (let back = 1; back <= days; back++) {
+    const day = new Date(y, m - 1, d - back);
+    out.push(`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`);
+  }
+  return out;
+}
+
+/** 前に決めた予定: どの日に、だれが、どのタスクを並べたか */
+export interface LatestPlans {
+  date: string;
+  people: { person: string; plan: PlanItem[] }[];
+}
+
+/**
+ * 選んだ日の前の 7 日のうち、予定のある最後の日の、全員の予定（4-44 #341）。
+ * notesOf は、その日の人のノート（読んでいない日は undefined）。予定のない日は飛ばす。なければ null
+ */
+export function latestPlans(date: string, notesOf: (day: string) => PersonNotes[] | undefined): LatestPlans | null {
+  for (const day of planDays(date)) {
+    const people = (notesOf(day) ?? [])
+      .map((n) => ({ person: n.person, plan: parsePersonNotes(n.body).plan }))
+      .filter((p) => p.plan.length > 0);
+    if (people.length > 0) return { date: day, people };
+  }
+  return null;
+}

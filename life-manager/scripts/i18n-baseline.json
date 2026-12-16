@@ -53,7 +53,9 @@
   "終えたタスク: ${}",
   "作ったメモ: ${}",
   "進行中: ${} 件",
+  "明日の予定: ${}",
   "## ノート",
+  "## 明日の予定",
   "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\"><title>日誌_${}</title><style>${}</style></head><body>${}</body></html>"
  ],
  "src/lib/estimate.ts": [

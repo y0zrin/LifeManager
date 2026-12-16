@@ -13,6 +13,8 @@ export interface JournalParts {
   memos: string[];
   /** 「## 統計」の「進行中: N」（なければ null） */
   inProgress: number | null;
+  /** 「## 明日の予定」の行（4-44 #341） */
+  plan: string[];
 }
 
 export interface DailyReportInput extends JournalParts {
@@ -42,7 +44,7 @@ function itemOf(line: string): string {
 
 /** 日誌の Markdown を、節ごとに読む */
 export function parseJournal(md: string): JournalParts {
-  const parts: JournalParts = { notes: "", closed: [], memos: [], inProgress: null };
+  const parts: JournalParts = { notes: "", closed: [], memos: [], inProgress: null, plan: [] };
   const notes: string[] = [];
   let section = "";
   for (const line of md.replace(/\r\n/g, "\n").split("\n")) {
@@ -58,6 +60,7 @@ export function parseJournal(md: string): JournalParts {
     if (!line.startsWith("- ") || line.trim() === "- なし") continue;
     if (section === "完了") parts.closed.push(itemOf(line));
     else if (section === "メモ") parts.memos.push(itemOf(line));
+    else if (section === "明日の予定") parts.plan.push(itemOf(line));
     else if (section === "統計") {
       const m = line.match(/^- 進行中: (\d+)/);
       if (m) parts.inProgress = Number(m[1]);
@@ -67,14 +70,15 @@ export function parseJournal(md: string): JournalParts {
   return parts;
 }
 
-/** 日報の文。ないもの（ノート・終えたタスク・メモ・進行中が 0）は行を出さない */
-export function buildDailyReport({ date, user, notes, closed, memos, inProgress }: DailyReportInput): string {
+/** 日報の文。ないもの（ノート・終えたタスク・メモ・進行中が 0・明日の予定）は行を出さない */
+export function buildDailyReport({ date, user, notes, closed, memos, inProgress, plan }: DailyReportInput): string {
   const lines = [`【日報】${dayLabel(date)} ${user}`.trimEnd()];
   const n = notes.trim();
   if (n) lines.push(n.includes("\n") ? `ノート:\n${n}` : `ノート: ${n}`);
   if (closed.length > 0) lines.push(`終えたタスク: ${closed.join("、")}`);
   if (memos.length > 0) lines.push(`作ったメモ: ${memos.join("、")}`);
   if (inProgress) lines.push(`進行中: ${inProgress} 件`);
+  if (plan.length > 0) lines.push(`明日の予定: ${plan.join("、")}`);
   return lines.join("\n");
 }
 
@@ -91,6 +95,22 @@ export function withNotes(md: string, notes: string): string {
   if (!text) return kept.join("\n");
   const at = kept.findIndex((l) => l.startsWith("## "));
   const block = ["## ノート", text, ""];
+  if (at < 0) return [...kept, "", ...block].join("\n");
+  return [...kept.slice(0, at), ...block, ...kept.slice(at)].join("\n");
+}
+
+/** 日誌の「## 明日の予定」を plan にする（空なら節ごと外す）。置き場所は「## ノート」のすぐ下（なければ最初の節の上。4-44 #341） */
+export function withPlan(md: string, plan: { number: number; title: string }[]): string {
+  const lines = md.replace(/\r\n/g, "\n").split("\n");
+  const kept: string[] = [];
+  let inPlan = false;
+  for (const line of lines) {
+    if (line.startsWith("## ")) inPlan = line.slice(3).trim() === "明日の予定";
+    if (!inPlan) kept.push(line);
+  }
+  if (plan.length === 0) return kept.join("\n");
+  const at = kept.findIndex((l) => l.startsWith("## ") && l.slice(3).trim() !== "ノート");
+  const block = ["## 明日の予定", ...plan.map((p) => `- [#${p.number}] ${p.title}`), ""];
   if (at < 0) return [...kept, "", ...block].join("\n");
   return [...kept.slice(0, at), ...block, ...kept.slice(at)].join("\n");
 }

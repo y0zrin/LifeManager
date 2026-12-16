@@ -1361,7 +1361,7 @@ function Workspace({
   );
 
   // プルが止まったとき（4-47 の続き）: 止まったファイルと、退避してからプル・先にコミット
-  const pullStopBanner = desk && actions.pullStop && changeCount > 0 && (
+  const pullStopBanner = desk && actions.pullStop && (
     <div className="w-banner warn">
       <span>
         <b>{tr("プルが止まりました。この PC で変えたファイルを、GitHub の変更が上書きしてしまうので、git が止めました")}</b>{" "}

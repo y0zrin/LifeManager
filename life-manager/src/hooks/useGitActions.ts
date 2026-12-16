@@ -66,7 +66,7 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
   const blockedNotice: GitExecOptions["failNotice"] = (message) => {
     const files = git.pullBlockedFiles(message);
     if (files === null) return undefined;
-    setPullStop({ folder: g.folder ?? "", files });
+    setPullStop({ folder: g.folder ?? "", branch, files });
     return {
       text: tr("プルが止まりました。この PC で変えたファイルを、GitHub の変更が上書きしてしまうので、git が止めました"),
       output: files.join(listSep()) || undefined,
@@ -83,8 +83,8 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
     popPending.current = { folder, message, files, seen: false };
     return true;
   }
-  // プルが止まったときのファイル（作業をするの帯に出す。次にプルするまで覚える。4-46 #350）
-  const [pullStop, setPullStop] = useState<{ folder: string; files: string[] } | null>(null);
+  // プルが止まったときのブランチとファイル（作業をするの帯に出す。次にプルするまで覚える。4-46 #350）
+  const [pullStop, setPullStop] = useState<{ folder: string; branch: string; files: string[] } | null>(null);
 
   /**
    * 変更を退避してからプルし、退避を戻す（git stash push -u → git pull → git stash pop。4-47 #351）。
@@ -918,8 +918,11 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
     createBranch,
     createBranchNow,
     stashThenPull,
-    // プルが止まったときのファイル（今のフォルダのものだけ）
-    pullStop: pullStop && pullStop.folder === g.folder ? pullStop.files : null,
+    // プルが止まったときのファイル（今のフォルダとブランチで、止まったファイルがまだ変わっているときだけ）
+    pullStop:
+      pullStop && pullStop.folder === g.folder && pullStop.branch === branch && st?.files.some((f) => pullStop.files.includes(f.path))
+        ? pullStop.files
+        : null,
     tag,
     stash,
     stashPop,

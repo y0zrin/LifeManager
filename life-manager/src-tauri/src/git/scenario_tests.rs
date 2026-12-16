@@ -548,6 +548,41 @@ fn pull_stopped_by_untracked_file_then_stash_pull_pop_keeps_the_entry() {
     assert_eq!(read(&t.b, "stage.csv"), "slime,120,400\n");
 }
 
+// 作業をするの札（4-46 #350）: 日本語の名前のブランチを離れるときに「ブランチ の作業中」で退避し、
+// 戻ったときに、その退避を見つけて戻す。画面は %gs が「On ブランチ: 印」とそのまま一致するもので探す
+#[test]
+fn work_chip_stash_is_found_by_its_exact_message_and_popped_on_return() {
+    let t = team("work-chip");
+    let jump = "プレイヤーのジャンプを作る";
+    let sound = "ジャンプの効果音";
+    block(git_switch(s(&t.a), jump.into(), true, None)).unwrap();
+    write(&t.a, "shared.txt", "一行目\nジャンプを高く\n三行目\n");
+    write(&t.a, "jump.wav", "音\n");
+
+    // 離れる: 退避してから、ほかの作業のブランチを作る
+    let mark = format!("{} の作業中", jump);
+    block(git_stash_push(s(&t.a), mark.clone())).unwrap();
+    block(git_switch(s(&t.a), sound.into(), true, Some("main".into()))).unwrap();
+    // 4-47 の退避（プルの前の変更）も、同じブランチにある
+    write(&t.a, "sound.txt", "効果音\n");
+    block(git_stash_push(s(&t.a), "プルの前の変更".into())).unwrap();
+    let stashes = list_stashes(&t.a).unwrap();
+    let want = format!("On {}: {}", jump, mark);
+    let found: Vec<_> = stashes.iter().filter(|e| e.message == want).collect();
+    assert_eq!(found.len(), 1, "{:?}", stashes.iter().map(|e| &e.message).collect::<Vec<_>>());
+    assert!(stashes.iter().any(|e| e.message == format!("On {}: プルの前の変更", sound)));
+
+    // 戻る: 切り替えてから、見つけた番号の退避を戻す
+    block(git_switch(s(&t.a), jump.into(), false, None)).unwrap();
+    let index = list_stashes(&t.a).unwrap().iter().find(|e| e.message == want).unwrap().index;
+    block(git_stash_pop(s(&t.a), index)).unwrap();
+    assert_eq!(read(&t.a, "shared.txt"), "一行目\nジャンプを高く\n三行目\n");
+    assert_eq!(read(&t.a, "jump.wav"), "音\n");
+    let left = list_stashes(&t.a).unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].message, format!("On {}: プルの前の変更", sound));
+}
+
 // ---------------------------------------------------------------- ブランチ・タグ・取り消し
 
 #[test]

@@ -527,12 +527,10 @@
  "{0}ができません。消されたか、見る権限がないため見つかりません": "Error while {0}: not found. It was deleted, or you don't have permission to see it",
  "{0}ができませんでした: {1}": "Error while {0}: {1}",
  "{0}ができません（権限がありません）: {1}": "No permission for {0}: {1}",
- "{0}のジャーナルが見つかりません": "Journal for {0} not found",
  "{0}のジャーナルが見つかりません。先に生成してください。": "Journal for {0} not found. Generate it first.",
  "{0}の一覧を読めませんでした": "Couldn't read the {0} list",
  "{0}の保存": "the changes to {0}",
  "{0}の日誌が GitHub にありません": "The journal for {0} isn't on GitHub",
- "{0}の日誌はつながったら作ります": "The journal for {0} will be created once connected",
  "{0}を保存しました": "{0} saved",
  "{0}を保存しました{1}": "{0} saved{1}",
  "{0}を変える": "Change {0}",
@@ -627,7 +625,6 @@
   "one": "Added {count} commit",
   "other": "Added {count} commits"
  },
- "{date}のジャーナルを生成しました": "Generated the journal for {date}",
  "{date}のノートを保存しました{v}": "Saved notes for {date}{v}",
  "{date}（{days} 日超過）": {
   "one": "{date} ({days} day overdue)",
@@ -1461,7 +1458,6 @@
   "other": "Plans for this day <0>{planCount} items</0>"
  },
  "この日の予定はありません": "Nothing planned for this day",
- "この日の日誌はまだありません": "No journal for this day yet",
  "この日程で決める": "Confirm this schedule",
  "この画面の説明（マニュアル）": "Help for this screen (manual)",
  "この画面（{currentLabel}）の説明を、マニュアルで開きます（F1）": "Open the manual for this screen ({currentLabel}) (F1)",
@@ -1518,7 +1514,6 @@
  "だれもいない": "No one",
  "つないで送る": "Connect and push",
  "つながったか確かめる": "Check connection",
- "つながっていないので、{date}のジャーナルはつながったら作ります": "Not connected, so the journal for {date} will be created once connected",
  "つながっていないので、変更の履歴は出せません（コメントは出せます）": "Not connected, so the change history can't be shown (comments can)",
  "つながり": "Links",
  "つながるコミット {length}:": "Linked commits ({length}):",
@@ -1813,7 +1808,6 @@
  "サイドバーを固定する（Ctrl+B）": "Pin the sidebar (Ctrl+B)",
  "サブイシュー（子の Issue）{total} 件のうち {completed} 件が完了": "Sub-issues (child Issues): {completed} of {total} done",
  "シェル": "Shell",
- "ジャーナル生成エラー: ": "Journal generation error: ",
  "ジョブはまだありません（順番待ちなど）。": "No jobs yet (they may be waiting in the queue).",
  "ジョブを読み込んでいます…": "Loading jobs…",
  "ジョブを読むこと": "reading jobs",
@@ -3009,7 +3003,6 @@
  "日誌と設定": "Journal and settings",
  "日誌のノートの保存": "the journal notes",
  "日誌の作成": "the new journal",
- "日誌を作る": "Create journal",
  "日（1-31）": "Day (1-31)",
  "早めに": "Soon",
  "昇華": "Promote",
@@ -3830,12 +3823,10 @@
  "並び・まとめる・保存した見方": "Sort, group and saved views",
  "見方": "View",
  "検索": "Search",
- "1.1 より前に、チームで 1 つのノートとして書いたもの": "Written before 1.1 as one shared note for the whole team",
  "この日のノートはありません": "No notes for this day",
  "完了 <0>{n}</0>": "Done <0>{n}</0>",
  "メモ <0>{n}</0>": "Memos <0>{n}</0>",
  "だれの日誌か": "Whose journal",
- "チーム全体の日誌": "Journal for the whole team",
  "{login} の日誌": "Journal for {login}",
  "ログインしている人が分からないため、ノートを保存できません": "Can't save the notes because the signed-in user is unknown",
  "{0} の日誌のノート": "Notes in the journal for {0}",
@@ -3844,5 +3835,5 @@
  "当てはまるタスクはありません": "No matching tasks",
  "明日の予定": "Plan for tomorrow",
  "＋ タスクを選ぶ": "+ Choose tasks",
- "{md} に {who} が日誌の「明日の予定」に並べたタスク": "Added to \"Plan for tomorrow\" in the journal by {who} on {md}"
+ "{md} の日誌の「明日の予定」に並べたタスク": "Added to \"Plan for tomorrow\" in the journal for {md}"
 }

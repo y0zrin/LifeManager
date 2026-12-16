@@ -96,22 +96,6 @@ impl GitHubClient {
         return only_issues(self.get_all_pages(&url).await?);
     }
 
-    /// 指定ラベル付きのIssueのみ取得
-    pub async fn list_issues_by_label(
-        &self,
-        owner: &str,
-        repo: &str,
-        state: &str,
-        label: &str,
-    ) -> Result<String, String> {
-        let encoded_label = urlencoding::encode(label);
-        let url = format!(
-            "{}/repos/{}/{}/issues?state={}&labels={}&per_page=100",
-            BASE_URL, owner, repo, state, encoded_label
-        );
-        return only_issues(self.get_all_pages(&url).await?);
-    }
-
     /// since(ISO 8601)以降に更新されたIssueのみ取得
     pub async fn list_issues_since(
         &self,
@@ -435,6 +419,25 @@ impl GitHubClient {
             Err(e) if e.starts_with("HTTP 404") => Ok(Vec::new()),
             Err(e) => Err(e),
         }
+    }
+
+    /// フォルダの下のファイルを、下のフォルダまで全部（フォルダからの道筋と大きさ。フォルダがなければ空。4-45 #345）。
+    /// 親のフォルダの一覧でフォルダの木の sha を探し、git の木を 1 回で読む（フォルダごとに一覧を読まない）
+    pub async fn list_tree(&self, owner: &str, repo: &str, dir: &str) -> Result<Vec<(String, u64)>, String> {
+        let (parent, name) = dir.rsplit_once('/').unwrap_or(("", dir));
+        let url = if parent.is_empty() {
+            format!("{}/repos/{}/{}/contents", BASE_URL, owner, repo)
+        } else {
+            format!("{}/repos/{}/{}/contents/{}", BASE_URL, owner, repo, parent)
+        };
+        let listing = match self.get(&url).await {
+            Ok(resp) => resp,
+            Err(e) if e.starts_with("HTTP 404") => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        let Some(sha) = dir_sha(&listing, name) else { return Ok(Vec::new()) };
+        let tree = self.get(&format!("{}/repos/{}/{}/git/trees/{}?recursive=1", BASE_URL, owner, repo, sha)).await?;
+        return Ok(tree_files(&tree));
     }
 
     /// ファイルの中身（テキスト）
@@ -1406,6 +1409,27 @@ impl GitHubClient {
     }
 }
 
+/// フォルダの一覧（Contents API）から、name のフォルダの木の sha
+fn dir_sha(listing: &str, name: &str) -> Option<String> {
+    let json: serde_json::Value = serde_json::from_str(listing).ok()?;
+    let entry = json.as_array()?.iter().find(|x| x["name"].as_str() == Some(name) && x["type"].as_str() == Some("dir"))?;
+    return entry["sha"].as_str().map(String::from);
+}
+
+/// git の木（recursive）のファイルの道筋と大きさ（フォルダは入れない）
+fn tree_files(tree: &str) -> Vec<(String, u64)> {
+    let json: serde_json::Value = serde_json::from_str(tree).unwrap_or(serde_json::Value::Null);
+    return json["tree"]
+        .as_array()
+        .map(|xs| {
+            xs.iter()
+                .filter(|x| x["type"].as_str() == Some("blob"))
+                .filter_map(|x| Some((x["path"].as_str()?.to_string(), x["size"].as_u64().unwrap_or(0))))
+                .collect()
+        })
+        .unwrap_or_default();
+}
+
 /// 開いているマイルストーンの一覧の最初のページ（100 件ずつ）
 fn milestones_url(owner: &str, repo: &str) -> String {
     return format!("{}/repos/{}/{}/milestones?state=open&per_page=100", BASE_URL, owner, repo);
@@ -1441,6 +1465,21 @@ mod count_tests {
     fn broken_link_header_is_none_not_a_panic() {
         assert_eq!(GitHubClient::parse_last_page(r#"> rel="last" <https://api.github.com/x?page=3"#), None);
         assert_eq!(GitHubClient::parse_last_page(r#"<https://api.github.com/x>; rel="last""#), None);
+    }
+}
+
+#[cfg(test)]
+mod tree_tests {
+    // 4-45 #345: 日誌のフォルダの木を 1 回で読む
+    #[test]
+    fn files_under_a_folder_come_from_its_git_tree() {
+        let listing = r#"[{"name":"journal.md","type":"file","sha":"f1"},{"name":"journal","type":"dir","sha":"t1"}]"#;
+        assert_eq!(super::dir_sha(listing, "journal").as_deref(), Some("t1"));
+        assert_eq!(super::dir_sha(listing, "config"), None);
+        assert_eq!(super::dir_sha("{}", "journal"), None);
+        let tree = r#"{"sha":"t1","tree":[{"path":"2026-12-16","type":"tree"},{"path":"2026-12-16/taro.md","type":"blob","size":12},{"path":"2026-12-16.md","type":"blob","size":0}],"truncated":false}"#;
+        assert_eq!(super::tree_files(tree), vec![("2026-12-16/taro.md".to_string(), 12), ("2026-12-16.md".to_string(), 0)]);
+        assert!(super::tree_files("not json").is_empty());
     }
 }
 

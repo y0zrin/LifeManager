@@ -403,10 +403,8 @@ async fn send(client: &GitHubClient, owner: &str, repo: &str, op: &Op, known_id:
         Op::SaveJournalNotes { date, notes, base, person: None, .. } => {
             send_journal_notes(client, owner, repo, date, notes, base.as_deref()).await
         }
-        Op::GenerateJournal { date, .. } => match generator::generate_journal(client, owner, repo, date).await {
-            Ok(md) => Outcome::Done(Done { reads: vec![(format!("journal:{}", date), md)], ..Default::default() }),
-            Err(e) => classify(e),
-        },
+        // 4-45 #345 より前の版が並べた「日誌を作る」。チーム全体の日誌はもう作らないので、何もせずに済ませる
+        Op::GenerateJournal { .. } => Outcome::Done(Done::default()),
         Op::CreateMilestone { temp, title, description, due_on, .. } => {
             match client.create_milestone(owner, repo, title, description, due_on.clone().filter(|d| !d.is_empty())).await {
                 Ok(json) => {

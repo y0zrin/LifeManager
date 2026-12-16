@@ -223,7 +223,6 @@ pub enum Done<'a> {
     MilestoneClosed(&'a str),
     MilestoneReopened(&'a str),
     Config(&'a str),
-    Journal(&'a str),
     JournalNotes(&'a str),
     /// GitHub へ移した（owner/repo。4-9 #163）
     Migrated(&'a str),
@@ -254,7 +253,6 @@ pub fn says(done: &Done) -> String {
         Done::MilestoneClosed(title) => format!("マイルストーン {} を閉じた", title),
         Done::MilestoneReopened(title) => format!("マイルストーン {} を開き直した", title),
         Done::Config(label) => format!("{}を変えた", label),
-        Done::Journal(date) => format!("{} の日誌を作った", date),
         Done::JournalNotes(date) => format!("{} のノートを書いた", date),
         Done::Migrated(target) => format!("GitHub の {} へ移した", target),
     };

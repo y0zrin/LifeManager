@@ -25182,10 +25182,6 @@ button.jv-plan:hover {
   font-weight: 700;
 }
 
-.jv-card-old .jv-card-head {
-  color: var(--text-muted);
-}
-
 .jv-part {
   margin-top: 10px;
 }
@@ -25307,13 +25303,7 @@ button.jv-plan:hover {
   line-height: 14px;
 }
 
-/* 前に決めた予定の行（並べた人の顔を先頭に） */
-.jv-plan-who {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-}
-
+/* 前に決めた予定の行（閉じたものは ✓） */
 .jv-plan .ok {
   flex: none;
   width: 14px;

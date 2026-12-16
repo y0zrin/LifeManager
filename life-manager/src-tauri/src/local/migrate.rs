@@ -48,7 +48,7 @@ pub fn plan(p: &LocalProject) -> Plan {
         milestones: meta::milestones(p).len(),
         tasks: all.len(),
         comments,
-        journals: journal::dates(p).len(),
+        journals: journal_dates(p).len(),
     };
 }
 
@@ -648,13 +648,17 @@ fn person_files_for_github(p: &LocalProject, date: &str, login: &str, map: &BTre
     return files;
 }
 
-/// リポジトリに置く日誌と設定のファイル（ノートは人ごとのファイルにし、#番号は新しい番号に）
+/// 日誌を書いた日（人のノートがある日。4-45 #345 から、チーム全体の日誌 journal/日付.md は移さない）
+fn journal_dates(p: &LocalProject) -> Vec<String> {
+    let mut dates: Vec<String> = journal::days(p).into_iter().map(|d| d.date).collect();
+    dates.dedup();
+    return dates;
+}
+
+/// リポジトリに置く日誌と設定のファイル（日誌は人ごとのノートのファイルだけ。#番号は新しい番号に）
 pub fn files_for_github(p: &LocalProject, map: &BTreeMap<i64, i64>, login: &str) -> Vec<(String, String)> {
     let mut files = Vec::new();
-    for date in journal::dates(p) {
-        let path = format!("journal/{}.md", date);
-        let Some(md) = p.read_text(&path).ok().flatten() else { continue };
-        files.push((path, rewrite_numbers(&md, map)));
+    for date in journal_dates(p) {
         files.extend(person_files_for_github(p, &date, login, map));
     }
     let mut paths: Vec<&str> = config::KINDS.iter().map(|k| k.path).collect();
@@ -1145,9 +1149,7 @@ mod tests {
         close(&p, 2, "completed", None);
         close(&p, 3, "not_planned", None);
         close(&p, 5, "duplicate", Some(2));
-        let jst = chrono::FixedOffset::east_opt(9 * 3600).unwrap();
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-        journal::generate_in(&p, &today, &jst).unwrap();
         journal::save_notes(&p, &today, "#1 を進めた").unwrap();
         let reminder = r#"[{"issue_number":3,"title":"効果音","datetime":"2026-10-03T09:00","channels":["os"]}]"#;
         super::super::config::save(&p, "reminders", reminder).unwrap();
@@ -1291,8 +1293,7 @@ mod tests {
         assert_eq!(commits.len(), 1);
         let files: BTreeMap<String, String> = commits[0].0.iter().cloned().collect();
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-        let journal_md = &files[&format!("journal/{}.md", today)];
-        assert!(!journal_md.contains("## ノート"), "{}", journal_md);
+        assert!(!files.contains_key(&format!("journal/{}.md", today)));
         assert_eq!(files[&format!("journal/{}/y0zrin.md", today)], "#3 を進めた\n");
         assert!(files["config/reminders.yaml"].contains("issue_number: 5"), "{}", files["config/reminders.yaml"]);
         // 移したあとは読むだけ。データのフォルダは消さない

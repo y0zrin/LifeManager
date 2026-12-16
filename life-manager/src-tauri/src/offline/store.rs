@@ -98,7 +98,8 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<String>,
     },
-    /// 日誌を作る（つながらなかった日の分を、つながってから作る）
+    /// 日誌を作る（4-45 #345 より前の版が、つながらなかった日の分を並べたもの。
+    /// チーム全体の日誌はもう作らないので、送るときは何もせずに済ませる。前の写しを読めるように形は残す）
     GenerateJournal { date: String, at: String },
     /// マイルストーンを作る。仮の番号（-1, -2, …）は Issue の仮の番号とは別に数える（#272）
     CreateMilestone {
@@ -652,14 +653,6 @@ pub fn pending_config(store: &RepoStore, key: &str) -> Option<String> {
     })
 }
 
-/// 送信待ちの日誌のノート
-pub fn pending_journal_notes(store: &RepoStore, date: &str) -> Option<String> {
-    store.outbox.iter().rev().find_map(|op| match op {
-        Op::SaveJournalNotes { date: d, notes, person: None, .. } if d == date => Some(notes.clone()),
-        _ => None,
-    })
-}
-
 /// まだ送っていない、その人のノート（4-43 #340）
 pub fn pending_person_notes(store: &RepoStore, date: &str, person: &str) -> Option<String> {
     store.outbox.iter().rev().find_map(|op| match op {
@@ -681,21 +674,17 @@ pub fn pending_people_notes(store: &RepoStore, date: &str) -> Vec<(String, Strin
     found
 }
 
-/// つながったら作る日誌か
-pub fn pending_journal_generation(store: &RepoStore, date: &str) -> bool {
-    store.outbox.iter().any(|op| matches!(op, Op::GenerateJournal { date: d, .. } if d == date))
-}
-
-/// 送信待ちの日誌の日（つながったら作る日誌・まだ送っていないノート）
-pub fn pending_journal_dates(store: &RepoStore) -> Vec<String> {
-    store
-        .outbox
-        .iter()
-        .filter_map(|op| match op {
-            Op::GenerateJournal { date, .. } | Op::SaveJournalNotes { date, .. } => Some(date.clone()),
-            _ => None,
-        })
-        .collect()
+/// まだ送っていない人のノートの、日と人（日と人ごとに新しいもの。日誌のカレンダーの 📓。4-45 #345）
+pub fn pending_notes_days(store: &RepoStore) -> Vec<(String, String, String)> {
+    let mut found: Vec<(String, String, String)> = Vec::new();
+    for op in store.outbox.iter().rev() {
+        if let Op::SaveJournalNotes { date, notes, person: Some(p), .. } = op {
+            if !found.iter().any(|(d, q, _)| d == date && q == p) {
+                found.push((date.clone(), p.clone(), notes.clone()));
+            }
+        }
+    }
+    found
 }
 
 fn find_issue(store: &RepoStore, number: i64) -> Option<Value> {
@@ -937,7 +926,6 @@ pub fn enqueue_update_milestone(
     }
 }
 
-/// つながったら日誌を作る
 /// 子にする・子から外すを送信待ちに並べる（#273）。重ねたあとの子を返す（画面は _pending で「未送信」を出す）
 pub fn enqueue_sub_issue(store: &mut RepoStore, parent: i64, child: i64, linked: bool, replace_parent: bool) -> Value {
     let at = now();
@@ -949,12 +937,6 @@ pub fn enqueue_sub_issue(store: &mut RepoStore, parent: i64, child: i64, linked:
     let mut view = find_issue(store, child).unwrap_or_else(|| json!({ "number": child }));
     view["_pending"] = json!(true);
     view
-}
-
-pub fn enqueue_generate_journal(store: &mut RepoStore, date: &str) {
-    if !pending_journal_generation(store, date) {
-        store.outbox.push(Op::GenerateJournal { date: date.to_string(), at: now() });
-    }
 }
 
 // --- GitHub に送れたとき、手元の写しも新しくする ---
@@ -1225,7 +1207,10 @@ mod tests {
         assert!(matches!(&store.outbox[0], Op::SaveJournalNotes { notes, base: Some(b), person: Some(p), .. } if notes == "二回目" && b == "前" && p == "taro"));
         assert_eq!(pending_person_notes(&store, "2026-12-16", "taro").as_deref(), Some("二回目"));
         assert_eq!(pending_person_notes(&store, "2026-12-17", "taro"), None);
-        assert_eq!(pending_journal_notes(&store, "2026-12-16").as_deref(), Some("古い形"));
+        // 4-45 #345: 📓 の日に足すのは、人のノートだけ
+        let mut days = pending_notes_days(&store);
+        days.sort();
+        assert_eq!(days.iter().map(|(d, p, n)| format!("{} {} {}", d, p, n)).collect::<Vec<_>>(), vec!["2026-12-16 hana はな", "2026-12-16 taro 二回目"]);
         let mut people = pending_people_notes(&store, "2026-12-16");
         people.sort();
         assert_eq!(people, vec![("hana".to_string(), "はな".to_string()), ("taro".to_string(), "二回目".to_string())]);
@@ -1379,7 +1364,8 @@ mod tests {
         let mut store = store_with(json!([{ "number": 5, "title": "牛乳", "state": "open", "labels": [], "comments": 0 }]));
         enqueue_update(&mut store, 5, Changes { body: Some("- [x] 牛乳".into()), state: Some("closed".into()), ..Default::default() }, None);
         enqueue_comment(&mut store, 5, "買った".into(), &json!({ "login": "y0zrin" }), None);
-        enqueue_generate_journal(&mut store, "2026-09-27");
+        // 前の版で並べた「日誌を作る」も、送信待ちの一覧に出る
+        store.outbox.push(Op::GenerateJournal { date: "2026-09-27".into(), at: now() });
         let items = pending_items(&store);
         assert_eq!(items[0].action, "本文を変える、閉じる");
         assert_eq!(items[1].title, "牛乳");

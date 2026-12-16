@@ -16,15 +16,23 @@ export function isMemo(issue: GitHubIssue): boolean {
 
 /**
  * その人の、その日の動き。done は、担当に login がいて、その日（この PC の時刻）に閉じたタスク（メモは除く）。
- * memos は、その人がその日に作った 種別:メモ。どちらも番号の順
+ * memos は、その人がその日に作った 種別:メモ。どちらも番号の順。
+ * login が null なら人で絞らない（ローカルのプロジェクトは使う人が 1 人で、担当を付けないことが多いので、その日のもの全部。4-45 #345）
  */
-export function memberDay(open: GitHubIssue[], closed: GitHubIssue[], login: string, date: string): { done: GitHubIssue[]; memos: GitHubIssue[] } {
+export function memberDay(open: GitHubIssue[], closed: GitHubIssue[], login: string | null, date: string): { done: GitHubIssue[]; memos: GitHubIssue[] } {
   const all = new Map<number, GitHubIssue>();
   for (const issue of [...open, ...closed]) all.set(issue.number, issue);
   const list = [...all.values()].sort((a, b) => a.number - b.number);
   const done = list.filter(
-    (i) => i.state === "closed" && localDay(i.closed_at) === date && !isMemo(i) && i.assignees.some((a) => a.login === login),
+    (i) => i.state === "closed" && localDay(i.closed_at) === date && !isMemo(i) && (login === null || i.assignees.some((a) => a.login === login)),
   );
-  const memos = list.filter((i) => isMemo(i) && localDay(i.created_at) === date && i.user?.login === login);
+  const memos = list.filter((i) => isMemo(i) && localDay(i.created_at) === date && (login === null || i.user?.login === login));
   return { done, memos };
+}
+
+/** 進行中のタスクの数（開いていて 状態:進行中 のもの。login があれば、その人の担当だけ。日報の「進行中」。4-45 #345） */
+export function inProgressCount(open: GitHubIssue[], login: string | null): number {
+  return open.filter(
+    (i) => i.state === "open" && i.labels.some((l) => l.name === "状態:進行中") && (login === null || i.assignees.some((a) => a.login === login)),
+  ).length;
 }

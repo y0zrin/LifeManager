@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { memberDay } from "./journalMembers";
+import { inProgressCount, memberDay } from "./journalMembers";
 import type { GitHubIssue } from "./types";
 
 /** この PC の時刻で、その日のある時刻（ISO） */
@@ -52,5 +52,19 @@ describe("memberDay", () => {
   it("メモは、その人がその日に作ったものだけ", () => {
     expect(memberDay(open, closed, "hana", "2026-12-16").memos.map((i) => i.number)).toEqual([6]);
     expect(memberDay(open, closed, "taro", "2026-12-16").memos.map((i) => i.number)).toEqual([7]);
+  });
+
+  // 4-45 #345: ローカルのプロジェクト（人で絞らない）は、その日のもの全部
+  it("人を決めなければ、その日に閉じたタスクと作ったメモの全部", () => {
+    const day = memberDay(open, [...closed, issue(10, { closed_at: at("2026-12-16", 12) })], null, "2026-12-16");
+    expect(day.done.map((i) => i.number)).toEqual([1, 2, 4, 10]);
+    expect(day.memos.map((i) => i.number)).toEqual([6, 7]);
+  });
+
+  it("進行中の数は、開いていて 状態:進行中 のもの（人を決めれば、その人の担当だけ）", () => {
+    const doing = (n: number, who: string[]) => ({ ...issue(n, { who }), labels: [{ name: "状態:進行中", color: "" }] }) as GitHubIssue;
+    const list = [doing(11, ["hana"]), doing(12, ["taro"]), doing(13, []), issue(14, { who: ["hana"] })];
+    expect(inProgressCount(list, "hana")).toBe(1);
+    expect(inProgressCount(list, null)).toBe(3);
   });
 });

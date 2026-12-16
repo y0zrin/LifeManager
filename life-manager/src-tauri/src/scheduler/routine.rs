@@ -258,10 +258,6 @@ fn ready_to_run() -> bool {
     };
 }
 
-// 日次ジャーナル自動生成の時刻（23:59）
-const JOURNAL_HOUR: u32 = 23;
-const JOURNAL_MINUTE: u32 = 59;
-
 async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
     // 使っているトークンと、そのクライアント（プロジェクトの切り替え・トークンの入れ替え・ログアウトに、毎回合わせる）
     let mut current: Option<(String, GitHubClient)> = None;
@@ -537,15 +533,6 @@ async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
             }
         }
 
-        // 日次ジャーナル自動生成（23:59に実行）
-        if now.hour() == JOURNAL_HOUR && now.minute() == JOURNAL_MINUTE {
-            let date_str = now.format("%Y-%m-%d").to_string();
-            match data::generate_journal(&app, b, &owner, &repo, &date_str).await {
-                Ok(result) if result.pending => eprintln!("つながらないため、日次ジャーナルはつながってから作ります: {}", date_str),
-                Ok(_) => eprintln!("日次ジャーナルを生成しました: {}", date_str),
-                Err(e) => eprintln!("日次ジャーナル生成エラー: {}", e),
-            }
-        }
     }
 }
 

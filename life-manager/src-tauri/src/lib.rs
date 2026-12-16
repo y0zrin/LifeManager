@@ -1307,41 +1307,16 @@ async fn save_routines(
 
 // --- ジャーナル ---
 
-/// つながらないときは、つながってから作る（pending: true）
+/// 日誌を書いた日と人（日誌のカレンダーの 📓。4-45 #345）
 #[tauri::command]
-async fn generate_journal(
+async fn list_journal_days(
     app: tauri::AppHandle,
     state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
     owner: String,
     repo: String,
-    date: String,
-) -> Result<offline::JournalResult, String> {
+) -> Result<Vec<journal::generator::JournalDay>, String> {
     let b = data::backend_for(&app, &state, &owner, &repo).await?;
-    return data::generate_journal(&app, &b, &owner, &repo, &date).await;
-}
-
-#[tauri::command]
-async fn get_journal(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
-    owner: String,
-    repo: String,
-    date: String,
-) -> Result<String, String> {
-    let b = data::backend_for(&app, &state, &owner, &repo).await?;
-    return data::get_journal(&app, &b, &owner, &repo, &date).await;
-}
-
-/// 日誌がある日（YYYY-MM-DD。日誌のカレンダーの 📓）
-#[tauri::command]
-async fn list_journal_dates(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
-    owner: String,
-    repo: String,
-) -> Result<Vec<String>, String> {
-    let b = data::backend_for(&app, &state, &owner, &repo).await?;
-    return data::list_journal_dates(&app, &b, &owner, &repo).await;
+    return data::list_journal_days(&app, &b, &owner, &repo).await;
 }
 
 /// その日の、人のノート（4-43 #340）
@@ -1730,9 +1705,7 @@ pub fn run() {
             resolve_conflict,
             get_routines,
             save_routines,
-            generate_journal,
-            get_journal,
-            list_journal_dates,
+            list_journal_days,
             get_journal_notes,
             save_journal_notes,
             send_notification,

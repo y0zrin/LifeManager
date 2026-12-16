@@ -3,16 +3,18 @@
 
 /** 全体でかける長さの目安（ミリ秒） */
 export const POP_TOTAL = 1100;
-/** 1 つずつの間（ミリ秒）の上と下。少ないときはゆっくり、多いときは詰める */
+/**
+ * 1 つずつの間（ミリ秒）の上。少ないときはゆっくり、多いときは詰めて、全体が POP_TOTAL をこえないようにする
+ * （前は下を 28 ミリ秒にしていたので、全体図で 65 行見えていると 1.8 秒かかった。6-7 #361）
+ */
 export const POP_STEP_MAX = 90;
-export const POP_STEP_MIN = 28;
 /** 1 つが出る動き（はずむ）の長さ。App.css の pop-bounce・o-pop と同じ */
 export const POP_DURATION = 420;
 
 /** count 個を順に出すときの、1 つずつの間 */
 export function popStep(count: number): number {
   if (count <= 1) return 0;
-  return Math.min(POP_STEP_MAX, Math.max(POP_STEP_MIN, POP_TOTAL / (count - 1)));
+  return Math.min(POP_STEP_MAX, POP_TOTAL / (count - 1));
 }
 
 /** 上から row 番目の行の、下からの順（見えている行は first〜last）。見えていない行は -1（動かさない） */

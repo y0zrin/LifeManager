@@ -1,6 +1,6 @@
 //! 日誌とノート（1.1 の詳細設計 2.9・4-5 #160）。
 //! 日誌（journal/日付.md）は 1.0 と同じ形で、アプリが作る。「## ノート」は書かず、ノートは人ごとに journal/日付/人.md に置く。
-//! 読むときに、使う人のノートを日誌の「## ノート」（完了の上）に入れて返す
+//! ノートは日誌に入れずに、人ごとに返す（画面が人ごとの札で出す。4-43 #340）
 use super::record::{self, Done};
 use super::{comments, tasks, LocalProject};
 use crate::journal::generator;
@@ -31,7 +31,7 @@ fn has_label(issue: &Value, name: &str) -> bool {
     return issue["labels"].as_array().map(|ls| ls.iter().any(|l| l["name"].as_str() == Some(name))).unwrap_or(false);
 }
 
-/// その日の日誌を作る（この PC の時刻帯で区切る）。作ったあとの日誌（ノートを入れたもの）を返す
+/// その日の日誌を作る（この PC の時刻帯で区切る）。作ったあとの日誌を返す
 pub fn generate(p: &LocalProject, date: &str) -> Result<String, String> {
     return generate_in(p, date, &chrono::Local);
 }
@@ -52,22 +52,11 @@ pub fn generate_in<Tz: chrono::TimeZone>(p: &LocalProject, date: &str, tz: &Tz) 
     return get(p, date);
 }
 
-/// 使う人のノート（なければ空）
-fn notes(p: &LocalProject, date: &str) -> String {
-    let rel = notes_path(date, &tasks::person(p));
-    return match p.read_text(&rel) {
-        Ok(text) => text.unwrap_or_default(),
-        Err(e) => {
-            p.broken(&rel, &e);
-            String::new()
-        }
-    };
-}
-
-/// その日の、みんなのノート（GitHub へ移すとき。4-9 #163）。1 人なら、そのまま。2 人以上なら、人の名前の見出しを付けて並べる
-pub fn all_notes(p: &LocalProject, date: &str) -> String {
-    let dir = p.path(&format!("journal/{}", date));
-    let Ok(entries) = std::fs::read_dir(&dir) else { return String::new() };
+/// その日の、人のノート（journal/日付/人.md。名前の順。空のものは除く）。
+/// 使う人のファイルは、ファイルの名前ではなく、使う人の名前で返す（画面が自分の札を見分けるため。4-43 #340）
+pub fn list_notes(p: &LocalProject, date: &str) -> Result<Vec<generator::PersonNotes>, String> {
+    day_of(date)?;
+    let Ok(entries) = std::fs::read_dir(p.path(&format!("journal/{}", date))) else { return Ok(Vec::new()) };
     let mut names: Vec<String> = entries
         .flatten()
         .filter(|e| e.path().is_file())
@@ -75,34 +64,38 @@ pub fn all_notes(p: &LocalProject, date: &str) -> String {
         .filter(|n| n.ends_with(".md"))
         .collect();
     names.sort();
-    let notes: Vec<(String, String)> = names
-        .iter()
-        .filter_map(|n| {
-            let text = p.read_text(&format!("journal/{}/{}", date, n)).ok().flatten()?;
-            let text = text.trim().to_string();
-            return if text.is_empty() { None } else { Some((n.trim_end_matches(".md").to_string(), text)) };
-        })
-        .collect();
-    if notes.len() == 1 {
-        return notes[0].1.clone();
+    let me = tasks::person(p);
+    let mut notes = Vec::new();
+    for name in names {
+        let rel = format!("journal/{}/{}", date, name);
+        let text = match p.read_text(&rel) {
+            Ok(text) => text.unwrap_or_default(),
+            Err(e) => {
+                p.broken(&rel, &e);
+                continue;
+            }
+        };
+        let body = generator::tidy_notes(&text);
+        if body.is_empty() {
+            continue;
+        }
+        let stem = name.trim_end_matches(".md").to_string();
+        let person = if stem == comments::safe(&me) { me.clone() } else { stem };
+        notes.push(generator::PersonNotes { person, body });
     }
-    return notes.iter().map(|(who, text)| format!("### {}\n\n{}", who, text)).collect::<Vec<_>>().join("\n\n");
+    return Ok(notes);
 }
 
-/// 日誌を読む。使う人のノートを「## ノート」（完了の上）に入れる
+/// 日誌を読む（ノートは入れない。list_notes で人ごとに読む）
 pub fn get(p: &LocalProject, date: &str) -> Result<String, String> {
     day_of(date)?;
     let Some(md) = p.read_text(&journal_path(date))? else {
         return Err(format!("{}のジャーナルが見つかりません", date));
     };
-    let notes = notes(p, date);
-    if notes.trim().is_empty() {
-        return Ok(md);
-    }
-    return Ok(generator::replace_notes(&md, &notes));
+    return Ok(md);
 }
 
-/// ノートを書く（使う人のファイルだけ）。空なら消す。日誌がまだなければ断る（GitHub と同じ）
+/// ノートを書く（使う人のファイルだけ）。空なら消す。日誌がまだなければ断る（GitHub と同じ）。書いたノート（そろえたもの）を返す
 pub fn save_notes(p: &LocalProject, date: &str, text: &str) -> Result<String, String> {
     day_of(date)?;
     if p.read_text(&journal_path(date))?.is_none() {
@@ -110,7 +103,7 @@ pub fn save_notes(p: &LocalProject, date: &str, text: &str) -> Result<String, St
     }
     p.writable()?;
     let rel = notes_path(date, &tasks::person(p));
-    let text = text.replace("\r\n", "\n").trim().to_string();
+    let text = generator::tidy_notes(text);
     p.locked(|| -> Result<(), String> {
         if text.is_empty() {
             let path = p.path(&rel);
@@ -129,7 +122,7 @@ pub fn save_notes(p: &LocalProject, date: &str, text: &str) -> Result<String, St
         record::noted(p, &[Done::JournalNotes(date)]);
         return Ok(());
     })?;
-    return get(p, date);
+    return Ok(text);
 }
 
 /// 日誌がある日（journal/ の YYYY-MM-DD.md。古い順）
@@ -197,27 +190,37 @@ mod tests {
         assert_eq!(dates(&p), vec!["2026-10-02".to_string()]);
     }
 
-    // UT-20: journal/日付/人.md のノートが「## ノート」（完了の上）に入る。日誌のファイルには書かない
+    // UT-20: ノートは journal/日付/人.md に書き、日誌のファイルには書かない。人ごとに読む（4-43 #340）
     #[test]
-    fn notes_are_kept_per_person_and_shown_in_the_journal() {
+    fn notes_are_kept_per_person() {
         let s = Scratch::new("journal-notes");
         let p = LocalProject::create(&s.root.join("work"), "work", "山中 優介").unwrap();
         assert!(save_notes(&p, "2026-10-02", "x").unwrap_err().contains("先に生成"));
         generate(&p, "2026-10-02").unwrap();
 
-        let shown = save_notes(&p, "2026-10-02", "電車で考えた\r\n二行目").unwrap();
-        assert!(shown.contains("## ノート\n電車で考えた\n二行目\n\n## 完了\n"));
+        assert_eq!(save_notes(&p, "2026-10-02", "電車で考えた\r\n二行目").unwrap(), "電車で考えた\n二行目");
         assert_eq!(std::fs::read_to_string(p.path("journal/2026-10-02/山中 優介.md")).unwrap(), "電車で考えた\n二行目\n");
-        assert!(!std::fs::read_to_string(p.path("journal/2026-10-02.md")).unwrap().contains("## ノート"));
-        assert_eq!(get(&p, "2026-10-02").unwrap(), shown);
+        assert!(!get(&p, "2026-10-02").unwrap().contains("## ノート"));
+        p.write_text("journal/2026-10-02/taro.md", "音を作った\n").unwrap();
+        p.write_text("journal/2026-10-02/empty.md", "\n").unwrap();
+        let mine = generator::PersonNotes { person: "山中 優介".into(), body: "電車で考えた\n二行目".into() };
+        let taro = generator::PersonNotes { person: "taro".into(), body: "音を作った".into() };
+        assert_eq!(list_notes(&p, "2026-10-02").unwrap(), vec![taro.clone(), mine.clone()]);
 
         // 作り直しても、ノートは残る
-        assert!(generate(&p, "2026-10-02").unwrap().contains("## ノート\n電車で考えた"));
+        generate(&p, "2026-10-02").unwrap();
+        assert_eq!(list_notes(&p, "2026-10-02").unwrap(), vec![taro, mine]);
 
-        // 空にすると、ファイルと日付のフォルダを消す
-        assert!(!save_notes(&p, "2026-10-02", "  ").unwrap().contains("## ノート"));
+        // 空にすると、自分のファイルを消す（ほかの人のノートがあれば、日付のフォルダは残る）
+        assert_eq!(save_notes(&p, "2026-10-02", "  ").unwrap(), "");
+        assert!(!p.path("journal/2026-10-02/山中 優介.md").exists());
+        std::fs::remove_file(p.path("journal/2026-10-02/taro.md")).unwrap();
+        std::fs::remove_file(p.path("journal/2026-10-02/empty.md")).unwrap();
+        save_notes(&p, "2026-10-02", "x").unwrap();
+        save_notes(&p, "2026-10-02", "").unwrap();
         assert!(!p.path("journal/2026-10-02").exists());
         assert_eq!(dates(&p), vec!["2026-10-02".to_string()]);
+        assert!(list_notes(&p, "2026-10-02").unwrap().is_empty());
 
         // ない日と、形の違う日付
         assert!(get(&p, "2026-10-03").unwrap_err().contains("見つかりません"));

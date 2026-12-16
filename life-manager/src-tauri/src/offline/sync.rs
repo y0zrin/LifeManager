@@ -281,7 +281,7 @@ async fn send_journal_notes(client: &GitHubClient, owner: &str, repo: &str, date
                     base: base.trim().to_string(),
                     message: String::new(),
                     kind: date.to_string(),
-                    retry: Some(Op::SaveJournalNotes { date: date.to_string(), notes, base: None, at: store::now() }),
+                    retry: Some(Op::SaveJournalNotes { date: date.to_string(), notes, base: None, at: store::now(), person: None }),
                 };
                 return Outcome::Done(Done { conflicts: vec![conflict], reads: vec![(read_key, remote_md)], ..Default::default() });
             }
@@ -289,6 +289,47 @@ async fn send_journal_notes(client: &GitHubClient, owner: &str, repo: &str, date
     }
     match generator::save_journal_notes(client, owner, repo, date, &notes).await {
         Ok(md) => Outcome::Done(Done { reads: vec![(read_key, md)], ..Default::default() }),
+        Err(e) => classify(e),
+    }
+}
+
+/// 人のノートを書き換える（4-43 #340）。GitHub 側でも変えられていたら、行ごとにまとめ、まとめられなければ知らせる
+async fn send_person_notes(client: &GitHubClient, owner: &str, repo: &str, date: &str, person: &str, notes: &str, base: Option<&str>) -> Outcome {
+    let path = match generator::person_notes_path(date, person) {
+        Ok(path) => path,
+        Err(e) => return Outcome::Failed(e),
+    };
+    let remote = match client.get_contents(owner, repo, &path).await {
+        Ok((content, _)) => generator::tidy_notes(&content),
+        Err(e) if status_of(&e) == 404 => String::new(),
+        Err(e) => return classify(e),
+    };
+    let mut notes = generator::tidy_notes(notes);
+    if notes == remote {
+        return Outcome::Done(Done::default());
+    }
+    if let Some(base) = base.map(generator::tidy_notes).filter(|base| *base != remote) {
+        match merge_text(&base, &notes, &remote) {
+            Some(merged) => notes = merged,
+            None => {
+                let conflict = Conflict {
+                    id: 0,
+                    number: 0,
+                    title: format!("{} の日誌のノート", date),
+                    field: "journal".into(),
+                    local: notes.clone(),
+                    remote,
+                    base,
+                    message: String::new(),
+                    kind: date.to_string(),
+                    retry: Some(Op::SaveJournalNotes { date: date.to_string(), notes, base: None, at: store::now(), person: Some(person.to_string()) }),
+                };
+                return Outcome::Done(Done { conflicts: vec![conflict], ..Default::default() });
+            }
+        }
+    }
+    match generator::save_person_notes(client, owner, repo, date, person, &notes).await {
+        Ok(_) => Outcome::Done(Done::default()),
         Err(e) => classify(e),
     }
 }
@@ -356,7 +397,10 @@ async fn send(client: &GitHubClient, owner: &str, repo: &str, op: &Op, known_id:
             }
         }
         Op::SaveConfig { kind, json, base, .. } => send_config(client, owner, repo, kind, json, base.as_deref()).await,
-        Op::SaveJournalNotes { date, notes, base, .. } => {
+        Op::SaveJournalNotes { date, notes, base, person: Some(person), .. } => {
+            send_person_notes(client, owner, repo, date, person, notes, base.as_deref()).await
+        }
+        Op::SaveJournalNotes { date, notes, base, person: None, .. } => {
             send_journal_notes(client, owner, repo, date, notes, base.as_deref()).await
         }
         Op::GenerateJournal { date, .. } => match generator::generate_journal(client, owner, repo, date).await {

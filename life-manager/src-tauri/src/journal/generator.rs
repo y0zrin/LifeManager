@@ -265,9 +265,101 @@ pub async fn save_journal_notes(
     return Ok(md);
 }
 
+/// 人のノート（GitHub は journal/日付/ログイン名.md、ローカルは journal/日付/人.md。4-43 #340）
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PersonNotes {
+    /// 書いた人（GitHub はログイン名。ローカルは使う人の名前）
+    pub person: String,
+    /// ノートの文（前後の空白を除いたもの）
+    pub body: String,
+}
+
+/// GitHub のログイン名の形か（英数字と「-」「_」で 39 字まで。ファイルのパスに使うので、ほかの形は断る）
+pub fn is_login(name: &str) -> bool {
+    return !name.is_empty() && name.len() <= 39 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+}
+
+/// 人のノートのファイル（journal/日付/ログイン名.md）
+pub fn person_notes_path(date: &str, person: &str) -> Result<String, String> {
+    if crate::offline::journal_date_of(&format!("{}.md", date)).is_none() {
+        return Err(format!("日付の形が違います: {}", date));
+    }
+    if !is_login(person) {
+        return Err(format!("ログイン名の形が違います: {}", person));
+    }
+    return Ok(format!("journal/{}/{}.md", date, person));
+}
+
+/// ノートの文をそろえる（CRLF を LF にし、前後の空白を除く）
+pub fn tidy_notes(text: &str) -> String {
+    return text.replace("\r\n", "\n").trim().to_string();
+}
+
+/// その日の、人のノートを全部読む（ログイン名の順。空のファイルは除く。フォルダがなければ空）
+pub async fn list_person_notes(client: &GitHubClient, owner: &str, repo: &str, date: &str) -> Result<Vec<PersonNotes>, String> {
+    person_notes_path(date, "x")?;
+    let dir = format!("journal/{}", date);
+    let mut names = client.list_directory(owner, repo, &dir).await?;
+    // 書いた直後は、フォルダの一覧にまだ入っていないことがある
+    names.extend(crate::github::recent::written_in(owner, repo, &dir));
+    names.sort();
+    names.dedup();
+    let mut notes = Vec::new();
+    for name in names {
+        let Some(person) = name.strip_suffix(".md").filter(|p| is_login(p)) else { continue };
+        let content = match client.get_contents(owner, repo, &format!("{}/{}", dir, name)).await {
+            Ok((content, _)) => content,
+            // 読むあいだに消えたものは飛ばす
+            Err(e) if e.starts_with("HTTP 404") => continue,
+            Err(e) => return Err(e),
+        };
+        let body = tidy_notes(&content);
+        if !body.is_empty() {
+            notes.push(PersonNotes { person: person.to_string(), body });
+        }
+    }
+    return Ok(notes);
+}
+
+/// 人のノートを書く（その人のファイルだけ）。空なら、ファイルを空にする
+/// （消すと、すぐあとに読み直したとき GitHub が消す前の中身を返すことがあり、ノートが戻って見えるため）。
+/// 書いたノート（そろえたもの）を返す
+pub async fn save_person_notes(client: &GitHubClient, owner: &str, repo: &str, date: &str, person: &str, notes: &str) -> Result<String, String> {
+    let path = person_notes_path(date, person)?;
+    let body = tidy_notes(notes);
+    let existing = match client.get_contents(owner, repo, &path).await {
+        Ok((content, sha)) => Some((content, sha)),
+        Err(e) if e.starts_with("HTTP 404") => None,
+        Err(e) => return Err(e),
+    };
+    let same = match &existing {
+        Some((content, _)) => tidy_notes(content) == body,
+        None => body.is_empty(),
+    };
+    if same {
+        return Ok(body);
+    }
+    let content = if body.is_empty() { String::new() } else { format!("{}\n", body) };
+    let message = format!("{}の{}のノートを更新", date, person);
+    client.put_contents(owner, repo, &path, &content, &message, existing.map(|(_, sha)| sha)).await?;
+    return Ok(body);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 4-43 #340: 人のノートのファイルは、日付とログイン名の形のときだけ
+    #[test]
+    fn person_notes_live_in_a_file_per_login() {
+        assert_eq!(person_notes_path("2026-12-16", "suzuki-hana").unwrap(), "journal/2026-12-16/suzuki-hana.md");
+        assert!(person_notes_path("2026-12-16", "../x").is_err());
+        assert!(person_notes_path("2026-12-16", "山中").is_err());
+        assert!(person_notes_path("2026-12-16", "").is_err());
+        assert!(person_notes_path("2026-12-16", &"a".repeat(40)).is_err());
+        assert!(person_notes_path("../2026-12-16", "taro").is_err());
+        assert_eq!(tidy_notes("  電車で\r\n考えた\n\n"), "電車で\n考えた");
+    }
 
     #[test]
     fn days_are_cut_by_the_local_time_zone() {

@@ -5,6 +5,7 @@
 use crate::credential::CredentialEntry as Entry;
 use crate::github::client::GitHubClient;
 use crate::github::templates::IssueTemplate;
+use crate::journal::generator::PersonNotes;
 use crate::local::{self, LocalProject};
 use crate::offline::{self, store::Changes, store::Notice};
 use serde_json::{json, Value};
@@ -361,6 +362,15 @@ pub async fn list_journal_dates(app: &AppHandle, b: &Backend, owner: &str, repo:
     };
 }
 
+/// その日の、人のノート（4-43 #340）
+pub async fn get_journal_notes(app: &AppHandle, b: &Backend, owner: &str, repo: &str, date: &str) -> Result<Vec<PersonNotes>, String> {
+    return match b {
+        Backend::GitHub(c) => offline::get_journal_notes(app, c, owner, repo, date).await,
+        Backend::Local(p) => local::journal::list_notes(p, date),
+    };
+}
+
+/// 自分のノートを保存する。返す content は保存したノート
 pub async fn save_journal_notes(app: &AppHandle, b: &Backend, owner: &str, repo: &str, date: &str, notes: String) -> Result<offline::JournalResult, String> {
     return match b {
         Backend::GitHub(c) => offline::save_journal_notes(app, c, owner, repo, date, notes).await,

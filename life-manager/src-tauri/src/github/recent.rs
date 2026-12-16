@@ -84,6 +84,19 @@ fn apply(m: &mut Map, key: &str, fetched: Result<(String, String), String>, now:
     }
 }
 
+/// dir の中で、少し前に自分が書いたファイルの名前（フォルダの一覧は、書いた直後だと、まだ新しいファイルが入っていないことがある）
+pub fn written_in(owner: &str, repo: &str, dir: &str) -> Vec<String> {
+    let mut m = map().lock().unwrap_or_else(|e| e.into_inner());
+    return names_in(&mut m, &key(owner, repo, &format!("{}/", dir)), Instant::now());
+}
+
+fn names_in(m: &mut Map, prefix: &str, now: Instant) -> Vec<String> {
+    m.retain(|_, w| now.duration_since(w.at) < WINDOW);
+    let mut names: Vec<String> = m.keys().filter_map(|k| k.strip_prefix(prefix)).filter(|n| !n.contains('/')).map(String::from).collect();
+    names.sort();
+    return names;
+}
+
 /// 読んでから書くまでのあいだに GitHub の版がずれて断られた（読み直せば書ける）
 pub fn is_stale_write(error: &str) -> bool {
     error.starts_with("HTTP 409") || (error.starts_with("HTTP 422") && error.contains("sha"))
@@ -117,6 +130,18 @@ mod tests {
         record(&mut m, "k".into(), Some("s2"), "s3", "三回目", t);
         assert_eq!(apply(&mut m, "k", ok("最初", "s1"), t), ok("三回目", "s3"));
         assert_eq!(apply(&mut m, "k", ok("二回目", "s2"), t), ok("三回目", "s3"));
+    }
+
+    // 4-43 #340: フォルダの一覧に、書いた直後のファイルを足すため
+    #[test]
+    fn files_written_in_a_folder_are_listed() {
+        let mut m = Map::new();
+        let t = Instant::now();
+        record(&mut m, key("Owner", "Repo", "journal/2026-12-16/taro.md"), None, "s1", "x", t);
+        record(&mut m, key("owner", "repo", "journal/2026-12-16.md"), None, "s2", "x", t);
+        record(&mut m, key("owner", "repo", "journal/2026-12-16/sub/a.md"), None, "s3", "x", t);
+        assert_eq!(names_in(&mut m, &key("owner", "repo", "journal/2026-12-16/"), t), vec!["taro.md".to_string()]);
+        assert!(names_in(&mut m, &key("owner", "repo", "journal/2026-12-16/"), t + WINDOW).is_empty());
     }
 
     #[test]

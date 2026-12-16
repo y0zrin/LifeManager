@@ -88,12 +88,15 @@ pub enum Op {
         base: Option<String>,
         at: String,
     },
-    /// 日誌（journal/日付.md）のノートを書き換える
+    /// 日誌のノートを書き換える。person があれば、その人のファイル（journal/日付/ログイン名.md。4-43 #340）。
+    /// なければ、1.1 より前の形（journal/日付.md の「## ノート」）
     SaveJournalNotes {
         date: String,
         notes: String,
         base: Option<String>,
         at: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<String>,
     },
     /// 日誌を作る（つながらなかった日の分を、つながってから作る）
     GenerateJournal { date: String, at: String },
@@ -652,9 +655,30 @@ pub fn pending_config(store: &RepoStore, key: &str) -> Option<String> {
 /// 送信待ちの日誌のノート
 pub fn pending_journal_notes(store: &RepoStore, date: &str) -> Option<String> {
     store.outbox.iter().rev().find_map(|op| match op {
-        Op::SaveJournalNotes { date: d, notes, .. } if d == date => Some(notes.clone()),
+        Op::SaveJournalNotes { date: d, notes, person: None, .. } if d == date => Some(notes.clone()),
         _ => None,
     })
+}
+
+/// まだ送っていない、その人のノート（4-43 #340）
+pub fn pending_person_notes(store: &RepoStore, date: &str, person: &str) -> Option<String> {
+    store.outbox.iter().rev().find_map(|op| match op {
+        Op::SaveJournalNotes { date: d, notes, person: Some(p), .. } if d == date && p == person => Some(notes.clone()),
+        _ => None,
+    })
+}
+
+/// まだ送っていない、その日の人のノート（人ごとに新しいもの）
+pub fn pending_people_notes(store: &RepoStore, date: &str) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    for op in store.outbox.iter().rev() {
+        if let Op::SaveJournalNotes { date: d, notes, person: Some(p), .. } = op {
+            if d == date && !found.iter().any(|(q, _)| q == p) {
+                found.push((p.clone(), notes.clone()));
+            }
+        }
+    }
+    found
 }
 
 /// つながったら作る日誌か
@@ -866,17 +890,17 @@ pub fn enqueue_config(store: &mut RepoStore, key: &str, json: String) {
     store.outbox.push(Op::SaveConfig { kind: key.to_string(), json, base, at: now() });
 }
 
-/// 日誌のノートの書き換えを並べる（同じ日の前の書き換えは外す）。base_now は今見えているノート
-pub fn enqueue_journal_notes(store: &mut RepoStore, date: &str, notes: String, base_now: Option<String>) {
+/// 日誌のノートの書き換えを並べる（同じ日・同じ人の前の書き換えは外す）。base_now は今見えているノート
+pub fn enqueue_journal_notes(store: &mut RepoStore, date: &str, person: Option<&str>, notes: String, base_now: Option<String>) {
     let mut base = base_now;
     store.outbox.retain(|op| match op {
-        Op::SaveJournalNotes { date: d, base: earlier, .. } if d == date => {
+        Op::SaveJournalNotes { date: d, base: earlier, person: p, .. } if d == date && p.as_deref() == person => {
             base = earlier.clone();
             false
         }
         _ => true,
     });
-    store.outbox.push(Op::SaveJournalNotes { date: date.to_string(), notes, base, at: now() });
+    store.outbox.push(Op::SaveJournalNotes { date: date.to_string(), notes, base, at: now(), person: person.map(String::from) });
 }
 
 /// マイルストーンを作る（仮の番号を付ける。#272）。画面に返すマイルストーンを返す
@@ -1187,6 +1211,28 @@ mod tests {
         store.reads.insert("timeline:6".into(), "[]".into());
         assert_eq!(cached_read(&store, "timeline:6").map(|(_, t)| t), Some(String::new()));
         assert_eq!(cached_read(&store, "timeline:7"), None);
+    }
+
+    // 4-43 #340: 人のノートの送信待ちは、日と人ごとに 1 つ（いちばん前の base を残す）。1.1 より前の形（人なし）とは分ける
+    #[test]
+    fn person_notes_are_queued_per_day_and_person() {
+        let mut store = RepoStore::default();
+        enqueue_journal_notes(&mut store, "2026-12-16", Some("taro"), "一回目".into(), Some("前".into()));
+        enqueue_journal_notes(&mut store, "2026-12-16", Some("taro"), "二回目".into(), Some("一回目".into()));
+        enqueue_journal_notes(&mut store, "2026-12-16", Some("hana"), "はな".into(), Some(String::new()));
+        enqueue_journal_notes(&mut store, "2026-12-16", None, "古い形".into(), None);
+        assert_eq!(store.outbox.len(), 3);
+        assert!(matches!(&store.outbox[0], Op::SaveJournalNotes { notes, base: Some(b), person: Some(p), .. } if notes == "二回目" && b == "前" && p == "taro"));
+        assert_eq!(pending_person_notes(&store, "2026-12-16", "taro").as_deref(), Some("二回目"));
+        assert_eq!(pending_person_notes(&store, "2026-12-17", "taro"), None);
+        assert_eq!(pending_journal_notes(&store, "2026-12-16").as_deref(), Some("古い形"));
+        let mut people = pending_people_notes(&store, "2026-12-16");
+        people.sort();
+        assert_eq!(people, vec![("hana".to_string(), "はな".to_string()), ("taro".to_string(), "二回目".to_string())]);
+        // 前の版で並べた送信待ち（person がない）も読める
+        let old: Op = serde_json::from_value(json!({ "kind": "save_journal_notes", "date": "2026-12-15", "notes": "x", "base": null, "at": "t" })).unwrap();
+        assert!(matches!(old, Op::SaveJournalNotes { person: None, .. }));
+        assert!(!serde_json::to_string(&old).unwrap().contains("person"));
     }
 
     fn store_with(open: Value) -> RepoStore {

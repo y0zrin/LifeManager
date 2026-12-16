@@ -625,15 +625,37 @@ fn rewrite_reminders(text: &str, map: &BTreeMap<i64, i64>) -> String {
     return config::write_part(kind, Some(text), &Json::Array(list).to_string()).unwrap_or_else(|_| text.to_string());
 }
 
-/// リポジトリに置く日誌と設定のファイル（ノートは「## ノート」に戻し、#番号は新しい番号に）
-pub fn files_for_github(p: &LocalProject, map: &BTreeMap<i64, i64>) -> Vec<(String, String)> {
+/// 人のノートを置く GitHub のファイル（4-43 #340）。使う人のノートは移す人（login）のファイルへ。
+/// ほかの人は、名前がログイン名の形ならそのファイルへ。そうでなければ移す人のファイルに「### 名前」を付けて足す
+fn person_files_for_github(p: &LocalProject, date: &str, login: &str, map: &BTreeMap<i64, i64>) -> Vec<(String, String)> {
+    let Ok(notes) = journal::list_notes(p, date) else { return Vec::new() };
+    let me = tasks::person(p);
+    let mut by_login: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    for n in notes {
+        let to = if n.person == me || !generator::is_login(&n.person) { login.to_string() } else { n.person.clone() };
+        by_login.entry(to).or_default().push((n.person, n.body));
+    }
+    let mut files = Vec::new();
+    for (to, list) in by_login {
+        let Ok(path) = generator::person_notes_path(date, &to) else { continue };
+        let body = if list.len() == 1 {
+            list[0].1.clone()
+        } else {
+            list.iter().map(|(who, text)| format!("### {}\n\n{}", who, text)).collect::<Vec<_>>().join("\n\n")
+        };
+        files.push((path, format!("{}\n", rewrite_numbers(&body, map))));
+    }
+    return files;
+}
+
+/// リポジトリに置く日誌と設定のファイル（ノートは人ごとのファイルにし、#番号は新しい番号に）
+pub fn files_for_github(p: &LocalProject, map: &BTreeMap<i64, i64>, login: &str) -> Vec<(String, String)> {
     let mut files = Vec::new();
     for date in journal::dates(p) {
         let path = format!("journal/{}.md", date);
         let Some(md) = p.read_text(&path).ok().flatten() else { continue };
-        let notes = journal::all_notes(p, &date);
-        let md = if notes.trim().is_empty() { md } else { generator::replace_notes(&md, &notes) };
         files.push((path, rewrite_numbers(&md, map)));
+        files.extend(person_files_for_github(p, &date, login, map));
     }
     let mut paths: Vec<&str> = config::KINDS.iter().map(|k| k.path).collect();
     paths.dedup();
@@ -674,7 +696,7 @@ pub async fn run<R: Remote>(p: &LocalProject, r: &R, owner: &str, repo: &str, lo
         save_progress(p, &progress)?;
     }
     if !progress.has("files") {
-        let files = files_for_github(p, &progress.tasks);
+        let files = files_for_github(p, &progress.tasks, login);
         if !files.is_empty() {
             r.commit_files(&files, r"日誌と設定を Life Manager のローカルから移した").await?;
         }
@@ -1264,13 +1286,14 @@ mod tests {
         let duplicate = fake.issue(7);
         assert_eq!(duplicate.state_reason.as_deref(), Some("duplicate"));
         assert_eq!(duplicate.duplicate_id, Some(hit.id));
-        // 日誌（ノートを「## ノート」に戻し、#番号も直す）とリマインダーの番号
+        // 日誌（ノートは移した人のファイルにし、#番号も直す）とリマインダーの番号
         let commits = fake.s().commits.clone();
         assert_eq!(commits.len(), 1);
         let files: BTreeMap<String, String> = commits[0].0.iter().cloned().collect();
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
         let journal_md = &files[&format!("journal/{}.md", today)];
-        assert!(journal_md.contains("## ノート\n#3 を進めた"), "{}", journal_md);
+        assert!(!journal_md.contains("## ノート"), "{}", journal_md);
+        assert_eq!(files[&format!("journal/{}/y0zrin.md", today)], "#3 を進めた\n");
         assert!(files["config/reminders.yaml"].contains("issue_number: 5"), "{}", files["config/reminders.yaml"]);
         // 移したあとは読むだけ。データのフォルダは消さない
         assert!(tasks::create(&p, "あとから", "", vec![], None, None).is_err());
@@ -1357,14 +1380,18 @@ mod tests {
         assert!(matches!(import_state_of(&json!({ "status": "failed", "errors": [{ "code": "missing" }] })), ImportState::Failed(e) if e.contains("missing")));
     }
 
-    // 2 人以上のノートは、人の名前の見出しを付けて並べる
+    // 4-43 #340: 使う人のノートは移す人のファイルへ。ログイン名の形の人はその人のファイルへ。ほかは移す人のファイルに見出しを付けて足す
     #[test]
-    fn notes_of_several_people_are_put_together() {
+    fn notes_of_several_people_go_to_files_per_login() {
         let s = Scratch::new("migrate-notes");
         let p = sample(&s);
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-        assert_eq!(journal::all_notes(&p, &today), "#1 を進めた");
         p.write_text(&format!("journal/{}/taro.md", today), "音を作った\n").unwrap();
-        assert_eq!(journal::all_notes(&p, &today), "### hanako\n\n#1 を進めた\n\n### taro\n\n音を作った");
+        p.write_text(&format!("journal/{}/山田 花.md", today), "絵を描いた\n").unwrap();
+        let map = BTreeMap::from([(1, 3)]);
+        let files: BTreeMap<String, String> = person_files_for_github(&p, &today, "y0zrin", &map).into_iter().collect();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[&format!("journal/{}/taro.md", today)], "音を作った\n");
+        assert_eq!(files[&format!("journal/{}/y0zrin.md", today)], "### hanako\n\n#3 を進めた\n\n### 山田 花\n\n絵を描いた\n");
     }
 }

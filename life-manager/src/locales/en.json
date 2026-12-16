@@ -532,7 +532,6 @@
  "{0}の一覧を読めませんでした": "Couldn't read the {0} list",
  "{0}の保存": "the changes to {0}",
  "{0}の日誌が GitHub にありません": "The journal for {0} isn't on GitHub",
- "{0}の日誌がこの端末にないため、つながるまでノートを保存できません": "The journal for {0} isn't on this device, so notes can't be saved until you're connected",
  "{0}の日誌はつながったら作ります": "The journal for {0} will be created once connected",
  "{0}を保存しました": "{0} saved",
  "{0}を保存しました{1}": "{0} saved{1}",
@@ -3830,5 +3829,14 @@
  "期限 {date}（{from}）": "Due {date} ({from})",
  "並び・まとめる・保存した見方": "Sort, group and saved views",
  "見方": "View",
- "検索": "Search"
+ "検索": "Search",
+ "1.1 より前に、チームで 1 つのノートとして書いたもの": "Written before 1.1 as one shared note for the whole team",
+ "この日のノートはありません": "No notes for this day",
+ "完了 <0>{n}</0>": "Done <0>{n}</0>",
+ "メモ <0>{n}</0>": "Memos <0>{n}</0>",
+ "だれの日誌か": "Whose journal",
+ "チーム全体の日誌": "Journal for the whole team",
+ "{login} の日誌": "Journal for {login}",
+ "ログインしている人が分からないため、ノートを保存できません": "Can't save the notes because the signed-in user is unknown",
+ "{0} の日誌のノート": "Notes in the journal for {0}"
 }

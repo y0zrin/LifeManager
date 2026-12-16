@@ -1,6 +1,6 @@
 // UT-51（1.1 単体テスト仕様書）: ローカルのプロジェクトの見分け方（4-2 #157）。UT-50: 出さない画面（4-7 #161）。UT-82: 切り替えたときの自分（6-3 #357）
 import { describe, expect, it } from "vitest";
-import { followMeAssignees, followMeFilter, hiddenViews, isLocalProject, LOCAL_OWNER, localNameError } from "./project";
+import { brokenNotice, followMeAssignees, followMeFilter, hiddenViews, isLocalProject, LOCAL_OWNER, localNameError } from "./project";
 
 describe("isLocalProject", () => {
   it("owner が _local のときだけ true", () => {
@@ -48,5 +48,12 @@ describe("followMeFilter・followMeAssignees（6-3 #357）", () => {
     expect(followMeFilter("", "y0zrin", "山中優介")).toBe("");
     expect(followMeAssignees(["y0zrin", "baba"], "y0zrin", "山中優介")).toEqual(["y0zrin", "baba"]);
     expect(followMeAssignees([], "y0zrin", "山中優介")).toEqual([]);
+  });
+});
+
+describe("brokenNotice（6-4 #358）", () => {
+  it("移したファイルを、データのフォルダからのパスで並べる", () => {
+    expect(brokenNotice(["tasks/3/task.md"])).toBe("読めなかったファイルを broken に移しました: tasks/3/task.md");
+    expect(brokenNotice(["tasks/3/task.md", "labels.yaml"])).toBe("読めなかったファイルを broken に移しました: tasks/3/task.md、labels.yaml");
   });
 });

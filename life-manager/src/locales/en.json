@@ -2474,6 +2474,7 @@
  "作成中...": "Creating...",
  "作業の始まりを記録しています": "Recording the start of the work",
  "作業の始まりを記録しました": "Recorded the start of the work",
+ "読めなかったファイルを broken に移しました: {files}": "Moved unreadable files to broken: {files}",
  "最初のコミットを作っています": "Making the first commit",
  "最初のコミットを作りました": "Made the first commit",
  "作業の流れ": "Work steps",

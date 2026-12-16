@@ -1,6 +1,6 @@
 // ローカルのプロジェクト（GitHub を使わない。1.1・L-01）の見分け方と、始めるときのコマンド
 import { invoke } from "./invoke";
-import { tr } from "./i18n";
+import { listSep, tr } from "./i18n";
 import type { Project, ViewType } from "./types";
 
 /** ローカルのプロジェクトの owner。GitHub のユーザー名には「_」が使えないので、GitHub のプロジェクトとぶつからない */
@@ -127,4 +127,9 @@ export function followMeFilter(filter: string, before: string | null, now: strin
 export function followMeAssignees(assignees: string[], before: string | null, now: string | null): string[] {
   const untouched = before ? assignees.length === 1 && assignees[0] === before : assignees.length === 0;
   return untouched ? (now ? [now] : []) : assignees;
+}
+
+/** 読めなかったファイルを broken/ へ移したときの知らせ（詳細設計 2.3・6-4 #358）。files はデータのフォルダからのパス（tasks/12/task.md など） */
+export function brokenNotice(files: string[]): string {
+  return tr("読めなかったファイルを broken に移しました: {files}", { files: files.join(listSep()) });
 }

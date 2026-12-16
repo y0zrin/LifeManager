@@ -76,7 +76,8 @@ import { useMediaQuery } from "./hooks/useMediaQuery";
 import { adoptLogin, forgetAccount, isSetupPending, listAccounts, markSetupPending, restoreAccount, SIGNED_OUT_STORE, stashAccount, switchAccount, type TokenReport } from "./lib/auth";
 import { TokenBanner } from "./components/common/TokenBanner";
 import { AccountMenu, LocalPerson } from "./components/common/AccountMenu";
-import { hiddenViews } from "./lib/project";
+import { brokenNotice, hiddenViews } from "./lib/project";
+import { listen } from "@tauri-apps/api/event";
 import { RepoSwitcher } from "./components/common/RepoSwitcher";
 import { RepoPicker } from "./components/common/RepoPicker";
 import { AccountPicker } from "./components/common/AccountPicker";
@@ -156,6 +157,25 @@ function App() {
   const display = useDisplaySettings();
   // 重ねて出す詳細・ダイアログの上のホイールで、後ろの画面を動かさない
   useOverlayScrollGuard();
+  // ローカルのプロジェクトで、読めなかったファイルを broken/ へ移したら知らせる。
+  // 続けて移したときは、10 秒のあいだに移したものをまとめて出す（詳細設計 2.3・6-4 #358）
+  const setStatus = gh.setStatus;
+  useEffect(() => {
+    const files: string[] = [];
+    let timer: number | undefined;
+    const off = listen<{ file: string; moved: string }>("local-broken", (e) => {
+      if (!files.includes(e.payload.file)) files.push(e.payload.file);
+      setStatus(brokenNotice(files));
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        files.length = 0;
+      }, 10000);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      off.then((f) => f()).catch(() => {});
+    };
+  }, [setStatus]);
   // スマホはメニュー（ホーム）からはじめる
   const [view, setViewState] = useState<ViewType>(isMobile ? "menu" : "dashboard");
   // 画面を切り替える。動いた向きで動きの種類を変える: 作業 ⇄ ブランチ ⇄ 全体図 は奥行き（寄る・引く）、

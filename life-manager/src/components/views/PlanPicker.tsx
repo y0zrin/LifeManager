@@ -16,13 +16,15 @@ interface PlanPickerProps {
   plan: PlanItem[];
   /** 押したタスクを、予定に足す・外す */
   onToggle: (item: PlanItem) => void;
+  /** 開いたら検索の欄に入れる（スマホでは、キーボードで一覧が隠れるので入れない） */
+  autoFocus: boolean;
 }
 
 /** 1 つの組に出す数（多いときは検索で絞る） */
 const LIMIT = 40;
 
 /** 日誌の「明日の予定」に並べるタスクを選ぶ（開いているタスク。メモは除く。自分の担当が先。番号と題で探す。4-44 #341） */
-export function PlanPicker({ issues, me, members, plan, onToggle }: PlanPickerProps) {
+export function PlanPicker({ issues, me, members, plan, onToggle, autoFocus }: PlanPickerProps) {
   const [q, setQ] = useState("");
   const groups = useMemo(() => {
     const word = q.trim().toLowerCase().replace(/^#/, "");
@@ -52,7 +54,7 @@ export function PlanPicker({ issues, me, members, plan, onToggle }: PlanPickerPr
 
   return (
     <div className="jv-pick">
-      <input className="idm-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("タスクを検索")} aria-label={tr("タスクを検索")} autoFocus />
+      <input className="idm-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("タスクを検索")} aria-label={tr("タスクを検索")} autoFocus={autoFocus} />
       {groups.mine.length > 0 && <small className="jv-pick-g">{tr("自分の担当")}</small>}
       {groups.mine.map(row)}
       {groups.rest.length > 0 && <small className="jv-pick-g">{tr("ほかのタスク")}</small>}

@@ -17,7 +17,10 @@ export interface PlanItem {
 const PLAN_HEAD = "## 明日の予定";
 const PLAN_LINE = /^\s*[-*]\s+\[#(\d+)\]\s*(.*)$/;
 
-/** 人のファイルの中身を、ノートと明日の予定に分ける。最後の「## 明日の予定」より下の「- [#N] 題」の行を予定にする */
+/**
+ * 人のファイルの中身を、ノートと明日の予定に分ける。最後の「## 明日の予定」より下の「- [#N] 題」の行を予定にする。
+ * 予定の節は次の見出しで終わり、そこから下はノートに戻す（GitHub へ移したときに、何人かのノートを「### 名前」でまとめたファイルなど）
+ */
 export function parsePersonNotes(body: string): { note: string; plan: PlanItem[] } {
   const lines = body.replace(/\r\n/g, "\n").split("\n");
   let at = -1;
@@ -29,13 +32,18 @@ export function parsePersonNotes(body: string): { note: string; plan: PlanItem[]
   }
   if (at < 0) return { note: lines.join("\n").trim(), plan: [] };
   const plan: PlanItem[] = [];
-  for (const line of lines.slice(at + 1)) {
-    const m = PLAN_LINE.exec(line);
+  let end = lines.length;
+  for (let i = at + 1; i < lines.length; i++) {
+    if (/^#{1,6}\s/.test(lines[i])) {
+      end = i;
+      break;
+    }
+    const m = PLAN_LINE.exec(lines[i]);
     if (!m) continue;
     const number = Number(m[1]);
     if (!plan.some((p) => p.number === number)) plan.push({ number, title: m[2].trim() });
   }
-  return { note: lines.slice(0, at).join("\n").trim(), plan };
+  return { note: [...lines.slice(0, at), ...lines.slice(end)].join("\n").trim(), plan };
 }
 
 /** ノートと明日の予定から、人のファイルの中身を作る（予定がなければノートだけ） */

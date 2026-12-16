@@ -95,6 +95,8 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
   const closePicker = useCallback(() => setPicking(false), []);
   useDismiss(pickRef, picking, closePicker);
   const narrow = useNarrow();
+  // 2 列（左にカレンダーと予定、右に日誌）にするのは、日誌の列に幅がとれる窓のとき
+  const roomy = useNarrow("(min-width: 1180px)");
   const today = ymd(new Date());
 
   function extractNotes(md: string): string {
@@ -349,7 +351,7 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
                 {tr("＋ タスクを選ぶ")}
               </button>
             </div>
-            {picking && <PlanPicker issues={issues} me={me} members={members} plan={myPlan} onToggle={togglePlan} />}
+            {picking && <PlanPicker issues={issues} me={me} members={members} plan={myPlan} onToggle={togglePlan} autoFocus={!narrow} />}
           </div>,
         )}
       </div>
@@ -650,10 +652,10 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
   );
   const dayLabel = tr("{v}月{getDate}日", { v: sel.getMonth() + 1, getDate: sel.getDate() });
 
-  // スマホ・せまい窓: カレンダーの下に、その日（予定と日誌）を縦に並べる
-  if (narrow) {
+  // スマホ・せまい窓: カレンダーの下に、その日（予定と日誌）を縦に並べる。中くらいの窓: カレンダーの右に、その日（予定と日誌）
+  if (narrow || !roomy) {
     return (
-      <div className="content journal-view narrow">
+      <div className={`content journal-view${narrow ? " narrow" : ""}`}>
         {calendar}
         <section className="form-card jv-day" aria-label={dayLabel}>
           {dayHead}

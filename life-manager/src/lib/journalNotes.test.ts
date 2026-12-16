@@ -33,6 +33,14 @@ describe("parsePersonNotes・buildPersonNotes", () => {
       { number: 5, title: "星の行" },
     ]);
   });
+
+  it("予定の節は次の見出しで終わり、そこから下はノートに残る（書き直しても消えない）", () => {
+    const body = "### hanako\n\n音を作った\n\n## 明日の予定\n- [#3] 着地\n\n### 山田 花\n\n絵を描いた";
+    const parsed = parsePersonNotes(body);
+    expect(parsed.plan).toEqual([{ number: 3, title: "着地" }]);
+    expect(parsed.note).toBe("### hanako\n\n音を作った\n\n### 山田 花\n\n絵を描いた");
+    expect(parsePersonNotes(buildPersonNotes(parsed.note, parsed.plan))).toEqual(parsed);
+  });
 });
 
 // UT-73: 前の 7 日で、予定のある最後の日のもの（4-44 #341）

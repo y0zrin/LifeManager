@@ -85,6 +85,8 @@ export const unstage = (path: string, files: string[]) => invoke<GitRun>("git_un
 /** messages の 1 つ目が要約、2 つ目からは説明の段落 */
 export const commit = (path: string, messages: string[], amend: boolean, allowEmpty: boolean) =>
   invoke<GitRun>("git_commit", { path, messages, amend, allowEmpty });
+/** まだコミットがないときだけ、今のブランチに空の最初のコミットを作る（ステージしたものは入れない。6-5 #359） */
+export const firstCommit = (path: string, message: string) => invoke<GitRun>("git_first_commit", { path, message });
 export const push = (path: string) => invoke<GitRun>("git_push", { path });
 export const pull = (path: string) => invoke<GitRun>("git_pull", { path });
 export const fetch = (path: string) => invoke<GitRun>("git_fetch", { path });

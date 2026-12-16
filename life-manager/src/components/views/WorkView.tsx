@@ -16,7 +16,7 @@ import { branchNameFor, rememberWorkBranch, workBranchOf } from "../../lib/branc
 import { listSep, tr, trx } from "../../lib/i18n";
 import { isMobile, keyHint } from "../../lib/platform";
 import { isLocalProject } from "../../lib/project";
-import { myWork, opensFree, parseIssueChoice, syncStep, workStashMessage, type IssueChoice } from "../../lib/workChoice";
+import { defaultBranchOf, myWork, opensFree, parseIssueChoice, syncStep, workStashMessage, type IssueChoice } from "../../lib/workChoice";
 
 /** コミット欄の書きかけ（画面を切り替えても消えないよう、App で持つ） */
 export interface CommitDraft {
@@ -484,7 +484,7 @@ function Workspace({
   // 公開済み = 同じ名前の GitHub のブランチが上流（origin/main から作ったブランチは、最初のプッシュまで上流が main になっている）
   const published = !localProject && !!st.upstream && st.upstream === `origin/${st.branch}`;
   const needsPush = !localProject && (published ? st.ahead > 0 : st.unpushed > 0);
-  const defaultBranch = st.default_branch ?? (g.branches.some((b) => b.name === "main") ? "main" : "master");
+  const defaultBranch = defaultBranchOf(st, g.branches.map((b) => b.name));
   const onDefault = !!st.branch && st.branch === defaultBranch;
   const lastCommit = g.lastCommit?.branch === st.branch ? g.lastCommit : null;
   const lastPush = g.lastPush?.branch === st.branch ? g.lastPush : null;
@@ -935,6 +935,18 @@ function Workspace({
   const stashFirst = desk && typeof choice === "number" && onBranch && changeCount > 0;
   const startNote = stashFirst && issue ? tr("#{number} の変更 {n} ファイルは、退避して #{number} に残します", { number: issue.number, n: changeCount }) : null;
   function startIssue(n: number, how: "create" | "rename" | "switch" | "here" | "continue", own: string) {
+    // まだコミットがない（git init したばかり）: ブランチはコミットから作るので、先に今のブランチ（既定のブランチ）へ空の最初のコミットを作る（6-5 #359）
+    if ((how === "create" || how === "rename") && st.head === "" && st.branch !== "") {
+      void g
+        .exec(tr("最初のコミットを作っています"), (p) => gitApi.firstCommit(p, "最初のコミット"), tr("最初のコミットを作りました"))
+        .then((r) => {
+          if (r.ok) startIssueNow(n, how, own);
+        });
+      return;
+    }
+    startIssueNow(n, how, own);
+  }
+  function startIssueNow(n: number, how: "create" | "rename" | "switch" | "here" | "continue", own: string) {
     // ブランチの名前は Issue の題名から（#251）
     // 作ったブランチは、作業の始まりのコミット（「〇〇 が作業開始しました」）を付けてすぐ GitHub に送る。
     // 途中で引き継いでも、受け取る人がそのブランチで続けられるように

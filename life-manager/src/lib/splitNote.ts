@@ -12,9 +12,19 @@ export function plainText(text: string): string {
   return text.replace(/<\/?\d+>/g, "");
 }
 
-/** 全体を囲むかっこを外す（「（プロジェクトごとに個別設定）」→「プロジェクトごとに個別設定」。ツールチップに入れるとき。#318） */
+/** 全体を囲むかっこを外す（「（プロジェクトごとに個別設定）」→「プロジェクトごとに個別設定」。ツールチップに入れるとき。#318）。
+ *  最初のかっこが途中で閉じる文（「（A）と（B）」）は、全体を囲んでいないので、そのまま（#347） */
 export function unparen(text: string): string {
-  return text.replace(/^\s*[（(]\s*([\s\S]*?)\s*[）)]\s*$/, "$1");
+  const t = text.trim();
+  const opens = "（(";
+  const closes = "）)";
+  if (t.length < 2 || !opens.includes(t[0]) || !closes.includes(t[t.length - 1])) return text;
+  let depth = 0;
+  for (let i = 0; i < t.length; i++) {
+    if (opens.includes(t[i])) depth++;
+    else if (closes.includes(t[i]) && --depth === 0 && i < t.length - 1) return text;
+  }
+  return depth === 0 ? t.slice(1, -1).trim() : text;
 }
 
 /** trx の文の <n>…</n> の中だけを、印を外して返す。なければ null（「<0>名前</0><1>説明</1>」の説明をツールチップに入れるとき。#318） */

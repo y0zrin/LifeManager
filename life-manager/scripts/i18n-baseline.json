@@ -117,6 +117,9 @@
   "${}\n開始: ${}",
   "開始: ${}"
  ],
+ "src/lib/workChoice.ts": [
+  "${} の作業中"
+ ],
  "src/lib/workflowTemplates.ts": [
   "# ${}: ${}（Life Manager のひな形）\nname: ${}\n\non:\n  push:               # プッシュしたとき\n  pull_request:       # プルリクを出したときやコミットを足したとき\n  workflow_dispatch:  # 手で動かすとき（Life Manager の「▶ 手で実行」）\n\n# 同じブランチに続けてプッシュしたら、前の実行は止める（非公開のリポジトリで無料の時間を節約するため）\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true\n",
   "    defaults:\n      run:\n        working-directory: ${}   # コマンドを動かすフォルダ\n",

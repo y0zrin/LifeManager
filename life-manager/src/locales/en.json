@@ -1259,7 +1259,7 @@
  "「作業をする」では、マイルストーンと Issue を選び、作業報告とコミット・プッシュを、Issue を完了にするまでくり返します。そのあいだ、実行する git のコマンドが見られます。まず、このリポジトリをこの PC のどのフォルダに置くかを決めましょう。": "In \"Work\", you choose a milestone and an Issue, then repeat work reports and commit & push until you complete the Issue. Along the way, you can see the git commands being run. First, decide which folder on this PC to keep this repository in.",
  "「作業をする」で始めるとここに入ります": "Tasks you start in \"Work\" show up here",
  "「作業をする」で直す": "Fix in \"Work\"",
- "「作業をする」の ③ で競合のファイルを選ぶと、右に「競合を直す」が出ます": "Select the conflicted file in step ③ of \"Work\", and \"Resolve conflicts\" appears on the right",
+ "「作業をする」で競合のファイルを選ぶと、右に「競合を直す」が出ます": "Select the conflicted file in \"Work\", and \"Resolve conflicts\" appears on the right",
  "「投入」で入れたあとも、続けて書けます": "You can keep writing after pressing \"Add\"",
  "「新しいウェブフック」を作成し、通知先チャンネルを選択": "Create one with \"New Webhook\" and choose the channel to post to",
  "「直したのでステージする」を押し、「続ける」を押すと{name}の続きが進みます": "Press \"Stage as resolved\", then press \"Continue\" to go on with the {name}",
@@ -1471,7 +1471,7 @@
  "すくえた！": "Scooped it!",
  "すぐ直す": "Fix now",
  "すでに GitHub に送ったコミットがあると、送り直すのに強制プッシュが必要になります。": "If some commits are already on GitHub, you'll need a force push to send them again.",
- "すでに git で管理しているファイルは、ここに書いても無視されません。「作業をする」の ③ でファイルを右クリックして「無視する」を選ぶと、管理から外せます（<0>git rm --cached</0>）。": "Files that git already tracks aren't ignored even if you list them here. To stop tracking a file, right-click it in step ③ of \"Work\" and choose \"Ignore\" (<0>git rm --cached</0>).",
+ "すでに git で管理しているファイルは、ここに書いても無視されません。「作業をする」の変更の一覧でファイルを右クリックして「無視する」を選ぶと、管理から外せます（<0>git rm --cached</0>）。": "Files that git already tracks aren't ignored even if you list them here. To stop tracking a file, right-click it in the changes list of \"Work\" and choose \"Ignore\" (<0>git rm --cached</0>).",
  "すべて": "All",
  "すべてたたむ": "Collapse all",
  "すべてのか所で、使う方を選ぶと押せます": "Available once you choose a side for every spot",
@@ -3845,5 +3845,57 @@
  "プルの前の変更は stash@{0} に退避したままです。マージを終えてから「退避中」から戻します": "Your changes from before the pull are still in stash@{0}. Finish the merge, then restore them from \"Stashed\"",
  "退避を消しています": "Dropping the stash",
  "戻し終えた退避を消しました": "Dropped the stash you finished restoring",
- "タスクなし": "No task"
+ "タスクなし": "No task",
+ "コミットしていない変更があります。先にコミットしてから、もう一度押します。": "There are uncommitted changes. Commit them first, then press this again.",
+ "コミットしていない変更があります。先にコミットしてプッシュしてから、もう一度押します。": "There are uncommitted changes. Commit and push them first, then press this again.",
+ "コミットの欄へ": "Go to commit",
+ "まだコミットしていない変更があります。": "There are changes not yet committed.",
+ "まだコミット・プッシュしていない変更があります。": "There are changes not yet committed and pushed.",
+ "#{number} の変更 {n} ファイルは、退避して #{number} に残します": {
+  "one": "The changes to 1 file in #{number} will be stashed and kept with #{number}",
+  "other": "The changes to {n} files in #{number} will be stashed and kept with #{number}"
+ },
+ "⚠ {OPERATION_NAMES}の途中": "⚠ {OPERATION_NAMES} in progress",
+ "自分の作業": "My work",
+ "⎇ 変更 {n}": "⎇ {n} changed",
+ "⎇ 退避 {n}": "⎇ {n} stashed",
+ "タスクに割り当てずに、今のブランチで作業する": "Work on the current branch without a task",
+ "＋ 始める": "+ Start",
+ "閉じました": "Closed",
+ "作業": "Work",
+ "作業を止める・引き継ぐ": "Stop or hand over the work",
+ "完了にする…": "Complete…",
+ "この PC の変更": "Changes on this PC",
+ "プル": "Pull",
+ "直す": "Resolve",
+ "GitHub とそろいました": "In sync with GitHub",
+ "GitHub とそろえる": "Sync with GitHub",
+ "プルする": "Pull",
+ "タスクを選ぶ": "Choose a task",
+ "GitHub に新しいコミット {n}": {
+  "one": "1 new commit on GitHub",
+  "other": "{n} new commits on GitHub"
+ },
+ "送っていないコミット {n}": {
+  "one": "1 commit not pushed",
+  "other": "{n} commits not pushed"
+ },
+ "まだ GitHub にないブランチ": "Branch not yet on GitHub",
+ "この PC の変更 {n} ファイル": {
+  "one": "1 file changed on this PC",
+  "other": "{n} files changed on this PC"
+ },
+ "先にコミットする": "Commit first",
+ "ほかのタスクを始める": "Start another task",
+ "名前を変えて作る…": "Create with another name…",
+ "作業報告（例: ジャンプの高さを調整した。次は着地の判定を直す）": "Work report (e.g. Adjusted the jump height. Next, fix the landing check)",
+ "コメント {n}": {
+  "one": "1 comment",
+  "other": "{n} comments"
+ },
+ "退避した変更を戻しています": "Restoring the stashed changes",
+ "前に退避した変更を戻しました": "Restored the changes stashed earlier",
+ "変更は一時退避（スタッシュ）し、{from} に戻ったときに戻します": "The changes are stashed and restored when you come back to {from}",
+ "切り替えずに、コミットの欄へ": "Don't switch; go to commit",
+ "{name} を作って切り替えました（変更は退避しました）": "Created {name} and switched to it (changes stashed)"
 }

@@ -1,21 +1,23 @@
 // UT-54（1.1 単体テスト仕様書）: 開いたとき、下から上へ出す順番と速さ（#293）
 import { describe, expect, it } from "vitest";
-import { POP_STEP_MAX, POP_STEP_MIN, POP_TOTAL, edgeReveal, popRank, popStep } from "./popReveal";
+import { POP_STEP_MAX, POP_TOTAL, edgeReveal, popRank, popStep } from "./popReveal";
 
 describe("popStep", () => {
-  it("少ないときはゆっくり（90 ミリ秒まで）、多いときは詰める（28 ミリ秒より短くしない）", () => {
+  it("少ないときはゆっくり（90 ミリ秒まで）、多いときは詰める", () => {
     expect(popStep(0)).toBe(0);
     expect(popStep(1)).toBe(0);
     expect(popStep(3)).toBe(POP_STEP_MAX);
-    expect(popStep(500)).toBe(POP_STEP_MIN);
+    expect(popStep(500)).toBeLessThan(POP_STEP_MAX);
   });
 
-  it("1 つずつの間は 28〜90 ミリ秒、全体で 1.1 秒（仕様の数）", () => {
-    expect([POP_STEP_MIN, POP_STEP_MAX, POP_TOTAL]).toEqual([28, 90, 1100]);
+  it("1 つずつの間は 90 ミリ秒まで、全体で 1.1 秒（仕様の数）", () => {
+    expect([POP_STEP_MAX, POP_TOTAL]).toEqual([90, 1100]);
   });
 
-  it("あいだの数なら、全体で 1.1 秒ほどにする", () => {
-    expect(popStep(21) * 20).toBeCloseTo(POP_TOTAL);
+  it("13 行より多ければ、何行あっても全体で 1.1 秒（全体図で 65 行見えているときも。6-7 #361）", () => {
+    for (const n of [21, 41, 65, 120, 500]) expect(popStep(n) * (n - 1)).toBeCloseTo(POP_TOTAL);
+    // 前は間の下を 28 ミリ秒にしていて、65 行で 1.8 秒かかっていた
+    expect(popStep(65) * 64).toBeLessThan(1200);
   });
 });
 

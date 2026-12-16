@@ -3844,5 +3844,6 @@
  "{v} から取り込みました（退避した変更は戻しました）": "Pulled from {v} (stashed changes restored)",
  "プルの前の変更は stash@{0} に退避したままです。マージを終えてから「退避中」から戻します": "Your changes from before the pull are still in stash@{0}. Finish the merge, then restore them from \"Stashed\"",
  "退避を消しています": "Dropping the stash",
- "戻し終えた退避を消しました": "Dropped the stash you finished restoring"
+ "戻し終えた退避を消しました": "Dropped the stash you finished restoring",
+ "タスクなし": "No task"
 }

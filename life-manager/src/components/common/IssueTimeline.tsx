@@ -8,6 +8,7 @@ import { PendingChip } from "./PendingChip";
 import { IssueIndexContext } from "./SubIssueMarks";
 import { closeReasonText } from "./CloseMenu";
 import { isHelp, isHelpDone, parseHelp } from "../../lib/help";
+import { Markdown } from "./Markdown";
 import { shortWhen } from "../../lib/history";
 import { HelpContextBox } from "../notices/HelpParts";
 import { FailedChip, SendingChip } from "./Sending";
@@ -20,6 +21,8 @@ interface IssueTimelineProps {
   loadingComments: boolean;
   listTimeline: (n: number) => Promise<TimelineResult>;
   onOpenIssue: (n: number) => void;
+  /** コメントの #12 を押したとき（なければ onOpenIssue） */
+  onOpenRef?: (n: number) => void;
   /** コミットの「変更内容を見る」を開く */
   onShowCommit?: (hash: string, actor: string, date: string) => void;
   /** 並び（新しい順・古い順） */
@@ -114,7 +117,7 @@ function buildItems(issue: GitHubIssue, comments: GitHubComment[], events: Timel
 }
 
 /** 詳細の「💬 コメントと変更の履歴」。コメントのあいだに、ラベル・担当・閉じた・ほかの Issue やコミットから触れられた などを時間の順に出す */
-export function IssueTimeline({ issue, comments, loadingComments, listTimeline, onOpenIssue, onShowCommit, order, onOrderChange, composer, onReplyHelp, onResolveHelp, onRetryComment, onRestoreComment }: IssueTimelineProps) {
+export function IssueTimeline({ issue, comments, loadingComments, listTimeline, onOpenIssue, onOpenRef, onShowCommit, order, onOrderChange, composer, onReplyHelp, onResolveHelp, onRetryComment, onRestoreComment }: IssueTimelineProps) {
   const index = useContext(IssueIndexContext);
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   // つながらないときに出した、前に読んだ変更の履歴の読んだ時刻（#274）
@@ -261,7 +264,8 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
                       <HelpContextBox items={help.items} log={help.log} />
                     </div>
                   ) : (
-                    <div className="timeline-comment-body">{done ? c.body.replace(/<!--[\s\S]*?-->/g, "").replace(/\*\*/g, "").trim() : c.body}</div>
+                    // コメントは Markdown を整えて出す（#339。解決のコメントの ** も太字になる）
+                    <Markdown text={c.body} onOpenIssue={onOpenRef ?? onOpenIssue} className="timeline-comment-body" />
                   )}
                   {c._failed && (onRetryComment || onRestoreComment) && (
                     <div className="help-actions">

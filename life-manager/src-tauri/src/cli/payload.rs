@@ -123,6 +123,7 @@ mod tests {
         assert_eq!(task_labels(None, &[]), s(&["種別:イシュー", "状態:未整理"]));
         assert_eq!(task_labels(Some("バグ"), &s(&["優先:高"])), s(&["種別:バグ", "優先:高", "状態:未整理"]));
         assert_eq!(task_labels(None, &s(&["種別:メモ", "状態:進行中"])), s(&["種別:メモ", "状態:進行中"]));
+        assert_eq!(task_labels(None, &s(&["状態:進行中"])), s(&["種別:イシュー", "状態:進行中"]));
         assert_eq!(task_labels(None, &s(&["種別:イシュー", "見積:4時間", "見積:4時間"])), s(&["種別:イシュー", "見積:4時間", "状態:未整理"]));
     }
 
@@ -150,6 +151,9 @@ mod tests {
         let s = |v: &[&str]| v.iter().map(|l| l.to_string()).collect::<Vec<_>>();
         let issue = json!({ "labels": [{ "name": "種別:イシュー" }], "assignees": [{ "login": "Y0zrin" }], "milestone": { "number": 3 } });
         assert!(dropped_fields(&s(&["種別:イシュー"]), &s(&["y0zrin"]), Some(3), &issue).is_empty());
+        // ラベルも大文字と小文字を区別しない（GitHub はラベルの名前の大文字と小文字を区別しないので、返した名前の形が違ってもよい）
+        let bug = json!({ "labels": [{ "name": "bug" }], "assignees": [], "milestone": null });
+        assert!(dropped_fields(&s(&["Bug"]), &[], None, &bug).is_empty());
         assert_eq!(
             dropped_fields(&s(&["種別:イシュー", "状態:未整理"]), &s(&["y0zrin", "other"]), Some(4), &issue),
             s(&["ラベル「状態:未整理」", "担当者 other", "マイルストーン 4"])

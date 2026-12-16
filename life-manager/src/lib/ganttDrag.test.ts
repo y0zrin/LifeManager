@@ -7,11 +7,13 @@ describe("startsBarDrag", () => {
     expect(startsBarDrag(3, false)).toBe(false);
     expect(startsBarDrag(4, false)).toBe(true);
     expect(startsBarDrag(-4, false)).toBe(true);
+    expect(startsBarDrag(-3, false)).toBe(false);
   });
 
   it("仮の帯は 10 ピクセルをこえるまで引かない（押したときのずれでは動かない）", () => {
     expect(startsBarDrag(4, true)).toBe(false);
     expect(startsBarDrag(-10, true)).toBe(false);
+    expect(startsBarDrag(10, true)).toBe(false);
     expect(startsBarDrag(11, true)).toBe(true);
     expect(startsBarDrag(-11, true)).toBe(true);
   });

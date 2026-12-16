@@ -112,8 +112,13 @@ pub fn journal_day_of(rel: &str) -> Option<JournalDay> {
 /// 書いたばかりのノートは、木にまだ入っていないことがあるので、覚えている書き込みで直す
 pub async fn list_journal_days(client: &GitHubClient, owner: &str, repo: &str) -> Result<Vec<JournalDay>, String> {
     let files = client.list_tree(owner, repo, "journal").await?;
+    return Ok(days_from(&files, crate::github::recent::written_under(owner, repo, "journal")));
+}
+
+/// 木のファイル（道筋と大きさ）のうち空でないものの日と人に、書いたばかりのノート（道筋と内容）を重ねる。空にしたノートは外す
+fn days_from(files: &[(String, u64)], written: Vec<(String, String)>) -> Vec<JournalDay> {
     let mut days: std::collections::BTreeSet<JournalDay> = files.iter().filter(|(_, size)| *size > 0).filter_map(|(path, _)| journal_day_of(path)).collect();
-    for (path, content) in crate::github::recent::written_under(owner, repo, "journal") {
+    for (path, content) in written {
         if let Some(day) = journal_day_of(&path) {
             if tidy_notes(&content).is_empty() {
                 days.remove(&day);
@@ -122,7 +127,7 @@ pub async fn list_journal_days(client: &GitHubClient, owner: &str, repo: &str) -
             }
         }
     }
-    return Ok(days.into_iter().collect());
+    return days.into_iter().collect();
 }
 
 /// 人のノート（GitHub は journal/日付/ログイン名.md、ローカルは journal/日付/人.md。4-43 #340）
@@ -221,9 +226,15 @@ mod tests {
         assert_eq!(tidy_notes("  電車で\r\n考えた\n\n"), "電車で\n考えた");
     }
 
-    // 4-45 #345: 日誌を書いた日と人は、journal/日付/ログイン名.md の形のものだけ
+    // UT-74 の一部（4-45 #345）: 日誌を書いた日と人は、journal/日付/ログイン名.md の形のものだけ。大きさ 0 のファイルは入れない。
+    // 書いたばかりのノートは足し、空にしたノートは外す
     #[test]
     fn journal_days_come_from_files_per_login() {
+        let day = |date: &str, person: &str| JournalDay { date: date.into(), person: person.into() };
+        let files = vec![("2026-12-15/taro.md".to_string(), 10), ("2026-12-16/hana.md".to_string(), 0), ("2026-12-16/taro.md".to_string(), 8), ("2026-12-16.md".to_string(), 99)];
+        assert_eq!(days_from(&files, vec![]), vec![day("2026-12-15", "taro"), day("2026-12-16", "taro")]);
+        let written = vec![("2026-12-16/hana.md".to_string(), "書いた".to_string()), ("2026-12-16/taro.md".to_string(), " \n".to_string())];
+        assert_eq!(days_from(&files, written), vec![day("2026-12-15", "taro"), day("2026-12-16", "hana")]);
         assert_eq!(journal_day_of("2026-12-16/suzuki-hana.md"), Some(JournalDay { date: "2026-12-16".into(), person: "suzuki-hana".into() }));
         assert_eq!(journal_day_of("2026-12-16.md"), None);
         assert_eq!(journal_day_of("2026-12-16/山中.md"), None);

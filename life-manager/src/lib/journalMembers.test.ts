@@ -66,5 +66,8 @@ describe("memberDay", () => {
     const list = [doing(11, ["hana"]), doing(12, ["taro"]), doing(13, []), issue(14, { who: ["hana"] })];
     expect(inProgressCount(list, "hana")).toBe(1);
     expect(inProgressCount(list, null)).toBe(3);
+    const closedDoing = { ...issue(15, { who: ["hana"], closed_at: at("2026-12-16", 9) }), labels: [{ name: "状態:進行中", color: "" }] } as GitHubIssue;
+    expect(inProgressCount([...list, closedDoing], "hana")).toBe(1);
+    expect(inProgressCount([...list, closedDoing], null)).toBe(3);
   });
 });

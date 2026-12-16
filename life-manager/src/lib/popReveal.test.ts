@@ -10,6 +10,10 @@ describe("popStep", () => {
     expect(popStep(500)).toBe(POP_STEP_MIN);
   });
 
+  it("1 つずつの間は 28〜90 ミリ秒、全体で 1.1 秒（仕様の数）", () => {
+    expect([POP_STEP_MIN, POP_STEP_MAX, POP_TOTAL]).toEqual([28, 90, 1100]);
+  });
+
   it("あいだの数なら、全体で 1.1 秒ほどにする", () => {
     expect(popStep(21) * 20).toBeCloseTo(POP_TOTAL);
   });

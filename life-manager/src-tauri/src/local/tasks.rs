@@ -680,6 +680,8 @@ mod tests {
         assert_eq!(made["repository_url"], "https://api.github.com/repos/_local/アクション ゲーム");
         assert!(made["parent_issue_url"].is_null());
         assert!(made["created_at"].is_string() && made["closed_at"].is_null() && made.get("html_url").is_none());
+        assert!(chrono::DateTime::parse_from_rfc3339(made["created_at"].as_str().unwrap()).is_ok(), "{}", made["created_at"]);
+        assert_eq!(made["updated_at"], made["created_at"]);
         assert_eq!(made["sub_issues_summary"], json!({ "total": 0, "completed": 0, "percent_completed": 0 }));
         // 知らないラベルは灰色で足された
         assert!(meta::labels(&p).iter().any(|l| l.name == "工程:作る" && l.color == "cccccc"));
@@ -716,6 +718,7 @@ mod tests {
         );
         assert_eq!((changed["title"].as_str(), changed["body"].as_str()), (Some("プレイヤーのジャンプ"), Some("- [ ] 跳ぶ")));
         assert_eq!(changed["labels"][0]["name"], "状態:進行中");
+        assert_eq!(changed["assignees"], json!([{ "login": "y0zrin", "avatar_url": "" }]));
         assert_eq!(changed["milestone"]["number"], 1);
         // マイルストーンを外す（0）
         let removed = parse(&update(&p, n, Changes { milestone: Some(0), ..Default::default() }).unwrap());

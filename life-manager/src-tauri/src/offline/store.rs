@@ -1207,10 +1207,20 @@ mod tests {
         assert!(matches!(&store.outbox[0], Op::SaveJournalNotes { notes, base: Some(b), person: Some(p), .. } if notes == "二回目" && b == "前" && p == "taro"));
         assert_eq!(pending_person_notes(&store, "2026-12-16", "taro").as_deref(), Some("二回目"));
         assert_eq!(pending_person_notes(&store, "2026-12-17", "taro"), None);
-        // 4-45 #345: 📓 の日に足すのは、人のノートだけ
+        // UT-75（4-45 #345）: 📓 の日に足すのは、人のノートだけ
         let mut days = pending_notes_days(&store);
         days.sort();
         assert_eq!(days.iter().map(|(d, p, n)| format!("{} {} {}", d, p, n)).collect::<Vec<_>>(), vec!["2026-12-16 hana はな", "2026-12-16 taro 二回目"]);
+        // ぶつかったものを並べ直したときなど、同じ日と人が 2 つ並んでも新しいほうだけ。日が違えば別に出す
+        for notes in ["古い", "新しい"] {
+            store.outbox.push(Op::SaveJournalNotes { date: "2026-12-17".into(), notes: notes.into(), base: None, at: now(), person: Some("taro".into()) });
+        }
+        let mut days = pending_notes_days(&store);
+        days.sort();
+        assert_eq!(
+            days.iter().map(|(d, p, n)| format!("{} {} {}", d, p, n)).collect::<Vec<_>>(),
+            vec!["2026-12-16 hana はな", "2026-12-16 taro 二回目", "2026-12-17 taro 新しい"]
+        );
         let mut people = pending_people_notes(&store, "2026-12-16");
         people.sort();
         assert_eq!(people, vec![("hana".to_string(), "はな".to_string()), ("taro".to_string(), "二回目".to_string())]);
@@ -1337,6 +1347,12 @@ mod tests {
         assert_eq!(latest_updated(&store).as_deref(), Some("2026-10-07T03:00:00Z"));
         // まだ読んでいない一覧があれば、全部読む
         assert_eq!(latest_updated(&RepoStore::default()), None);
+        let mut half = RepoStore::default();
+        half.reads.insert("issues:open".into(), json!([{ "number": 1, "state": "open", "updated_at": "2026-10-07T01:00:00Z" }]).to_string());
+        assert_eq!(latest_updated(&half), None);
+        // 閉じた一覧のほうが新しければ、そちらの時刻
+        half.reads.insert("issues:closed".into(), json!([{ "number": 2, "state": "closed", "updated_at": "2026-10-07T09:00:00Z" }]).to_string());
+        assert_eq!(latest_updated(&half).as_deref(), Some("2026-10-07T09:00:00Z"));
 
         // 自分の送信待ち（#2 のタイトル）
         enqueue_update(&mut store, 2, Changes { title: Some("食パン".into()), ..Default::default() }, None);
@@ -1357,6 +1373,15 @@ mod tests {
         assert_eq!(open[1]["title"], json!("食パン"));
         assert_eq!(open[1]["_pending"], json!(true));
         assert_eq!(latest_updated(&store).as_deref(), Some("2026-10-07T04:01:00Z"));
+
+        // 仲間が #1 を開き直した → 開いている一覧へ戻る。送信待ちの変更は重なったまま
+        note_refreshed(&mut store, &[json!({ "number": 1, "title": "牛乳", "state": "open", "labels": [], "updated_at": "2026-10-07T05:00:00Z" })]);
+        let (open, closed) = issues_view(&store);
+        let mut shown = numbers(&open);
+        shown.sort();
+        assert_eq!(shown, vec![1, 2, 3]);
+        assert!(closed.is_empty());
+        assert_eq!(open.iter().find(|i| i["number"] == json!(2)).unwrap()["title"], json!("食パン"));
     }
 
     #[test]
@@ -1396,18 +1421,35 @@ mod tests {
         let closed = enqueue_update_milestone(&mut store, 3, None, None, None, Some("closed".into()));
         assert_eq!(closed["state"], json!("closed"));
         assert_eq!(milestones_view(&store).len(), 1);
+        assert_eq!(milestones_view(&store)[0]["number"], json!(-1));
         // 送信待ちの一覧の文
         let items = pending_items(&store);
         let ms: Vec<(&str, &str)> = items.iter().filter(|i| i.kind == "milestone").map(|i| (i.title.as_str(), i.action.as_str())).collect();
         assert_eq!(ms, vec![("スプリント4", "作る"), ("スプリント3（延長）", "変える"), ("スプリント3（延長）", "閉じる")]);
+        // 仮の番号のマイルストーンを使う送信待ち（作る Issue・マイルストーンを変える・前の値が仮の番号の変更）
+        enqueue_create(&mut store, "卵".into(), String::new(), vec![], Some(-1), None, None);
+        enqueue_update_milestone(&mut store, -1, None, Some("説明".into()), None, None);
+        enqueue_update(&mut store, 5, Changes { milestone: Some(0), ..Default::default() }, None);
         // 作れたら、あとの送信待ちの番号が本当の番号になる
         remap_milestone(&mut store, -1, 4);
         match &store.outbox[2] {
             Op::UpdateIssue { changes, .. } => assert_eq!(changes.milestone, Some(4)),
             other => panic!("{:?}", other),
         }
+        assert!(store.outbox.iter().any(|op| matches!(op, Op::CreateIssue { title, milestone: Some(4), .. } if title == "卵")));
+        assert!(store.outbox.iter().any(|op| matches!(op, Op::UpdateMilestone { number: 4, description: Some(_), .. })));
+        assert!(!store.outbox.iter().any(|op| matches!(op, Op::UpdateMilestone { number: -1, .. })));
+        assert!(store.outbox.iter().any(|op| matches!(op, Op::UpdateIssue { number: 5, base: Some(b), .. } if b.milestone == Some(4))));
         assert_eq!(real_milestone(&store, -1), 4);
         assert_eq!(real_milestone(&store, 3), 3);
+
+        // 2 つ目の仮の番号は -2
+        let second = enqueue_create_milestone(&mut store, "スプリント5".into(), String::new(), None);
+        assert_eq!(second["number"], json!(-2));
+        // UT-40: 開き直すも送信待ちの一覧に出る
+        enqueue_update_milestone(&mut store, 3, None, None, None, Some("open".into()));
+        let last = pending_items(&store).into_iter().filter(|i| i.kind == "milestone").last().unwrap();
+        assert_eq!(last.action, "開き直す");
     }
 
     #[test]
@@ -1460,6 +1502,7 @@ mod tests {
         // 付け替える（20 へ）・外す
         enqueue_sub_issue(&mut store, 20, 11, true, true);
         assert_eq!((summary(&store, 10), summary(&store, 20)), ((1, 1), (1, 0)));
+        assert_eq!(parent_of(&store, 11).as_deref(), Some("https://api.github.com/repos/o/r/issues/20"));
         enqueue_sub_issue(&mut store, 10, 12, false, false);
         assert_eq!(summary(&store, 10), (0, 0));
         assert_eq!(parent_of(&store, 12), None);

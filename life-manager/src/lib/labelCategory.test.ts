@@ -26,6 +26,8 @@ describe("labelCategories", () => {
       ["工程:", "工程", 2, true],
       ["場面:", "場面", 1, true],
     ]);
+    const sorted = labelCategories(["ばめん:1", "こうてい:1"].map(label)).filter((x) => !x.builtin);
+    expect(sorted.map((x) => x.prefix)).toEqual(["こうてい:", "ばめん:"]);
   });
 
   it("「X:」だけ（値がない）・「:」がないものは、そのほか。GitHub のはじめの 9 つは、どこにも入らない", () => {
@@ -65,6 +67,8 @@ describe("validateCategoryName", () => {
 
   it("作れる名前なら null（前後の空白は外して見る）", () => {
     expect(validateCategoryName(" 場面 ", "タイトル", cats)).toBeNull();
+    expect(validateCategoryName(" 工程 ", "x", cats)).toBe("「工程」の区分はもうあります");
+    expect(validateCategoryName("工", ` ${"あ".repeat(48)} `, cats)).toBeNull();
   });
 
   it("空・「:」（全角も）を含む名前は作らない", () => {

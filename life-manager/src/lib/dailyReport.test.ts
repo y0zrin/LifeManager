@@ -68,6 +68,14 @@ describe("dailyReport", () => {
     const empty = personJournal({ date: "2026-10-03", user: "", notes: " ", plan: [], done: [], memos: [], inProgress: 0 });
     expect(empty).toBe("# 2026-10-03（土）\n\n## 完了\n- なし\n\n## メモ\n- なし\n\n## 統計\n- 完了: 0\n- 進行中: 0\n");
     expect(buildDailyReport({ date: "2026-10-03", user: "y0zrin", ...parseJournal(empty) })).toBe("【日報】2026-10-03（土） y0zrin");
+    // メモがあるとき。ノートと予定はない
+    const withMemo = personJournal({ date: "2026-10-02", user: "y0zrin", notes: "", plan: [], done: [{ number: 12, title: "ジャンプ" }], memos: [{ number: 20, title: "二段ジャンプ" }], inProgress: 1 });
+    expect(withMemo).toContain("## メモ\n- [#20] 二段ジャンプ\n");
+    expect(withMemo).not.toContain("## ノート");
+    expect(withMemo).not.toContain("## 明日の予定");
+    expect(buildDailyReport({ date: "2026-10-02", user: "y0zrin", ...parseJournal(withMemo) })).toBe(
+      ["【日報】2026-10-02（金） y0zrin", "終えたタスク: #12 ジャンプ", "作ったメモ: #20 二段ジャンプ", "進行中: 1 件"].join("\n"),
+    );
   });
 
   it("keeps a title that ends in parentheses", () => {

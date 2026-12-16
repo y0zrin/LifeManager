@@ -664,6 +664,14 @@ mod tests {
         }
     }
 
+    // UT-37 の一部: 写しに子の id があれば、GitHub に聞かずにその id を使う（このクライアントは通信できなくてもよい）
+    #[test]
+    fn sub_issue_uses_the_id_from_the_copy() {
+        let client = GitHubClient::new("t".to_string());
+        let id = tauri::async_runtime::block_on(sub_issue_target(&client, "o", "r", 10, 12, Some(120)));
+        assert!(matches!(id, Ok(120)));
+    }
+
     #[test]
     fn only_network_errors_wait_and_auth_errors_stop() {
         assert!(matches!(classify("通信できませんでした: error sending request".into()), Outcome::Offline));

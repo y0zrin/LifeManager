@@ -28,6 +28,8 @@ describe("barReach", () => {
 
   it("延長が 25 ピクセル以下なら、外に出る「+3d」の字の分も足す", () => {
     expect(barReach(task("2026-10-20"), 100, 10, today)).toBe(100 + 20 + 26);
+    expect(barReach(task("2026-10-20"), 100, 12.5, today)).toBe(100 + 25 + 26);
+    expect(barReach(task("2026-10-20"), 100, 13, today)).toBe(100 + 26);
   });
 
   it("期限の内・閉じた帯・仮の帯は、終わりの日の右", () => {

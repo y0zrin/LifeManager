@@ -1178,8 +1178,29 @@ mod tests {
         let p = sample(&s);
         let plan = plan(&p);
         assert_eq!((plan.tasks, plan.comments, plan.milestones, plan.journals), (5, 2, 2, 1));
-        assert_eq!(plan.labels, meta::labels(&p).len());
-        assert!(plan.labels > 0);
+        // 既定の 7 つと、#1 に付けて足された 種別:イシュー
+        assert_eq!(plan.labels, crate::DEFAULT_LABELS.len() + 1);
+
+        // 日誌は人のノートがある日の数。同じ日の 2 人目と、前の版のチーム全体の日誌（journal/日付.md）は数えない
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        p.write_text(&format!("journal/{}/taro.md", today), "音を作った\n").unwrap();
+        p.write_text("journal/2026-10-01.md", "# 2026-10-01 (木)\n").unwrap();
+        assert_eq!(super::plan(&p).journals, 1);
+    }
+
+    // UT-30: 済んだ段は、続きから始めたときに送り直さない
+    #[test]
+    fn run_skips_steps_already_done() {
+        let s = Scratch::new("migrate-skip");
+        let p = sample(&s);
+        let mut progress = start(&p, "y0zrin", "game").unwrap();
+        progress.finish_step("labels");
+        save_progress(&p, &progress).unwrap();
+        let fake = Fake::new(1);
+        run_on(&p, &fake).unwrap();
+        // labels の段は送らない（作り物の GitHub にはじめからある bug だけ）。milestones の段から始まる
+        assert_eq!(fake.s().labels, vec!["bug".to_string()]);
+        assert_eq!(fake.s().milestones.len(), 2);
     }
 
     // UT-28: 本文とコメントの #N（depends・related の印も）を番号の表で 1 回で直す。表にない番号・#12 の中の #1・英数字や & の後ろは直さない

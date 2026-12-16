@@ -114,3 +114,17 @@ export function localNameError(name: string): string | null {
   if (name.trim().endsWith(".")) return tr("プロジェクトの名前の終わりに「.」は使えません");
   return null;
 }
+
+/**
+ * 自分の名前が before から now に変わったとき（プロジェクトを切り替えた・名前を読み終えた。GitHub のログイン名とローカルの名前は違う）の、
+ * タスク一覧の担当者の絞り込み（"" はだれでも）。前の自分を指していたら、今の自分にする。ほかの人を選んでいたら、そのまま（6-3 #357）
+ */
+export function followMeFilter(filter: string, before: string | null, now: string | null): string {
+  return filter === (before || "") ? now || "" : filter;
+}
+
+/** 作る欄の担当（初めは自分だけ）も同じ。前の自分だけのままなら、今の自分だけにする（6-3 #357） */
+export function followMeAssignees(assignees: string[], before: string | null, now: string | null): string[] {
+  const untouched = before ? assignees.length === 1 && assignees[0] === before : assignees.length === 0;
+  return untouched ? (now ? [now] : []) : assignees;
+}

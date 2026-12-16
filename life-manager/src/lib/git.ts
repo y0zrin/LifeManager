@@ -209,6 +209,29 @@ export function pushBehindLine(message: string): string | null {
   return /non-fast-forward/.test(message) ? "" : null;
 }
 
+/**
+ * プルが「この PC の変更が上書きされる」で止まったとき、止まったファイルを返す（4-47 #351）。
+ * 「Your local changes to the following files would be overwritten by merge:」と
+ * 「The following untracked working tree files would be overwritten by merge:」（merge のほかに checkout も）の下の、
+ * 空白で始まる行がファイル。ほかの止まり方は null
+ */
+export function pullBlockedFiles(message: string): string[] | null {
+  const files: string[] = [];
+  let found = false;
+  let inList = false;
+  for (const line of message.split(/\r?\n/)) {
+    if (/would be overwritten by (merge|checkout):\s*$/.test(line)) {
+      found = true;
+      inList = true;
+    } else if (inList && /^\s+\S/.test(line)) {
+      files.push(line.trim());
+    } else {
+      inList = false;
+    }
+  }
+  return found ? files : null;
+}
+
 /** git のメッセージから、競合したファイルを読み取る（CONFLICT (content): Merge conflict in menu.txt など） */
 export function conflictFilesIn(message: string): string[] {
   const files: string[] = [];

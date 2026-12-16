@@ -1,7 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import * as git from "../lib/git";
-import type { GitCommit, GitFileChange, GitOperation, GitStash } from "../lib/types";
+import type { GitCommit, GitFileChange, GitOperation, GitRun, GitStash } from "../lib/types";
 import type { BranchEntry } from "../lib/history";
 import type { GitDialogSpec } from "../components/git/GitDialog";
 import type { MenuItem } from "../components/git/ContextMenu";
@@ -55,9 +55,103 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
       tr("プルしています"),
       git.pull,
       (run) => (/Already up to date/i.test(run.output) ? tr("{branch} はすでに最新です", { branch }) : tr("{v} から取り込みました", { v: st?.upstream ?? tr("リモート") })),
-      { failNotice: accountNotice(pull) },
+      { failNotice: (m) => blockedNotice?.(m) ?? accountNotice(pull)?.(m) },
     );
   }
+
+  // プルが、この PC で変えたファイルを上書きしてしまうので止まったときは、何が起きたかを言い、
+  // 「変更を退避してからプルする」を付ける（4-47 #351）
+  const blockedNotice: GitExecOptions["failNotice"] = (message) => {
+    const files = git.pullBlockedFiles(message);
+    if (files === null) return undefined;
+    return {
+      text: tr("プルが止まりました。この PC で変えたファイルを、GitHub の変更が上書きしてしまうので、git が止めました"),
+      output: files.join(listSep()) || undefined,
+      action: { label: tr("変更を退避してからプルする"), run: () => void stashThenPull() },
+    };
+  };
+
+  // 退避を戻してぶつかったときの、その退避（直し終えたら消す。アプリを開いている間だけ覚える。4-47 #351）
+  const popPending = useRef<{ folder: string; message: string; files: string[]; seen: boolean } | null>(null);
+
+  /**
+   * 変更を退避してからプルし、退避を戻す（git stash push -u → git pull → git stash pop。4-47 #351）。
+   * プルがぶつかったら退避は戻さない。つながらないなどで止まったら、すぐ戻す。
+   * 戻したときにぶつかったら、競合の画面で直してもらい、直し終えたらその退避を消す（下の useEffect）
+   */
+  async function stashThenPull(): Promise<GitResult> {
+    const message = tr("プルの前の変更");
+    const kept = tr("（変更は stash@{0} に退避してあります。「退避中」から戻せます）");
+    let saved = false;
+    let pullConflicted = false;
+    const r = await g.exec(
+      tr("退避してからプルしています"),
+      async (p) => {
+        const commands: string[] = [];
+        const fail = (command: string | undefined, why: string, note?: string) => {
+          commands.push(command ?? "");
+          return `${commands.filter(Boolean).join(" && ")}\n${why}${note ? `\n${note}` : ""}`;
+        };
+        const stashed = await git.stashPush(p, message);
+        saved = !/No local changes to save/i.test(stashed.output);
+        if (saved) commands.push(stashed.command);
+        let pulled: GitRun;
+        try {
+          pulled = await git.pull(p);
+          commands.push(pulled.command);
+        } catch (e) {
+          const { command, message: why } = git.splitGitError(e);
+          if (saved && git.conflictFilesIn(why).length > 0) {
+            pullConflicted = true;
+          } else if (saved) {
+            try {
+              await git.stashPop(p, 0);
+            } catch {
+              throw fail(command, why, kept);
+            }
+          }
+          throw fail(command, why);
+        }
+        if (!saved) return { command: commands.join(" && "), output: pulled.output };
+        try {
+          const popped = await git.stashPop(p, 0);
+          commands.push(popped.command);
+          return { command: commands.join(" && "), output: pulled.output };
+        } catch (e) {
+          const { command, message: why } = git.splitGitError(e);
+          const conflicted = git.conflictFilesIn(why);
+          if (conflicted.length > 0) {
+            popPending.current = { folder: p, message, files: conflicted, seen: false };
+            throw fail(command, why);
+          }
+          throw fail(command, why, kept);
+        }
+      },
+      () =>
+        saved
+          ? tr("{v} から取り込みました（退避した変更は戻しました）", { v: st?.upstream ?? tr("リモート") })
+          : tr("{v} から取り込みました", { v: st?.upstream ?? tr("リモート") }),
+    );
+    if (pullConflicted) g.notify("error", tr("プルの前の変更は stash@{0} に退避したままです。マージを終えてから「退避中」から戻します"));
+    return r;
+  }
+
+  // 退避を戻してぶつかったところを直し終えたら（競合を一度見たあとに、なくなったら）、その退避を消す。
+  // ぶつかったファイルが変更として残っていないとき（破棄したなど）は、消さずに忘れる（「退避中」に残る）
+  useEffect(() => {
+    const p = popPending.current;
+    if (!p || !st || g.folder !== p.folder) return;
+    if (st.conflicted) {
+      p.seen = true;
+      return;
+    }
+    if (!p.seen) return;
+    popPending.current = null;
+    const remains = st.files.some((f) => p.files.includes(f.path));
+    const entry = g.stashes.find((s) => s.message.endsWith(`: ${p.message}`));
+    if (!remains || !entry) return;
+    void g.exec(tr("退避を消しています"), (path) => git.stashDrop(path, entry.index), tr("戻し終えた退避を消しました"));
+  }, [st, g.stashes, g.folder]);
 
   // GitHub に断られたわけが、この PC の git のアカウントらしいとき（別のアカウントで行った。#245）:
   // 何が起きたかを言い、「アプリのアカウントで行くようにする」→ もう一度

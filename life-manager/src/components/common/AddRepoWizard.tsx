@@ -15,7 +15,7 @@ import { tr, trx } from "../../lib/i18n";
 import { LocalSetup } from "./LocalSetup";
 
 interface AddRepoWizardProps {
-  /** GitHub にログインしている人（新しく作る・手元のフォルダを上げるときの持ち主） */
+  /** GitHub にログインしている人（新しく作る・手元のフォルダを上げるときの持ち主）。ローカルのプロジェクトを開いているときは ""（ログインしているアカウントを読む） */
   login: string;
   /** もう追加してあるリポジトリ（一覧で「追加済み」と出す） */
   projects: Project[];
@@ -77,6 +77,10 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
   const [error, setError] = useState<string | null>(null);
   // だれで入っているか（GitHub でログインなら、Life Manager に許可する案内を出す）
   const { me, byLogin, installUrl, installations, reloadInstallations } = useLoginInfo();
+  // 上げる・クローンするときの GitHub のログイン名（ローカルのプロジェクトを開いているときは、ログインしているアカウント。6-8 #367）
+  const account = login || me?.login || "";
+  // 一覧を読めなかったエラーは「GitHub にある」の段にだけ出す
+  const [repoError, setRepoError] = useState<string | null>(null);
   // GitHub にある
   const [repos, setRepos] = useState<UserRepo[] | null>(null);
   const [query, setQuery] = useState("");
@@ -107,9 +111,10 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
   const loadRepos = async () => {
     try {
       setRepos(await listUserRepos());
+      setRepoError(null);
     } catch (e) {
       setRepos([]);
-      setError(tr("使えるリポジトリを読めませんでした（{String}）。URL を貼っても選べます", { String: String(e) }));
+      setRepoError(tr("使えるリポジトリを読めませんでした（{String}）。URL を貼っても選べます", { String: String(e) }));
     }
   };
   useEffect(() => {
@@ -178,7 +183,7 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
       const label = displayName.trim() || `${target.owner}/${target.repo}`;
       let folder: string | undefined;
       if (useClone) {
-        const result = await git.cloneUrl(parent, `https://github.com/${target.owner}/${target.repo}`, login);
+        const result = await git.cloneUrl(parent, `https://github.com/${target.owner}/${target.repo}`, account);
         folder = result.path;
       }
       await finish(target.owner, target.repo, label, folder, token.trim() || undefined);
@@ -210,7 +215,7 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
   if (publishing) {
     return onTop(
       <PublishDialog
-        login={login}
+        login={account}
         initialFolder={localFolder || undefined}
         onBack={() => setPublishing(false)}
         onDone={async (o, r, path) => {
@@ -439,6 +444,7 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
           </p>
         )}
         {error && step !== "create" && <p className="git-dialog-error">{error}</p>}
+        {repoError && step === "remote" && <p className="git-dialog-error">{repoError}</p>}
 
         {(step === "remote" || step === "local") && (
           <div className="git-dialog-actions add-project-actions">

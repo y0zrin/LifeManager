@@ -660,7 +660,7 @@ fn token_overview() -> TokenOverview {
 /// 「GitHub でログイン」なら、Life Manager App を入れたリポジトリだけ（更新の新しい順）
 #[tauri::command]
 async fn list_user_repos(state: tauri::State<'_, Mutex<Option<GitHubClient>>>) -> Result<String, String> {
-    let client = current_client(&state).await?;
+    let client = account_client(&state).await?;
     if tokens::default_token().is_some_and(|t| tokens::kind_of(&t) == "app") {
         let mut repos = client.list_installed_repos().await?;
         repos.sort_by(|a, b| b["updated_at"].as_str().unwrap_or("").cmp(a["updated_at"].as_str().unwrap_or("")));
@@ -673,7 +673,7 @@ async fn list_user_repos(state: tauri::State<'_, Mutex<Option<GitHubClient>>>) -
 /// [{ id, account: { login, type, id }, repository_selection: "all" | "selected", html_url }]
 #[tauri::command]
 async fn list_installations(state: tauri::State<'_, Mutex<Option<GitHubClient>>>) -> Result<String, String> {
-    let client = current_client(&state).await?;
+    let client = account_client(&state).await?;
     let list: Vec<serde_json::Value> = client
         .list_installations()
         .await?
@@ -717,7 +717,7 @@ fn token_permission_message(err: &str, what: &str) -> String {
 /// 自分宛ての招待。{"repos": [リポジトリへの招待], "orgs": [組織への招待]}
 #[tauri::command]
 async fn list_my_invitations(state: tauri::State<'_, Mutex<Option<GitHubClient>>>) -> Result<String, String> {
-    let client = current_client(&state).await?;
+    let client = account_client(&state).await?;
     let repos = parse_json(&client.list_my_repo_invitations().await?)?;
     // 組織の招待を読むには read:org が要る。トークンで入った人は読めないことがあるので、そのときは無しとする
     let orgs = match client.list_my_org_invitations().await {
@@ -730,7 +730,7 @@ async fn list_my_invitations(state: tauri::State<'_, Mutex<Option<GitHubClient>>
 /// リポジトリへの招待を受ける（accept = true）・断る
 #[tauri::command]
 async fn answer_invitation(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, id: u64, accept: bool) -> Result<(), String> {
-    let client = current_client(&state).await?;
+    let client = account_client(&state).await?;
     client.answer_repo_invitation(id, accept).await.map_err(|e| {
         let what = if accept { "招待を受けること" } else { "招待を断ること" };
         let message = token_permission_message(&e, what);
@@ -881,6 +881,20 @@ async fn remove_member(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, own
 async fn current_client(state: &tauri::State<'_, Mutex<Option<GitHubClient>>>) -> Result<GitHubClient, String> {
     let guard = state.lock().await;
     return Ok(guard.as_ref().ok_or("トークンが未設定です")?.clone());
+}
+
+/// アカウントで使う先（リポジトリの一覧・App を入れた先・自分あての招待）を読むクライアント。
+/// ローカルのプロジェクトを開いていると今のクライアントはない（1.1）ので、いつものトークンで作る（6-8 #367）
+async fn account_client(state: &tauri::State<'_, Mutex<Option<GitHubClient>>>) -> Result<GitHubClient, String> {
+    let current = state.lock().await.clone();
+    return account_client_from(current, tokens::default_token);
+}
+
+fn account_client_from(current: Option<GitHubClient>, default_token: impl FnOnce() -> Option<String>) -> Result<GitHubClient, String> {
+    if let Some(client) = current {
+        return Ok(client);
+    }
+    return default_token().map(GitHubClient::following_default).ok_or_else(|| "トークンが未設定です".to_string());
 }
 
 // --- Issue ---
@@ -1840,6 +1854,19 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod account_client_tests {
+    use super::*;
+
+    // UT-85: ローカルのプロジェクトを開いていても（今のクライアントがなくても）、ログインしていればアカウントの先を読める（6-8 #367）
+    #[test]
+    fn falls_back_to_the_default_token_when_no_project_client() {
+        assert!(account_client_from(Some(GitHubClient::new("project".to_string())), || panic!("今のクライアントがあれば、いつものトークンを読まない")).is_ok());
+        assert!(account_client_from(None, || Some("default".to_string())).is_ok());
+        assert_eq!(account_client_from(None, || None).err().as_deref(), Some("トークンが未設定です"));
+    }
 }
 
 #[cfg(test)]

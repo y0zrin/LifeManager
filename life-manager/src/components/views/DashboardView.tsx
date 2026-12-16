@@ -10,7 +10,7 @@ import { EstimatePicker, EstimateSumText, estimateTotalText, useEstimateUnit } f
 import { BulkBar, type BulkAction } from "../common/BulkBar";
 import { IssueIndexContext } from "../common/SubIssueMarks";
 import { TemplatePicker } from "../common/TemplatePicker";
-import { BUILTIN_TEMPLATES, type IssueTemplate } from "../../lib/issueTemplates";
+import { BUILTIN_TEMPLATES, newIssueLabels, type IssueTemplate } from "../../lib/issueTemplates";
 import { serializeGanttDates, withGanttDates } from "../../lib/ganttParser";
 import { localToday, plansFor, type TentativePlan } from "../../lib/ganttSchedule";
 import { isSending, issueRef } from "../../lib/issueRef";
@@ -168,7 +168,7 @@ export function DashboardView({
   const [showIssueForm, setShowIssueForm] = useState(false);
   const [issueTitle, setIssueTitle] = useState("");
   const [issueBody, setIssueBody] = useState("");
-  const [issueSelectedLabels, setIssueSelectedLabels] = useState<string[]>(["種別:イシュー", "状態:未整理"]);
+  const [issueSelectedLabels, setIssueSelectedLabels] = useState<string[]>(newIssueLabels);
   const [issueMilestone, setIssueMilestone] = useState<number | undefined>(undefined);
   const [issueAssignees, setIssueAssignees] = useState<string[]>(currentUser ? [currentUser] : []);
   const [issueReminderDatetime, setIssueReminderDatetime] = useState("");
@@ -260,7 +260,7 @@ export function DashboardView({
     if (titleUntouched) setIssueTitle(t?.title ?? "");
     if (bodyUntouched) setIssueBody(t?.body ?? "");
     else if (t) setTemplateNote(tr("本文に書いた内容があるので、テンプレートの本文は入れませんでした。本文を消してから選ぶと入ります"));
-    setIssueSelectedLabels(t && t.labels.length > 0 ? t.labels : ["種別:イシュー", "状態:未整理"]);
+    setIssueSelectedLabels(t && t.labels.length > 0 ? t.labels : newIssueLabels());
     setAppliedTemplate(t);
   }
 
@@ -317,7 +317,7 @@ export function DashboardView({
     setIssueTitle("");
     setIssueBody("");
     setIssueMilestone(undefined);
-    setIssueSelectedLabels([]);
+    setIssueSelectedLabels(newIssueLabels());
     setIssueAssignees(currentUser ? [currentUser] : []);
     setIssueReminderDatetime("");
     setIssueGanttStart("");

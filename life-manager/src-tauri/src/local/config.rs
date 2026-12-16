@@ -50,12 +50,18 @@ mod tests {
         assert_eq!(read(&p, "views").unwrap(), "[]");
         assert_eq!(save(&p, "estimate", r#"{"unit":"hours"}"#).unwrap(), "見積もりの単位を保存しました");
         assert_eq!(read(&p, "estimate").unwrap(), r#"{"unit":"hours"}"#);
-        assert!(p.path("config/estimate.yaml").exists());
+        // write_part と同じ YAML を書く
+        let estimate = config::kind("estimate").unwrap();
+        assert_eq!(p.read_text("config/estimate.yaml").unwrap().unwrap(), config::write_part(estimate, None, r#"{"unit":"hours"}"#).unwrap());
 
-        // 通知の 2 つは同じファイル。片方を書いても、もう片方は残る
-        save(&p, "notifications", "[]").unwrap();
+        // 1.0 の形のファイルを read_part と同じ JSON で読む。通知の 2 つは同じファイルで、片方を書いても、もう片方は残る
+        let file = "notifications:\n- name: 朝\n  schedule:\n    frequency: daily\n    time: '08:00'\n  type: today_tasks\n  channels: [os]\nevent_notifications:\n  enabled: true\n  os_for_own_actions: false\n  events: {}\n";
+        p.write_text("config/notifications.yaml", file).unwrap();
+        let schedules = read(&p, "notifications").unwrap();
+        assert_eq!(schedules, config::read_part(config::kind("notifications").unwrap(), Some(file)).unwrap());
+        assert_ne!(schedules, "[]");
         save(&p, "event_notifications", "null").unwrap();
-        assert_eq!(read(&p, "notifications").unwrap(), "[]");
+        assert_eq!(read(&p, "notifications").unwrap(), schedules);
 
         // 壊れたファイルは broken/ へ移して空
         p.write_text("config/board.yaml", "columns: [\n").unwrap();

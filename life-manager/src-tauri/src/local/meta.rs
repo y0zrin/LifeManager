@@ -327,6 +327,7 @@ mod tests {
         tasks::create(&p, "企画書", "", vec!["工程:企画".into(), "優先:高".into()], None, None).unwrap();
         update_label(&p, "工程:企画", "工程:計画", "112233", "").unwrap();
         assert!(names(&p).contains(&"工程:計画".to_string()));
+        assert_eq!(labels(&p).iter().find(|l| l.name == "工程:計画").map(|l| l.color.as_str()), Some("112233"));
         assert_eq!(tasks::read(&p, 1).unwrap().labels(), vec!["工程:計画", "優先:高"]);
 
         // 消すと、タスクからも外れる
@@ -335,9 +336,19 @@ mod tests {
         assert_eq!(tasks::read(&p, 1).unwrap().labels(), vec!["優先:高"]);
         assert!(delete_label(&p, "ない").is_err());
 
-        // まとめて作ると、消したものだけ戻る
+        // まとめて作ると、消したものだけ戻る。もうあるもの（色と説明を変えたもの）はそのまま
         delete_label(&p, "優先:低").unwrap();
+        update_label(&p, "優先:中", "優先:中", "000000", "変えた").unwrap();
         assert_eq!(setup_labels(&p).unwrap(), "作成: 1個, スキップ(既存): 6個");
+        assert_eq!(labels(&p).len(), 7);
+        assert!(names(&p).contains(&"優先:低".to_string()));
+        let mid = labels(&p).into_iter().find(|l| l.name == "優先:中").unwrap();
+        assert_eq!((mid.color.as_str(), mid.description.as_str()), ("000000", "変えた"));
+
+        // 空から入れると 7 つ
+        p.write_text("labels.yaml", "[]").unwrap();
+        assert_eq!(setup_labels(&p).unwrap(), "作成: 7個, スキップ(既存): 0個");
+        assert_eq!(labels(&p).len(), 7);
     }
 
     // UT-16: マイルストーンを作る（番号が進む）・変える・閉じる・開き直す。一覧は開いているものだけ

@@ -193,8 +193,17 @@ mod tests {
         let files = names(&p, n);
         assert_eq!(files.len(), 3);
         for f in &files {
-            assert!(f.get(..19).is_some_and(|t| !t.contains(':')) && f.contains("_山田_太郎"), "{}", f);
+            assert!(f.get(..19).is_some_and(|t| chrono::NaiveDateTime::parse_from_str(t, "%Y-%m-%dT%H-%M-%S").is_ok()), "{}", f);
+            assert!(f.contains("_山田_太郎"), "{}", f);
         }
+        let at = "2026-10-02T10:20:05+09:00";
+        assert_eq!(free_name(&p, n, at, "山田/太郎"), "2026-10-02T10-20-05_山田_太郎.md");
+        p.write_text(&format!("{}/2026-10-02T10-20-05_山田_太郎.md", dir(n)), "---\nid: 90\n---\na").unwrap();
+        assert_eq!(free_name(&p, n, at, "山田/太郎"), "2026-10-02T10-20-05_山田_太郎_2.md");
+        p.write_text(&format!("{}/2026-10-02T10-20-05_山田_太郎_2.md", dir(n)), "---\nid: 91\n---\nb").unwrap();
+        assert_eq!(free_name(&p, n, at, "山田/太郎"), "2026-10-02T10-20-05_山田_太郎_3.md");
+        std::fs::remove_file(p.path(&format!("{}/2026-10-02T10-20-05_山田_太郎.md", dir(n)))).unwrap();
+        std::fs::remove_file(p.path(&format!("{}/2026-10-02T10-20-05_山田_太郎_2.md", dir(n)))).unwrap();
         let text = p.read_text(&format!("{}/{}", dir(n), files[0])).unwrap().unwrap();
         assert!(text.starts_with("---\nid: 1\nauthor: 山田/太郎\ncreated_at: "), "{}", text);
 

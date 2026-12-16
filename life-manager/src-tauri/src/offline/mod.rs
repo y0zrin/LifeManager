@@ -108,14 +108,19 @@ pub async fn read_through_at(
 ) -> Result<(String, Option<String>), String> {
     let result = fetch.await;
     note_result(app, &result);
-    match result {
-        Ok(json) => {
-            store::remember_at(app, owner, repo, key, &json);
-            Ok((json, None))
-        }
-        Err(e) if is_network_error(&e) => store::cached_read(&store::read_store(app, owner, repo), key).map(|(json, at)| (json, Some(at))).ok_or(e),
-        Err(e) => Err(e),
+    if let Ok(json) = &result {
+        store::remember_at(app, owner, repo, key, json);
     }
+    return through_at(result, || store::cached_read(&store::read_store(app, owner, repo), key));
+}
+
+/// read_through_at の返し方（UT-38）。つながっていれば時刻なし。通信できなかったときだけ、前に読んだもの（cached）を読んだ時刻つきで返す
+fn through_at(result: Result<String, String>, cached: impl FnOnce() -> Option<(String, String)>) -> Result<(String, Option<String>), String> {
+    return match result {
+        Ok(json) => Ok((json, None)),
+        Err(e) if is_network_error(&e) => cached().map(|(json, at)| (json, Some(at))).ok_or(e),
+        Err(e) => Err(e),
+    };
 }
 
 /// 送信待ちに並べたあと: 画面に知らせ、つながっていそうならすぐ送りはじめる
@@ -466,12 +471,17 @@ pub fn with_cached_at(json: &str, cached_at: Option<String>) -> Result<Value, St
 
 pub async fn list_timeline(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, number: u32) -> Result<String, String> {
     let key = format!("timeline:{}", number);
-    match read_through_at(app, owner, repo, &key, client.list_timeline(owner, repo, number)).await {
+    return timeline_result(read_through_at(app, owner, repo, &key, client.list_timeline(owner, repo, number)).await);
+}
+
+/// list_timeline の返し方（UT-39）
+fn timeline_result(read: Result<(String, Option<String>), String>) -> Result<String, String> {
+    return match read {
         Ok((json, cached_at)) => Ok(timeline_payload(&json, cached_at)),
         // 前に読んだことがなければ、今までどおり
         Err(e) if is_network_error(&e) => Err("つながっていないので、変更の履歴は出せません（コメントは出せます）".into()),
         Err(e) => Err(e),
-    }
+    };
 }
 
 // --- サブイシュー（親子）。つながらないときは送信待ちに並べる（#273） ---
@@ -923,6 +933,23 @@ mod tests {
         let cached: Value = serde_json::from_str(&timeline_payload("[]", Some("2026-10-07T05:20:00Z".into()))).unwrap();
         assert_eq!(cached["cached_at"], "2026-10-07T05:20:00Z");
         assert_eq!(cached["events"], serde_json::json!([]));
+        // 前に読んだことがなく、つながらないときは、決まった文のエラー。GitHub が断ったエラーはそのまま
+        let offline = format!("{}x", crate::github::client::NETWORK_ERROR);
+        assert_eq!(timeline_result(Err(offline)), Err("つながっていないので、変更の履歴は出せません（コメントは出せます）".to_string()));
+        assert_eq!(timeline_result(Err("HTTP 404 Not Found: {}".into())), Err("HTTP 404 Not Found: {}".to_string()));
+        let shown: Value = serde_json::from_str(&timeline_result(Ok(("[]".into(), Some("t".into())))).unwrap()).unwrap();
+        assert_eq!(shown["cached_at"], "t");
+    }
+
+    // UT-38: つながっていれば時刻なし。通信できなかったときだけ、前に読んだものを読んだ時刻つきで返す。前に読んでいなければ、元のエラー
+    #[test]
+    fn cached_reads_come_with_when_they_were_read() {
+        let offline = || format!("{}x", crate::github::client::NETWORK_ERROR);
+        let cached = || Some(("[1]".to_string(), "2026-10-07T05:00:00Z".to_string()));
+        assert_eq!(through_at(Ok("[2]".into()), cached), Ok(("[2]".to_string(), None)));
+        assert_eq!(through_at(Err(offline()), cached), Ok(("[1]".to_string(), Some("2026-10-07T05:00:00Z".to_string()))));
+        assert_eq!(through_at(Err(offline()), || None), Err(offline()));
+        assert_eq!(through_at(Err("HTTP 404 Not Found: {}".into()), cached), Err("HTTP 404 Not Found: {}".to_string()));
     }
 
     // UT-67: ヒストリー・チームの仕事は、返す形に cached_at を足す（つながっていれば null、前に読んだ分なら読んだ時刻）

@@ -303,6 +303,8 @@ mod tests {
         assert_eq!(message(&strings(&["#13 を作った"])), "#13 を作った");
         assert_eq!(message(&strings(&["#12 の状態を 進行中 に", "#13 を作った", "設定: ボードの区画"])), "#12 の状態を 進行中 に、#13 を作った、設定: ボードの区画");
         assert_eq!(message(&strings(&["a", "b", "c", "d", "e"])), "a、b、c、ほか 2 件");
+        assert_eq!(message(&strings(&["a", "b", "c", "d"])), "a、b、c、ほか 1 件");
+        assert_eq!(message(&strings(&["a", "b", "a", "c"])), "a、b、c");
         assert_eq!(message(&strings(&["#12 を直した", "#12 を直した", "#13 を作った"])), "#12 を直した、#13 を作った");
     }
 

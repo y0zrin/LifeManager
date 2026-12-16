@@ -154,7 +154,7 @@ mod tests {
         record(&mut m, key("owner", "repo", "journal/2026-12-16.md"), None, "s2", "x", t);
         record(&mut m, key("owner", "repo", "journal/2026-12-16/sub/a.md"), None, "s3", "x", t);
         assert_eq!(names_in(&mut m, &key("owner", "repo", "journal/2026-12-16/"), t), vec!["taro.md".to_string()]);
-        // 4-45 #345: 下のフォルダまで、道筋と書いた内容で
+        // UT-74 の一部（4-45 #345）: 下のフォルダまで、道筋と書いた内容で
         record(&mut m, key("owner", "repo", "journal/2026-12-17/hana.md"), Some("s0"), "s4", "", t);
         let under = files_under(&mut m, &key("owner", "repo", "journal/"), t);
         assert_eq!(under.iter().map(|(p, c)| format!("{}={}", p, c)).collect::<Vec<_>>(), vec!["2026-12-16.md=x", "2026-12-16/sub/a.md=x", "2026-12-16/taro.md=x", "2026-12-17/hana.md="]);

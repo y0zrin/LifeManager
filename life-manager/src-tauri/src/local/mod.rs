@@ -348,6 +348,26 @@ pub(crate) mod tests {
         }
     }
 
+    // UT-02: 開くときに、残っていた *.tmp を消す。ほかのファイルは消さない
+    // （create したフォルダは片付け済みとして覚えるので、lifemanager.yaml を手で書いてから開く）
+    #[test]
+    fn open_removes_leftover_tmp_files() {
+        let s = Scratch::new("open-clean");
+        let work = s.root.join("work");
+        let task = work.join(DATA_DIR).join("tasks").join("1");
+        std::fs::create_dir_all(&task).unwrap();
+        std::fs::write(
+            work.join(DATA_DIR).join(MANIFEST),
+            "version: 1\nname: game\ncreated_at: 2026-10-07T10:00:00+09:00\nnext_task: 2\nnext_milestone: 1\n",
+        )
+        .unwrap();
+        std::fs::write(task.join("task.md"), "---\ntitle: a\n---\n").unwrap();
+        std::fs::write(task.join("task.md.tmp"), "書きかけ").unwrap();
+        LocalProject::open(&work, "game").unwrap();
+        assert!(!task.join("task.md.tmp").exists());
+        assert!(task.join("task.md").exists());
+    }
+
     // UT-06: lifemanager.yaml が壊れていれば、直し方の文のエラー。ないフォルダもエラー
     #[test]
     fn open_needs_a_readable_manifest() {

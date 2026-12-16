@@ -20,6 +20,11 @@ describe("flowTiming", () => {
     expect(-t.shift / (t.duration * FLOW_SHARE)).toBeCloseTo(FLOW_SPEED);
   });
 
+  it("流れる速さは 30 ピクセル／秒、1 回は 5 秒より短くしない（仕様の数）", () => {
+    expect(FLOW_SPEED).toBe(30);
+    expect(FLOW_MIN_CYCLE).toBe(5);
+  });
+
   it("短いはみ出しでも、1 回は 5 秒より短くしない", () => {
     expect(flowTiming(12)?.duration).toBe(FLOW_MIN_CYCLE);
   });

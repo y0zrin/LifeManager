@@ -107,6 +107,10 @@ describe("parseMarkdown（かたまり）", () => {
     ]);
   });
 
+  it("表の列のそろえは、中央とそろえなしも読む", () => {
+    expect(parseMarkdown("| a | b |\n|:-:|---|\n| 1 | 2 |")[0]).toMatchObject({ t: "table", align: ["center", null] });
+  });
+
   it("段落のすぐ下から始まる表も読む", () => {
     expect(parseMarkdown("結果:\n| a | b |\n|---|---|\n| 1 | 2 |").map((b) => b.t)).toEqual(["p", "table"]);
   });
@@ -162,6 +166,8 @@ describe("parseInline（行の中）", () => {
       text("y"),
     ]);
     expect(parseInline("<mailto:a@example.com>")).toEqual([{ t: "link", href: "mailto:a@example.com", c: [text("mailto:a@example.com")] }]);
+    expect(parseInline("[a](http://example.com)")).toEqual([{ t: "link", href: "http://example.com", c: [text("a")] }]);
+    expect(parseInline("[b](mailto:a@example.com)")).toEqual([{ t: "link", href: "mailto:a@example.com", c: [text("b")] }]);
   });
 
   it("そのままの URL（うしろの句読点と日本語は入れない）", () => {

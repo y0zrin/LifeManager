@@ -1448,6 +1448,14 @@ mod paging_url_tests {
         assert_eq!(super::milestones_url("o", "r"), "https://api.github.com/repos/o/r/milestones?state=open&per_page=100");
         assert_eq!(super::comments_url("o", "r", 12), "https://api.github.com/repos/o/r/issues/12/comments?per_page=100");
     }
+
+    // UT-41: get_all_pages は、Link の rel="next" をたどって次のページを読む
+    #[test]
+    fn follows_the_next_page_link() {
+        let link = r#"<https://api.github.com/repositories/1/issues/12/comments?per_page=100&page=2>; rel="next", <https://api.github.com/repositories/1/issues/12/comments?per_page=100&page=4>; rel="last""#;
+        assert_eq!(super::GitHubClient::parse_next_link(link).as_deref(), Some("https://api.github.com/repositories/1/issues/12/comments?per_page=100&page=2"));
+        assert_eq!(super::GitHubClient::parse_next_link(r#"<https://api.github.com/x?page=1>; rel="prev""#), None);
+    }
 }
 
 #[cfg(test)]
@@ -1470,11 +1478,12 @@ mod count_tests {
 
 #[cfg(test)]
 mod tree_tests {
-    // 4-45 #345: 日誌のフォルダの木を 1 回で読む
+    // UT-74 の一部（4-45 #345）: 日誌のフォルダの木を 1 回で読む
     #[test]
     fn files_under_a_folder_come_from_its_git_tree() {
         let listing = r#"[{"name":"journal.md","type":"file","sha":"f1"},{"name":"journal","type":"dir","sha":"t1"}]"#;
         assert_eq!(super::dir_sha(listing, "journal").as_deref(), Some("t1"));
+        assert_eq!(super::dir_sha(r#"[{"name":"journal","type":"file","sha":"f1"}]"#, "journal"), None);
         assert_eq!(super::dir_sha(listing, "config"), None);
         assert_eq!(super::dir_sha("{}", "journal"), None);
         let tree = r#"{"sha":"t1","tree":[{"path":"2026-12-16","type":"tree"},{"path":"2026-12-16/taro.md","type":"blob","size":12},{"path":"2026-12-16.md","type":"blob","size":0}],"truncated":false}"#;

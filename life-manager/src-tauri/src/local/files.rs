@@ -159,6 +159,7 @@ mod tests {
         fs::write(&file, "---\ntitle: [\n").unwrap();
         let moved = quarantine(&s.root, &file).unwrap();
         assert!(moved.starts_with("broken/") && moved.ends_with("_tasks__12__task.md"), "{}", moved);
+        assert!(chrono::NaiveDateTime::parse_from_str(&moved[7..26], "%Y-%m-%dT%H-%M-%S").is_ok(), "{}", moved);
         assert!(!file.exists());
         assert_eq!(fs::read_to_string(s.root.join(&moved)).unwrap(), "---\ntitle: [\n");
 

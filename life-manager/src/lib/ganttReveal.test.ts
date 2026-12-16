@@ -103,6 +103,18 @@ describe("arrowProgress・revealBusy", () => {
     expect(arrowProgress(newReveal(), 1, 2, 0)).toBe(0);
   });
 
+  it("後続があとで見えて伸びはじめたときは、後続の伸びはじめから矢印を伸ばす", () => {
+    const s = started();
+    revealSeen(s, [task(1, "2026-10-01", "2026-10-02")], 0);
+    // 2 はあとでスクロールして入ってきた
+    revealSeen(s, [task(1, "2026-10-01", "2026-10-02"), task(2, "2026-10-03", "2026-10-04")], 5000);
+    expect(s.start.get(2)).toBe(5000);
+    expect(arrowProgress(s, 1, 2, REVEAL_GROW_MS)).toBe(0);
+    expect(arrowProgress(s, 1, 2, 5000)).toBe(0);
+    expect(arrowProgress(s, 1, 2, 5000 + ARROW_GROW_MS / 2)).toBeGreaterThan(0);
+    expect(arrowProgress(s, 1, 2, 5000 + ARROW_GROW_MS)).toBe(1);
+  });
+
   it("伸びている途中・これから伸びる帯や矢印があるあいだだけ busy", () => {
     const s = started();
     expect(revealBusy(s, 0)).toBe(false);

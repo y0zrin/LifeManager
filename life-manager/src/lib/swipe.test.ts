@@ -6,6 +6,7 @@ describe("decideSwipe", () => {
   it("ページの幅の 4 分の 1 より左へ引くと次、右へ引くと前", () => {
     expect(decideSwipe(-101, 400)).toBe(1);
     expect(decideSwipe(-100, 400)).toBe(1);
+    expect(decideSwipe(100, 400)).toBe(-1);
     expect(decideSwipe(120, 400)).toBe(-1);
   });
 

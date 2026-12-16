@@ -64,4 +64,12 @@ describe("unparen", () => {
     expect(unparen(" (per project) ")).toBe("per project");
     expect(unparen("見積もりのある 8 件の合計（ポイント）")).toBe("見積もりのある 8 件の合計（ポイント）");
   });
+
+  it("途中のかっこは残す。最初のかっこが途中で閉じる文は、全体を囲んでいないのでそのまま（#347）", () => {
+    expect(unparen("（A（B）C）")).toBe("A（B）C");
+    expect(unparen("（A）と（B）")).toBe("（A）と（B）");
+    expect(unparen("(a) and (b)")).toBe("(a) and (b)");
+    expect(unparen("（閉じていない")).toBe("（閉じていない");
+    expect(unparen("（）")).toBe("");
+  });
 });

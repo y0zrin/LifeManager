@@ -16,6 +16,7 @@ import { branchNameFor, rememberWorkBranch, workBranchOf } from "../../lib/branc
 import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
 import { isLocalProject } from "../../lib/project";
+import { opensFree, parseIssueChoice, type IssueChoice } from "../../lib/workChoice";
 
 /** コミット欄の書きかけ（画面を切り替えても消えないよう、App で持つ） */
 export interface CommitDraft {
@@ -89,9 +90,6 @@ interface WorkViewProps {
 type Side = "staged" | "unstaged";
 type MenuPos = { x: number; y: number };
 type Selected = { path: string; side: Side };
-/** 取り組み中の Issue（null はまだ選んでいないとき）。コミットは必ず Issue につなげるので「Issue なし」はない */
-type IssueChoice = number | null;
-
 // 作業をする（#218）: ① 選ぶ → ② 作業報告 → ③ コミット・プッシュ。② と ③ は、④ 完了にする（Issue を閉じる）までくり返す。
 // 閉じるまでを 1 つの作業とする
 const STEP_NAMES = [tr("作業を選ぶ"), tr("作業報告"), tr("コミット・プッシュ"), tr("完了")];
@@ -132,9 +130,7 @@ function loadIssueChoice(owner: string, repo: string, login: string): IssueChoic
   if (!login) return null;
   try {
     adoptOld(`work-issue:${owner}/${repo}`, issueKey(owner, repo, login));
-    const v = localStorage.getItem(issueKey(owner, repo, login));
-    const n = Number(v);
-    return v && Number.isInteger(n) ? n : null;
+    return parseIssueChoice(localStorage.getItem(issueKey(owner, repo, login)));
   } catch {
     return null;
   }
@@ -142,7 +138,8 @@ function loadIssueChoice(owner: string, repo: string, login: string): IssueChoic
 
 /** 作業タブで取り組んでいる Issue（ボードの「✏️ 作業中」の印・上のバーの 🆘 に使う） */
 export function loadWorkIssue(owner: string, repo: string, login: string): number | null {
-  return loadIssueChoice(owner, repo, login);
+  const choice = loadIssueChoice(owner, repo, login);
+  return typeof choice === "number" ? choice : null;
 }
 
 function saveIssueChoice(owner: string, repo: string, login: string, choice: IssueChoice) {
@@ -468,6 +465,8 @@ function Workspace({
   const localProject = isLocalProject(owner);
   const stepNames = localProject ? STEP_NAMES_LOCAL : STEP_NAMES;
   const stepShort = localProject ? STEP_SHORT_LOCAL : STEP_SHORT;
+  // タスクなし（タスクに割り当てない git の作業）: 選んだとき。タスクを選んでいなくて、GitHub や途中の操作とそろえる必要があるときも（4-48 #352）
+  const free = choice === "free" || (choice === null && opensFree(st, localProject));
   // 公開済み = 同じ名前の GitHub のブランチが上流（origin/main から作ったブランチは、最初のプッシュまで上流が main になっている）
   const published = !localProject && !!st.upstream && st.upstream === `origin/${st.branch}`;
   const needsPush = !localProject && (published ? st.ahead > 0 : st.unpushed > 0);
@@ -513,17 +512,18 @@ function Workspace({
   const pr = branchPr && branchPr.branch === st.branch ? branchPr.pull : null;
   const prError = branchPr && branchPr.branch === st.branch ? branchPr.error : null;
 
-  // 今の段: 選んでいない → ①。選んでいた Issue が閉じられた → ④。変更か、まだ送っていないコミットがあれば ③、なければ ②
+  // 今の段: タスクなし → ③。選んでいない → ①。選んでいた Issue が閉じられた → ④。変更か、まだ送っていないコミットがあれば ③、なければ ②
   const flow: Flow = (() => {
     let step: number;
-    if (choice === null || (typeof choice === "number" && !issue && !closedIssue)) step = 1;
+    if (free) step = 3;
+    else if (choice === null || (typeof choice === "number" && !issue && !closedIssue)) step = 1;
     else if (closedIssue) step = 4;
     else if (changeCount > 0 || needsPush) step = 3;
     else step = 2;
     const reports = issue ? reportCounts[String(issue.number)] ?? 0 : 0;
     const labels = [
       "",
-      issue ? `#${issue.number} ${issue.title}` : closedIssue ? `#${closedIssue.number}` : tr("選ぶ"),
+      free ? tr("タスクなし") : issue ? `#${issue.number} ${issue.title}` : closedIssue ? `#${closedIssue.number}` : tr("選ぶ"),
       reports > 0 ? tr("作業報告 {reports} 回", { reports }) : tr("作業報告"),
       localProject
         ? changeCount ? tr("コミット（{changeCount} ファイル）", { changeCount }) : tr("コミット")
@@ -901,7 +901,7 @@ function Workspace({
         {stepShort.map((name, i) => {
           const n = i + 1;
           // 済みの印は ① だけ（② と ③ は完了までくり返す）
-          const done = n === 1 && flow.step > 1 && !!(issue ?? closedIssue);
+          const done = n === 1 && flow.step > 1 && (!!(issue ?? closedIssue) || free);
           return (
             <Fragment key={n}>
               {n === 4 && (
@@ -975,6 +975,11 @@ function Workspace({
           issue={issue}
           closedIssue={closedIssue}
           choice={choice}
+          free={free}
+          onFree={() => {
+            setChoice("free");
+            setViewStep(null);
+          }}
           currentUser={currentUser}
           branch={st.branch}
           onDefault={onDefault}
@@ -1118,6 +1123,7 @@ function Workspace({
           <CommitForm
             status={st}
             issue={issue}
+            free={free}
             onPickIssue={() => setViewStep(1)}
             stagedCount={staged.length}
             hasConflicts={conflicts.length > 0}
@@ -1202,6 +1208,9 @@ interface IssueStepProps {
   /** 選んでいた Issue が閉じられたとき（プルリクのマージで閉じたなど） */
   closedIssue: GitHubIssue | null;
   choice: IssueChoice;
+  /** タスクなしで作業している（一覧の先頭の「タスクなし」の行を、今の作業にする。4-48 #352） */
+  free: boolean;
+  onFree: () => void;
   currentUser: string;
   /** 今いるブランチ（「今のブランチで始める」に出す） */
   branch: string;
@@ -1230,7 +1239,7 @@ interface IssueStepProps {
   busy: boolean;
 }
 
-function IssueStep({ issues, milestones, owner, repo, issue, closedIssue, choice, currentUser, branch, onDefault, localBranches, onStart, onOpenIssue, onOpenMilestones, onAddOnBoard, nowActions, nowPanel, checkRemote, handedBranch, closedIssues, note, extras, busy }: IssueStepProps) {
+function IssueStep({ issues, milestones, owner, repo, issue, closedIssue, choice, free, onFree, currentUser, branch, onDefault, localBranches, onStart, onOpenIssue, onOpenMilestones, onAddOnBoard, nowActions, nowPanel, checkRemote, handedBranch, closedIssues, note, extras, busy }: IssueStepProps) {
   const [query, setQuery] = useState("");
   const [ms, setMs] = useState<string>(() => loadMilestone(owner, repo) ?? nearestMilestone(milestones));
   // ブランチを決めているところの Issue（行の下に、始め方を出す）
@@ -1375,6 +1384,15 @@ function IssueStep({ issues, milestones, owner, repo, issue, closedIssue, choice
         />
       </div>
       <div className="w-issue-list">
+        {/* タスクに割り当てない作業（今のブランチのまま、Issue 番号なしでコミット・プル・プッシュする。4-48 #352） */}
+        {!q && (
+          <button type="button" className={`w-issue-row w-issue-free${free ? " on" : ""}`} onClick={onFree}>
+            <span className="wi-num">⎇</span>
+            <span className="wi-t">{tr("タスクなし")}</span>
+            <span className="w-issue-who">{branch}</span>
+            <span className="w-issue-go">{free ? tr("今の作業") : tr("選ぶ")}</span>
+          </button>
+        )}
         {list.map((i) => {
           const chosen = i.number === choice;
           const who = others(i);
@@ -1770,6 +1788,8 @@ function StashPane({ stashes, actions, busy }: { stashes: GitStash[]; actions: G
 interface CommitFormProps {
   status: GitStatus;
   issue: GitHubIssue | null;
+  /** タスクなし: Issue を選ばなくてもコミットできる（4-48 #352） */
+  free: boolean;
   /** ① 作業を選ぶ画面へ */
   onPickIssue: () => void;
   stagedCount: number;
@@ -1790,6 +1810,7 @@ interface CommitFormProps {
 function CommitForm({
   status: st,
   issue,
+  free,
   onPickIssue,
   stagedCount,
   hasConflicts,
@@ -1819,8 +1840,8 @@ function CommitForm({
   // マージの途中で競合を直し終えたら、変更がなくてもコミットでマージを終える（競合を「今のブランチの方」で直すと、変更は 0 になる）
   const concludingMerge = st.operation === "merge" && !hasConflicts;
   const nothingToCommit = stagedCount === 0 && !draft.amend && !draft.allowEmpty && !concludingMerge;
-  // コミットは必ず Issue につなげる（マージを終えるコミット・直前のコミットの修正は別）
-  const needsIssue = !issue && !concludingMerge && !draft.amend;
+  // コミットは Issue につなげる（タスクなし・マージを終えるコミット・直前のコミットの修正は別。タスクなしは変更 21・4-48 #352）
+  const needsIssue = !issue && !free && !concludingMerge && !draft.amend;
   const blocked = busy || nothingToCommit || hasConflicts || needsIssue || watchBlocked || (draft.amend && !st.head);
 
   return (

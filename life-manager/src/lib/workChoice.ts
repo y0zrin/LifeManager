@@ -14,6 +14,18 @@ export function parseIssueChoice(value: string | null): IssueChoice {
 }
 
 /**
+ * 既定のブランチ。GitHub の既定のブランチ（origin/HEAD）が分かればそれ。分からなければ main、なければ master。
+ * まだコミットがない（git init したばかり）ときは、ブランチの一覧に何も出ないので、今のブランチ（git init が作った main など）にする（6-5 #359）
+ */
+export function defaultBranchOf(st: Pick<GitStatus, "default_branch" | "branch" | "head">, branches: string[]): string {
+  if (st.default_branch) return st.default_branch;
+  if (branches.includes("main")) return "main";
+  if (branches.includes("master")) return "master";
+  if (st.head === "" && st.branch !== "") return st.branch;
+  return "master";
+}
+
+/**
  * タスクを選んでいないときに、作業をするを一覧（①）ではなくタスクなしで開くか（4-48 #352）。
  * GitHub や、途中の操作とそろえる必要があるとき: 変更がある・競合がある・マージなどの途中・
  * GitHub に新しいコミットがある・まだ送っていないコミットがある（GitHub のプロジェクトで、上流があるときだけ）

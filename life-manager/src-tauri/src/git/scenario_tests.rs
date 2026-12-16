@@ -977,3 +977,41 @@ fn gitignore_can_be_read_and_saved() {
     block(git_gitignore_write(s(&dir), "a\nb\n".into())).unwrap();
     assert_eq!(read(&dir, ".gitignore"), "a\r\nb\r\n");
 }
+
+#[test]
+fn a_folder_without_commits_gets_an_empty_first_commit_and_can_start_work() {
+    // git init したばかり（コミットがない）のフォルダ。ステージしたファイルと、まだ記録していないファイルがある（6-5 #359）
+    let sb = Sandbox::new("first-commit");
+    let dir = sb.dir("w");
+    init_repo(&dir);
+    write(&dir, "a.txt", "a\n");
+    write(&dir, "b.txt", "b\n");
+    block(git_stage(s(&dir), vec!["a.txt".into()])).unwrap();
+    assert_eq!(status(&dir).head, "");
+    // ブランチはコミットから作るので、コミットがないと作れない
+    assert!(block(git_switch(s(&dir), "work".into(), true, Some("main".into()))).is_err());
+
+    let r = block(git_first_commit(s(&dir), "最初のコミット".into())).unwrap();
+    assert_eq!(r.command, "git commit --allow-empty --only -m 最初のコミット");
+    assert_eq!(git(&dir, &["log", "--format=%s"]).trim(), "最初のコミット");
+    // 最初のコミットは空。ステージしたものはステージしたまま、記録していないものはそのまま
+    assert_eq!(git(&dir, &["ls-tree", "-r", "--name-only", "HEAD"]).trim(), "");
+    let st = status(&dir);
+    assert_eq!(st.branch, "main");
+    assert!(st.files.iter().any(|f| f.path == "a.txt" && f.staged == "A"), "{:?}", st.files);
+    assert!(st.files.iter().any(|f| f.path == "b.txt" && f.unstaged == "?"), "{:?}", st.files);
+
+    // もうコミットがあれば何もしない
+    let again = block(git_first_commit(s(&dir), "最初のコミット".into())).unwrap();
+    assert!(again.command.is_empty());
+    assert_eq!(git(&dir, &["rev-list", "--count", "HEAD"]).trim(), "1");
+    assert!(block(git_first_commit(s(&dir), "  ".into())).is_err());
+
+    // main から作業のブランチを作って、あとで main に戻ってマージできる
+    block(git_switch(s(&dir), "work".into(), true, Some("main".into()))).unwrap();
+    assert_eq!(status(&dir).branch, "work");
+    block(git_commit(s(&dir), vec!["a を足す".into()], false, false)).unwrap();
+    block(git_switch(s(&dir), "main".into(), false, None)).unwrap();
+    git(&dir, &["merge", "--no-edit", "work"]);
+    assert_eq!(git(&dir, &["log", "--format=%s"]).trim(), "a を足す\n最初のコミット");
+}

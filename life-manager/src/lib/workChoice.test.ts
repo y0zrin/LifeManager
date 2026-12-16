@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findWorkStash, myWork, opensFree, parseIssueChoice, syncStep, workStashMessage } from "./workChoice";
+import { defaultBranchOf, findWorkStash, myWork, opensFree, parseIssueChoice, syncStep, workStashMessage } from "./workChoice";
 import type { GitFileChange } from "./types";
 
 // UT-78（4-48 #352）: タスクなし
@@ -99,5 +99,21 @@ describe("myWork", () => {
   });
   it("ログインしていなければ、今のタスクだけ", () => {
     expect(myWork(issues, "", 14, ip, branchOf).map((i) => i.number)).toEqual([14]);
+  });
+});
+
+describe("defaultBranchOf", () => {
+  const st = (branch: string, head: string, default_branch: string | null = null) => ({ branch, head, default_branch });
+  it("GitHub の既定のブランチが分かればそれ。分からなければ main、なければ master", () => {
+    expect(defaultBranchOf(st("work", "abc1234", "develop"), ["main", "work"])).toBe("develop");
+    expect(defaultBranchOf(st("work", "abc1234"), ["main", "work"])).toBe("main");
+    expect(defaultBranchOf(st("work", "abc1234"), ["master", "work"])).toBe("master");
+    expect(defaultBranchOf(st("work", "abc1234"), ["work"])).toBe("master");
+  });
+  it("まだコミットがない（git init したばかり）ときは、今のブランチ（6-5 #359）", () => {
+    expect(defaultBranchOf(st("main", ""), [])).toBe("main");
+    expect(defaultBranchOf(st("trunk", ""), [])).toBe("trunk");
+    // ブランチから切り離されていてコミットもないことはないが、そのときは今までどおり
+    expect(defaultBranchOf(st("", ""), [])).toBe("master");
   });
 });

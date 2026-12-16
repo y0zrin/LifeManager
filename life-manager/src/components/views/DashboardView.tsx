@@ -28,6 +28,7 @@ import { Avatar } from "../common/Avatar";
 import { inCategory, SECTION_PREFIX } from "../../lib/section";
 import { addedCategories } from "../../lib/labelCategory";
 import { tr, trx, jaOf, labelText } from "../../lib/i18n";
+import { followMeAssignees, followMeFilter } from "../../lib/project";
 
 /** 並び・まとめ方・カード／表は、次に開いたときも同じにする */
 const SORT_STORE = "task-list-sort";
@@ -191,6 +192,15 @@ export function DashboardView({
     setIssueMilestone(undefined);
   }, [milestones]);
   const [assigneeFilter, setAssigneeFilter] = useState(currentUser || "");
+  // 自分の名前が変わったら（プロジェクトを切り替えた・名前を読み終えた）、前の自分を指していた絞り込みと作る欄の担当を、今の自分にする（6-3 #357）
+  const meBefore = useRef(currentUser);
+  useEffect(() => {
+    const before = meBefore.current;
+    meBefore.current = currentUser;
+    if (before === currentUser) return;
+    setAssigneeFilter((f) => followMeFilter(f, before, currentUser));
+    setIssueAssignees((a) => followMeAssignees(a, before, currentUser));
+  }, [currentUser]);
   // オーバービューのメンバーの今で人を押したとき: その人の担当の、開いているタスク（#246）
   useEffect(() => {
     if (!assigneeRequest) return;

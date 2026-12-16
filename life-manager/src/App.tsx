@@ -1469,6 +1469,7 @@ function App() {
           {/* ダッシュボード */}
           {view === "dashboard" && gh.connected && (
             <DashboardView
+              key={`${gh.owner}/${gh.repo}`}
               assigneeRequest={assigneeRequest}
               onAssigneeRequestHandled={() => setAssigneeRequest(null)}
               issues={gh.issues}

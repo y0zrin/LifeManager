@@ -1,6 +1,6 @@
-// UT-51（1.1 単体テスト仕様書）: ローカルのプロジェクトの見分け方（4-2 #157）。UT-50: 出さない画面（4-7 #161）
+// UT-51（1.1 単体テスト仕様書）: ローカルのプロジェクトの見分け方（4-2 #157）。UT-50: 出さない画面（4-7 #161）。UT-82: 切り替えたときの自分（6-3 #357）
 import { describe, expect, it } from "vitest";
-import { hiddenViews, isLocalProject, LOCAL_OWNER, localNameError } from "./project";
+import { followMeAssignees, followMeFilter, hiddenViews, isLocalProject, LOCAL_OWNER, localNameError } from "./project";
 
 describe("isLocalProject", () => {
   it("owner が _local のときだけ true", () => {
@@ -31,5 +31,22 @@ describe("localNameError", () => {
     expect(localNameError("a:b")).toContain("は使えません");
     expect(localNameError("..")).toContain("「.」");
     expect(localNameError("v1.0 game")).toBeNull();
+  });
+});
+
+describe("followMeFilter・followMeAssignees（6-3 #357）", () => {
+  it("前の自分を指していたら、今の自分にする", () => {
+    expect(followMeFilter("y0zrin", "y0zrin", "山中優介")).toBe("山中優介");
+    expect(followMeAssignees(["y0zrin"], "y0zrin", "山中優介")).toEqual(["山中優介"]);
+  });
+  it("名前を読み終える前（自分がまだない）の初めの値も、今の自分にする", () => {
+    expect(followMeFilter("", "", "y0zrin")).toBe("y0zrin");
+    expect(followMeAssignees([], "", "y0zrin")).toEqual(["y0zrin"]);
+  });
+  it("ほかの人・だれでも・何人か選んでいたら、そのまま", () => {
+    expect(followMeFilter("baba", "y0zrin", "山中優介")).toBe("baba");
+    expect(followMeFilter("", "y0zrin", "山中優介")).toBe("");
+    expect(followMeAssignees(["y0zrin", "baba"], "y0zrin", "山中優介")).toEqual(["y0zrin", "baba"]);
+    expect(followMeAssignees([], "y0zrin", "山中優介")).toEqual([]);
   });
 });

@@ -76,7 +76,7 @@ import { useMediaQuery } from "./hooks/useMediaQuery";
 import { adoptLogin, forgetAccount, isSetupPending, listAccounts, markSetupPending, restoreAccount, SIGNED_OUT_STORE, stashAccount, switchAccount, type TokenReport } from "./lib/auth";
 import { TokenBanner } from "./components/common/TokenBanner";
 import { AccountMenu, LocalPerson } from "./components/common/AccountMenu";
-import { brokenNotice, hiddenViews } from "./lib/project";
+import { brokenNotice, hiddenViews, isLocalProject } from "./lib/project";
 import { listen } from "@tauri-apps/api/event";
 import { RepoSwitcher } from "./components/common/RepoSwitcher";
 import { RepoPicker } from "./components/common/RepoPicker";
@@ -1703,7 +1703,7 @@ function App() {
       {menu && <ContextMenu spec={menu} onClose={closeMenu} />}
       {addRepoOpen && (
         <AddRepoWizard
-          login={gh.currentUser}
+          login={isLocalProject(gh.owner) ? "" : gh.currentUser}
           projects={gh.projects}
           onAddProject={gh.addProject}
           onSetLocalFolder={localFolders.setFolder}

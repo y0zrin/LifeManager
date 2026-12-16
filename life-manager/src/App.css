@@ -25265,6 +25265,198 @@ button.jv-plan:hover {
   font-weight: 400;
 }
 
+/* 広い窓の並び: 左にカレンダーとその日の予定、右に日誌（4-44 #341） */
+.content.journal-view.jv2 {
+  grid-template-columns: 400px minmax(0, 1fr);
+}
+
+.jv2-left {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.jv2-plans {
+  margin-bottom: 0;
+  padding: 14px 16px;
+}
+
+.jv2-plans .jv-sec {
+  margin-top: 0;
+}
+
+.jv2 .jv-day {
+  position: static;
+}
+
+/* 左の列のカレンダーは低めにする（その日の予定が、カレンダーの下に見えるように） */
+.jv2 .jc-week {
+  grid-template-rows: 20px 16px 15px 15px 15px minmax(6px, 1fr);
+  row-gap: 1px;
+}
+
+.jv2 .jc-bar {
+  height: 15px;
+  font-size: 10.5px;
+  line-height: 15px;
+}
+
+.jv2 .jc-ms {
+  font-size: 10.5px;
+  line-height: 14px;
+}
+
+/* 前に決めた予定の行（並べた人の顔を先頭に） */
+.jv-plan-who {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+
+.jv-plan .ok {
+  flex: none;
+  width: 14px;
+  color: var(--accent-green);
+  text-align: center;
+}
+
+/* 明日の予定の札（押すとタスクの詳細。× で外す） */
+.jv-tchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jv-tchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+}
+
+.jv-tchip-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 0;
+  padding: 3px 4px 3px 8px;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.jv-tchip-open:last-child {
+  padding-right: 8px;
+}
+
+.jv-tchip .t {
+  overflow: hidden;
+  max-width: 210px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jv-tchip .ok {
+  color: var(--accent-green);
+}
+
+.jv-tchip .jv-st {
+  padding: 0 6px;
+}
+
+.jv-tchip .x {
+  min-height: 0;
+  padding: 0 7px 0 2px;
+  border: none;
+  background: none;
+  color: var(--text-faint);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.jv-tchip .x:hover {
+  color: var(--text-primary);
+}
+
+.jv-add {
+  min-height: 0;
+  padding: 3px 10px;
+  border-style: dashed;
+  background: none;
+  color: var(--accent-blue);
+  cursor: pointer;
+}
+
+/* 明日の予定に並べるタスクを選ぶ一覧 */
+.jv-pick {
+  max-height: 320px;
+  margin-top: 8px;
+  padding: 8px;
+  overflow-y: auto;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: var(--picker-bg2);
+  box-shadow: var(--shadow-popover);
+}
+
+.jv-pick .idm-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+.jv-pick-g {
+  display: block;
+  margin: 6px 4px 2px;
+  color: var(--text-faint);
+  font-size: var(--font-xs);
+}
+
+.jv-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+  padding: 5px 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.jv-pick-row:hover {
+  background: var(--bg-tertiary);
+}
+
+.jv-pick-row .t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jv-pick-row .ok {
+  flex: none;
+  width: 14px;
+  color: var(--accent-green);
+  text-align: center;
+}
+
 .jv-jsec {
   margin: 14px 0 6px;
   padding-bottom: 4px;

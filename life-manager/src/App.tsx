@@ -1561,6 +1561,7 @@ function App() {
           {/* タイムライン */}
           {view === "timeline" && gh.connected && (
             <TimelineView
+              key={`${gh.owner}/${gh.repo}`}
               issues={gh.issues}
               closedIssues={gh.closedIssues}
               milestones={gh.milestones}

@@ -1,14 +1,16 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactElement, type ReactNode } from "react";
 import type { GitHubIssue, GitHubMilestone, GitHubUser } from "../../lib/types";
 import { daysUntil } from "../../lib/due";
-import { JournalCalendar, calendarMilestones, calendarTasks, fromYmd, md, ymd } from "./JournalCalendar";
-import { tr, trx, weekdayShort } from "../../lib/i18n";
-import { withNotes } from "../../lib/dailyReport";
+import { JournalCalendar, calendarMilestones, calendarTasks, fromYmd, md, taskStatus, ymd, type CalTask } from "./JournalCalendar";
+import { joinNames, tr, trx, weekdayShort } from "../../lib/i18n";
+import { withNotes, withPlan } from "../../lib/dailyReport";
 import { JournalShare, type JournalShareActions } from "./JournalShare";
 import { Avatar } from "../common/Avatar";
 import { Markdown } from "../common/Markdown";
-import { buildPersonNotes, parsePersonNotes, type PersonNotes } from "../../lib/journalNotes";
+import { buildPersonNotes, latestPlans, parsePersonNotes, planDays, type LatestPlans, type PersonNotes, type PlanItem } from "../../lib/journalNotes";
 import { memberDay } from "../../lib/journalMembers";
+import { useDismiss } from "../../hooks/useDismiss";
+import { PlanPicker } from "./PlanPicker";
 
 interface TimelineViewProps {
   issues: GitHubIssue[];
@@ -37,6 +39,11 @@ function putPerson(list: PersonNotes[], person: string, body: string): PersonNot
   return body ? [...rest, { person, body }].sort((a, b) => a.person.localeCompare(b.person)) : rest;
 }
 
+/** 予定の並びが同じか（番号の順で比べる） */
+function samePlan(a: PlanItem[], b: PlanItem[]): boolean {
+  return a.length === b.length && a.every((p, i) => p.number === b[i].number);
+}
+
 /** 帯の色の順（予定の並び） */
 const KIND_ORDER = { prog: 0, check: 1, block: 2, todo: 3, done: 4 } as const;
 
@@ -54,9 +61,10 @@ function useNarrow(query = "(max-width: 900px)"): boolean {
 }
 
 /**
- * 日誌: 左にカレンダー（タスクの期間の帯・マイルストーンの期限 🎯・日誌を書いた日の 📓）、右に選んだ日（その日の予定と、その日の日誌）。
+ * 日誌: 左にカレンダー（タスクの期間の帯・マイルストーンの期限 🎯・日誌を書いた日の 📓）とその日の予定、右にその日の日誌（4-44 #341。スマホとせまい窓は縦に並べる）。
  * 日誌は 1 日 1 つ（リポジトリの journal/日付.md）。「更新」でその日の動きから作り直す。
- * ノートは人ごとのファイル（journal/日付/ログイン名.md）で、自分の札で書いて保存する。上の札で、メンバーの日誌に切り替える（4-43 #340）
+ * ノートは人ごとのファイル（journal/日付/ログイン名.md）で、自分の札で書いて保存する。上の札で、メンバーの日誌に切り替える（4-43 #340）。
+ * 自分の札で「明日の予定」にタスクを並べると、次の日（7 日先まで）の「この日の予定」の先頭に出る（タスクの日程や担当は変えない）
  */
 export function TimelineView({ issues, closedIssues, milestones, me, members, onGenerateJournal, onGetJournal, onListJournalDates, onGetNotes, onSaveNotes, onSelectIssue, share }: TimelineViewProps) {
   const [selectedDate, setSelectedDate] = useState(ymd(new Date()));
@@ -73,9 +81,22 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
   /** 書きかけの自分のノート（null は、保存したものと同じ） */
   const [draft, setDraft] = useState<string | null>(null);
   const [savingNotes, setSavingNotes] = useState(false);
+  /** 書きかけの明日の予定（null は、保存したものと同じ） */
+  const [planDraft, setPlanDraft] = useState<PlanItem[] | null>(null);
+  /** 「＋ タスクを選ぶ」の一覧を出している */
+  const [picking, setPicking] = useState(false);
+  /** 前の日までに決めた予定（この日の予定の先頭に出す） */
+  const [planned, setPlanned] = useState<LatestPlans | null>(null);
   /** 見ている日誌（"team" はチーム全体、ほかは人のログイン名） */
   const [who, setWho] = useState("team");
+  /** 読んだ日の、人のノート（前に決めた予定を探すときに読み直さない） */
+  const notesCache = useRef(new Map<string, PersonNotes[]>());
+  const pickRef = useRef<HTMLDivElement>(null);
+  const closePicker = useCallback(() => setPicking(false), []);
+  useDismiss(pickRef, picking, closePicker);
   const narrow = useNarrow();
+  // 2 列（左にカレンダーと予定、右に日誌）にするのは、日誌の列に幅がとれる窓のとき
+  const roomy = useNarrow("(min-width: 1180px)");
   const today = ymd(new Date());
 
   function extractNotes(md: string): string {
@@ -122,10 +143,13 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
       getJournalRef.current(date).catch(() => ""),
       getNotesRef.current(date).catch((): PersonNotes[] => []),
     ]);
+    notesCache.current.set(date, notes);
     if (shownDate.current !== date) return;
     setJournalContent(content);
     setPeople(notes);
     setDraft(null);
+    setPlanDraft(null);
+    setPicking(false);
     if (content) markJournal(date);
     setLoading(false);
   }, [markJournal]);
@@ -133,6 +157,27 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
   useEffect(() => {
     fetchJournal(selectedDate);
   }, [selectedDate, fetchJournal]);
+
+  // 前に決めた予定: 前の 7 日のうち日誌のある日を、新しい順に、予定が見つかるまで読む
+  useEffect(() => {
+    let alive = true;
+    setPlanned(null);
+    void (async () => {
+      for (const day of planDays(selectedDate)) {
+        if (!notesCache.current.has(day)) {
+          if (!journalDates.has(day)) continue;
+          const list = await getNotesRef.current(day).catch((): PersonNotes[] => []);
+          if (!alive) return;
+          notesCache.current.set(day, list);
+        }
+        if (notesCache.current.get(day)!.some((n) => parsePersonNotes(n.body).plan.length > 0)) break;
+      }
+      if (alive) setPlanned(latestPlans(selectedDate, (day) => notesCache.current.get(day)));
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [selectedDate, journalDates]);
 
   /** 日を選ぶ（ほかの月の日なら、カレンダーもその月へ） */
   function selectDate(date: string) {
@@ -166,16 +211,24 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
 
   async function handleSaveNotes() {
     const text = notesText;
+    const planNow = planDraft;
     const date = selectedDate;
     setSavingNotes(true);
     try {
-      // 明日の予定（4-44）は、書いてあればそのまま残す
-      const saved = await onSaveNotes(date, buildPersonNotes(text, mine.plan));
+      // その日の日誌がなければ、先に作る（ローカルのプロジェクトは、日誌がないとノートを保存できない。📓 と日報の元にもなる）
+      if (!journalContent) {
+        const content = await onGenerateJournal(date);
+        if (shownDate.current === date) setJournalContent(content);
+        markJournal(date);
+      }
+      const saved = await onSaveNotes(date, buildPersonNotes(text, myPlan));
+      if (me) notesCache.current.set(date, putPerson(notesCache.current.get(date) ?? people, me, saved));
       if (shownDate.current === date) {
         if (me) setPeople((prev) => putPerson(prev, me, saved));
         else void fetchJournal(date);
         // 保存しているあいだに書き足したものは残す
         setDraft((d) => (d === text ? null : d));
+        setPlanDraft((p) => (p === planNow ? null : p));
       }
     } catch {
       // handled by useGitHub setStatus
@@ -202,7 +255,17 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
   // 自分のノート（保存したもの）と、書きかけ
   const mine = useMemo(() => parsePersonNotes(people.find((n) => n.person === me)?.body ?? ""), [people, me]);
   const notesText = draft ?? mine.note;
-  const notesDirty = draft !== null && draft !== mine.note;
+  const myPlan = planDraft ?? mine.plan;
+  const notesDirty = (draft !== null && draft !== mine.note) || (planDraft !== null && !samePlan(planDraft, mine.plan));
+  const byNumber = useMemo(() => new Map([...closedIssues, ...issues].map((i) => [i.number, i])), [issues, closedIssues]);
+
+  /** 明日の予定にタスクを足す・外す */
+  function togglePlan(item: PlanItem) {
+    setPlanDraft((prev) => {
+      const now = prev ?? mine.plan;
+      return now.some((p) => p.number === item.number) ? now.filter((p) => p.number !== item.number) : [...now, item];
+    });
+  }
   // 1.1 より前の、チームで 1 つのノート（日誌のファイルの「## ノート」）
   const legacyNote = extractNotes(journalContent);
 
@@ -223,7 +286,34 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
   const named = chipPeople.length > 0 || others.length > 0;
 
   function face(login: string) {
-    return <Avatar login={login} url={members.find((m) => m.login === login)?.avatar_url} className="jv-face" />;
+    return <Avatar key={login} login={login} url={members.find((m) => m.login === login)?.avatar_url} className="jv-face" />;
+  }
+
+  /** 状態の印（閉じたものは ✓） */
+  function stateMark(n: number) {
+    const issue = byNumber.get(n);
+    if (!issue) return null;
+    const { kind, status } = taskStatus(issue);
+    return kind === "done" ? <span className="ok" title={status}>✓</span> : <span className={`jv-st k-${kind}`}>{status}</span>;
+  }
+
+  /** 明日の予定の札（押すとタスクの詳細。自分の札では × で外す） */
+  function planChip(p: PlanItem, onRemove?: () => void) {
+    const title = byNumber.get(p.number)?.title ?? p.title;
+    return (
+      <span key={p.number} className="jv-tchip" title={`#${p.number} ${title}`}>
+        <button type="button" className="jv-tchip-open" onClick={() => onSelectIssue(p.number)}>
+          {stateMark(p.number)}
+          <span className="jv-no">#{p.number}</span>
+          <span className="t">{title}</span>
+        </button>
+        {onRemove && (
+          <button type="button" className="x" onClick={onRemove} title={tr("外す")} aria-label={tr("外す")}>
+            ×
+          </button>
+        )}
+      </span>
+    );
   }
 
   function part(title: string, body: ReactNode) {
@@ -252,13 +342,25 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
           </div>
         )}
         {part(tr("ノート"), <textarea className="jv-ta" value={notesText} onChange={(e) => setDraft(e.target.value)} placeholder={tr("この日のメモを自由に記入...")} aria-label={tr("ノート")} />)}
+        {part(
+          tr("明日の予定"),
+          <div ref={pickRef}>
+            <div className="jv-tchips">
+              {myPlan.map((p) => planChip(p, () => togglePlan(p)))}
+              <button type="button" className="jv-tchip jv-add" aria-expanded={picking} onClick={() => setPicking((v) => !v)}>
+                {tr("＋ タスクを選ぶ")}
+              </button>
+            </div>
+            {picking && <PlanPicker issues={issues} me={me} members={members} plan={myPlan} onToggle={togglePlan} autoFocus={!narrow} />}
+          </div>,
+        )}
       </div>
     );
   }
 
   /** 読むだけの札（ほかの人のノート。日誌がまだない日の自分のノート） */
   function readCard(n: PersonNotes, withName: boolean) {
-    const note = parsePersonNotes(n.body).note;
+    const { note, plan } = parsePersonNotes(n.body);
     return (
       <div key={n.person} className="jv-card">
         {withName && (
@@ -268,6 +370,7 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
           </div>
         )}
         {note && part(tr("ノート"), <Markdown text={note} onOpenIssue={onSelectIssue} className="jv-note-text" />)}
+        {plan.length > 0 && part(tr("明日の予定"), <div className="jv-tchips">{plan.map((p) => planChip(p))}</div>)}
       </div>
     );
   }
@@ -364,7 +467,29 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
     .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.number - b.number);
   const dayMilestones = calMilestones.filter((m) => m.date === selectedDate);
   const nextMilestone = dayMilestones.length > 0 ? null : calMilestones.filter((m) => m.open && m.date > selectedDate).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
-  const planCount = dayTasks.length + dayMilestones.length;
+  // 前に決めた予定（同じタスクは 1 行にまとめ、並べた人の顔を付ける）。カレンダーの帯と同じタスクも 1 行にする
+  const plannedRows = useMemo(() => {
+    const map = new Map<number, { number: number; title: string; people: string[] }>();
+    for (const p of planned?.people ?? []) {
+      for (const item of p.plan) {
+        const row = map.get(item.number) ?? { number: item.number, title: item.title, people: [] };
+        if (!row.people.includes(p.person)) row.people.push(p.person);
+        map.set(item.number, row);
+      }
+    }
+    return [...map.values()];
+  }, [planned]);
+  const bandTasks = dayTasks.filter((t) => !plannedRows.some((r) => r.number === t.number));
+  const planCount = plannedRows.length + bandTasks.length + dayMilestones.length;
+
+  /** 帯の期間（この日が期限・この日から・期間） */
+  function whenOf(t: CalTask) {
+    return t.end === selectedDate ? (
+      <span className="jv-due">{tr("この日が期限")}</span>
+    ) : (
+      <span className="jv-when">{t.start === selectedDate ? tr("この日から（〜{md}）", { md: md(t.end) }) : `${md(t.start)}〜${md(t.end)}`}</span>
+    );
+  }
 
   const sel = fromYmd(selectedDate);
   const weekday = weekdayShort(sel);
@@ -375,17 +500,32 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
       <h3 className="jv-sec-title">
         {trx("この日の予定 <0>{planCount} 件</0>", { planCount }, [<small />])}
       </h3>
-      {dayTasks.map((t) => (
+      {plannedRows.map((r) => {
+        const band = dayTasks.find((t) => t.number === r.number);
+        return (
+          <button
+            key={`p${r.number}`}
+            type="button"
+            className="jv-plan jv-plan-mine"
+            onClick={() => onSelectIssue(r.number)}
+            title={tr("{md} に {who} が日誌の「明日の予定」に並べたタスク", { md: md(planned?.date ?? selectedDate), who: joinNames(r.people) })}
+          >
+            <span className="jv-plan-who">{r.people.map(face)}</span>
+            {stateMark(r.number)}
+            <span className="jv-plan-t">
+              <span className="jv-no">#{r.number}</span> {byNumber.get(r.number)?.title ?? r.title}
+            </span>
+            {band && whenOf(band)}
+          </button>
+        );
+      })}
+      {bandTasks.map((t) => (
         <button key={t.number} type="button" className="jv-plan" onClick={() => onSelectIssue(t.number)} title={`#${t.number} ${t.title}`}>
           <span className={`jv-st k-${t.kind}`}>{t.status}</span>
           <span className="jv-plan-t">
             <span className="jv-no">#{t.number}</span> {t.title}
           </span>
-          {t.end === selectedDate ? (
-            <span className="jv-due">{tr("この日が期限")}</span>
-          ) : (
-            <span className="jv-when">{t.start === selectedDate ? tr("この日から（〜{md}）", { md: md(t.end) }) : `${md(t.start)}〜${md(t.end)}`}</span>
-          )}
+          {whenOf(t)}
         </button>
       ))}
       {dayMilestones.map((m) => (
@@ -407,9 +547,8 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
     </div>
   );
 
-  // 自分のノートを書けるのは、その日の日誌があるとき（ローカルのプロジェクトは、日誌がないとノートを保存できないため）
-  const myNotes = people.find((n) => n.person === me);
-  const myPart = (withName: boolean) => (journalContent ? myCard(withName) : myNotes ? readCard(myNotes, withName) : null);
+  // 自分の札（日誌がまだない日も書ける。保存するときに日誌を作る）
+  const myPart = (withName: boolean) => myCard(withName);
 
   // チーム全体: 自分の札、ほかの人の札、1.1 より前のノート、日誌の残りの節（完了・メモ・統計）
   const teamBody = (
@@ -457,7 +596,7 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
         {tr("📓 日誌")}
         <span className="grow" />
         {view === "team" && share && journalContent && !loading && (
-          <JournalShare date={selectedDate} journal={withNotes(journalContent, notesText)} user={me} {...share} />
+          <JournalShare date={selectedDate} journal={withPlan(withNotes(journalContent, notesText), myPlan)} user={me} {...share} />
         )}
         {view === "team" && (
           <button type="button" className="btn-primary jv-btn" onClick={handleGenerate} disabled={generating || loading}>
@@ -482,34 +621,62 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, on
     </div>
   );
 
+  const calendar = (
+    <section className="form-card jv-cal">
+      <JournalCalendar
+        month={month}
+        selected={selectedDate}
+        today={today}
+        journals={journalDates}
+        tasks={tasks}
+        milestones={calMilestones}
+        compact={narrow}
+        onSelect={selectDate}
+        onMonth={moveMonth}
+        onToday={() => selectDate(today)}
+        onOpenIssue={onSelectIssue}
+      />
+    </section>
+  );
+
+  const dayHead = (
+    <div className="jv-day-head">
+      <h2>
+        {tr("{m} 月 {d} 日（{w}）", { m: sel.getMonth() + 1, d: sel.getDate(), w: weekday })}
+      </h2>
+      {isToday && <span className="jv-today">{tr("今日")}</span>}
+      <span className="grow" />
+      <button type="button" className="btn-sm" onClick={() => moveDay(-1)} aria-label={tr("前の日")}>◀</button>
+      <button type="button" className="btn-sm" onClick={() => moveDay(1)} aria-label={tr("次の日")}>▶</button>
+    </div>
+  );
+  const dayLabel = tr("{v}月{getDate}日", { v: sel.getMonth() + 1, getDate: sel.getDate() });
+
+  // スマホ・せまい窓: カレンダーの下に、その日（予定と日誌）を縦に並べる。中くらいの窓: カレンダーの右に、その日（予定と日誌）
+  if (narrow || !roomy) {
+    return (
+      <div className={`content journal-view${narrow ? " narrow" : ""}`}>
+        {calendar}
+        <section className="form-card jv-day" aria-label={dayLabel}>
+          {dayHead}
+          {plans}
+          {journal}
+        </section>
+      </div>
+    );
+  }
+
+  // 広い窓: 左にカレンダーとその日の予定、右に日誌
   return (
-    <div className={`content journal-view${narrow ? " narrow" : ""}`}>
-      <section className="form-card jv-cal">
-        <JournalCalendar
-          month={month}
-          selected={selectedDate}
-          today={today}
-          journals={journalDates}
-          tasks={tasks}
-          milestones={calMilestones}
-          compact={narrow}
-          onSelect={selectDate}
-          onMonth={moveMonth}
-          onToday={() => selectDate(today)}
-          onOpenIssue={onSelectIssue}
-        />
-      </section>
-      <section className="form-card jv-day" aria-label={tr("{v}月{getDate}日", { v: sel.getMonth() + 1, getDate: sel.getDate() })}>
-        <div className="jv-day-head">
-          <h2>
-            {tr("{m} 月 {d} 日（{w}）", { m: sel.getMonth() + 1, d: sel.getDate(), w: weekday })}
-          </h2>
-          {isToday && <span className="jv-today">{tr("今日")}</span>}
-          <span className="grow" />
-          <button type="button" className="btn-sm" onClick={() => moveDay(-1)} aria-label={tr("前の日")}>◀</button>
-          <button type="button" className="btn-sm" onClick={() => moveDay(1)} aria-label={tr("次の日")}>▶</button>
-        </div>
-        {plans}
+    <div className="content journal-view jv2">
+      <div className="jv2-left">
+        {calendar}
+        <section className="form-card jv2-plans" aria-label={dayLabel}>
+          {plans}
+        </section>
+      </div>
+      <section className="form-card jv-day" aria-label={dayLabel}>
+        {dayHead}
         {journal}
       </section>
     </div>

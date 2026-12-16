@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDailyReport, journalHtml, mailtoUrl, parseJournal, withNotes } from "./dailyReport";
+import { buildDailyReport, journalHtml, mailtoUrl, parseJournal, withNotes, withPlan } from "./dailyReport";
 
 const MD = [
   "# 2026-10-02 (金)",
@@ -42,6 +42,21 @@ describe("dailyReport", () => {
     // ノートが何行かあるときは、見出しの次の行から
     const parts = { ...parseJournal(empty), notes: "一行目\n二行目" };
     expect(buildDailyReport({ date: "2026-10-03", user: "y0zrin", ...parts })).toBe("【日報】2026-10-03（土） y0zrin\nノート:\n一行目\n二行目");
+  });
+
+  // UT-49（4-44 #341）: 明日の予定を、最後の行に「明日の予定: …」で出す。日誌では「## ノート」のすぐ下に置く
+  it("adds tomorrow's plan", () => {
+    const md = withPlan(withNotes(MD, "書いた"), [
+      { number: 14, title: "効果音" },
+      { number: 15, title: "当たり判定がずれる" },
+    ]);
+    expect(md).toContain("## ノート\n書いた\n\n## 明日の予定\n- [#14] 効果音\n- [#15] 当たり判定がずれる\n\n## 完了\n");
+    const report = buildDailyReport({ date: "2026-10-02", user: "y0zrin", ...parseJournal(md) });
+    expect(report.split("\n").slice(-2)).toEqual(["進行中: 2 件", "明日の予定: #14 効果音、#15 当たり判定がずれる"]);
+    expect(parseJournal(md).notes).toBe("書いた");
+    // 予定を空にすると節ごと外す。ノートがなければ最初の節の上
+    expect(withPlan(md, [])).toBe(withNotes(MD, "書いた"));
+    expect(withPlan(withNotes(MD, ""), [{ number: 1, title: "a" }])).toContain("# 2026-10-02 (金)\n\n## 明日の予定\n- [#1] a\n\n## 完了\n");
   });
 
   it("keeps a title that ends in parentheses", () => {

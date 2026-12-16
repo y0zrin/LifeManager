@@ -1,26 +1,41 @@
-import { useState, useEffect, useCallback, useMemo, useRef, type ReactElement } from "react";
-import type { GitHubIssue, GitHubMilestone } from "../../lib/types";
+import { useState, useEffect, useCallback, useMemo, useRef, type ReactElement, type ReactNode } from "react";
+import type { GitHubIssue, GitHubMilestone, GitHubUser } from "../../lib/types";
 import { daysUntil } from "../../lib/due";
 import { JournalCalendar, calendarMilestones, calendarTasks, fromYmd, md, ymd } from "./JournalCalendar";
 import { tr, trx, weekdayShort } from "../../lib/i18n";
 import { withNotes } from "../../lib/dailyReport";
 import { JournalShare, type JournalShareActions } from "./JournalShare";
+import { Avatar } from "../common/Avatar";
+import { Markdown } from "../common/Markdown";
+import { buildPersonNotes, parsePersonNotes, type PersonNotes } from "../../lib/journalNotes";
+import { memberDay } from "../../lib/journalMembers";
 
 interface TimelineViewProps {
   issues: GitHubIssue[];
   closedIssues: GitHubIssue[];
   milestones: GitHubMilestone[];
-  /** ログインしている人（自分の担当の帯に、ふちをつける） */
+  /** ログインしている人（自分の担当の帯に、ふちをつける。自分のノートの札を見分ける） */
   me: string;
+  /** 札に出す人（GitHub のコラボレーター。ローカルのプロジェクトは空で、札を出さない。4-43 #340） */
+  members: GitHubUser[];
   onGenerateJournal: (date: string) => Promise<string>;
   onGetJournal: (date: string) => Promise<string>;
   onListJournalDates: () => Promise<string[]>;
+  /** その日の、人のノート */
+  onGetNotes: (date: string) => Promise<PersonNotes[]>;
+  /** 自分のノートを保存する。返すのは保存したノート */
   onSaveNotes: (date: string, notes: string) => Promise<string>;
   onSelectIssue: (n: number) => void;
   /** 日報を送る・ファイルで出す（ローカルのプロジェクトのときだけ。4-6 #154） */
   share?: JournalShareActions;
 }
 
+
+/** 人のノートを、一覧の中で置き換える（空なら外す。名前の順） */
+function putPerson(list: PersonNotes[], person: string, body: string): PersonNotes[] {
+  const rest = list.filter((n) => n.person !== person);
+  return body ? [...rest, { person, body }].sort((a, b) => a.person.localeCompare(b.person)) : rest;
+}
 
 /** 帯の色の順（予定の並び） */
 const KIND_ORDER = { prog: 0, check: 1, block: 2, todo: 3, done: 4 } as const;
@@ -40,9 +55,10 @@ function useNarrow(query = "(max-width: 900px)"): boolean {
 
 /**
  * 日誌: 左にカレンダー（タスクの期間の帯・マイルストーンの期限 🎯・日誌を書いた日の 📓）、右に選んだ日（その日の予定と、その日の日誌）。
- * 日誌は 1 日 1 つ（リポジトリの journal/日付.md）。ノートはその場で書いて保存、「更新」でその日の動きから作り直す
+ * 日誌は 1 日 1 つ（リポジトリの journal/日付.md）。「更新」でその日の動きから作り直す。
+ * ノートは人ごとのファイル（journal/日付/ログイン名.md）で、自分の札で書いて保存する。上の札で、メンバーの日誌に切り替える（4-43 #340）
  */
-export function TimelineView({ issues, closedIssues, milestones, me, onGenerateJournal, onGetJournal, onListJournalDates, onSaveNotes, onSelectIssue, share }: TimelineViewProps) {
+export function TimelineView({ issues, closedIssues, milestones, me, members, onGenerateJournal, onGetJournal, onListJournalDates, onGetNotes, onSaveNotes, onSelectIssue, share }: TimelineViewProps) {
   const [selectedDate, setSelectedDate] = useState(ymd(new Date()));
   const [month, setMonth] = useState(() => {
     const d = new Date();
@@ -52,9 +68,13 @@ export function TimelineView({ issues, closedIssues, milestones, me, onGenerateJ
   const [journalContent, setJournalContent] = useState("");
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [notesText, setNotesText] = useState("");
-  const [savedNotesText, setSavedNotesText] = useState("");
+  /** その日の、人のノート */
+  const [people, setPeople] = useState<PersonNotes[]>([]);
+  /** 書きかけの自分のノート（null は、保存したものと同じ） */
+  const [draft, setDraft] = useState<string | null>(null);
   const [savingNotes, setSavingNotes] = useState(false);
+  /** 見ている日誌（"team" はチーム全体、ほかは人のログイン名） */
+  const [who, setWho] = useState("team");
   const narrow = useNarrow();
   const today = ymd(new Date());
 
@@ -74,6 +94,10 @@ export function TimelineView({ issues, closedIssues, milestones, me, onGenerateJ
   getJournalRef.current = onGetJournal;
   const listDatesRef = useRef(onListJournalDates);
   listDatesRef.current = onListJournalDates;
+  const getNotesRef = useRef(onGetNotes);
+  getNotesRef.current = onGetNotes;
+  /** 今出している日（読み終わる前に日を変えたら、前の日の結果は捨てる） */
+  const shownDate = useRef(selectedDate);
 
   // 日誌がある日（📓）
   useEffect(() => {
@@ -92,21 +116,18 @@ export function TimelineView({ issues, closedIssues, milestones, me, onGenerateJ
   }, []);
 
   const fetchJournal = useCallback(async (date: string) => {
+    shownDate.current = date;
     setLoading(true);
-    try {
-      const content = await getJournalRef.current(date);
-      setJournalContent(content);
-      const n = extractNotes(content);
-      setNotesText(n);
-      setSavedNotesText(n);
-      if (content) markJournal(date);
-    } catch {
-      setJournalContent("");
-      setNotesText("");
-      setSavedNotesText("");
-    } finally {
-      setLoading(false);
-    }
+    const [content, notes] = await Promise.all([
+      getJournalRef.current(date).catch(() => ""),
+      getNotesRef.current(date).catch((): PersonNotes[] => []),
+    ]);
+    if (shownDate.current !== date) return;
+    setJournalContent(content);
+    setPeople(notes);
+    setDraft(null);
+    if (content) markJournal(date);
+    setLoading(false);
   }, [markJournal]);
 
   useEffect(() => {
@@ -135,9 +156,6 @@ export function TimelineView({ issues, closedIssues, milestones, me, onGenerateJ
     try {
       const content = await onGenerateJournal(selectedDate);
       setJournalContent(content);
-      const n = extractNotes(content);
-      setNotesText(n);
-      setSavedNotesText(n);
       markJournal(selectedDate);
     } catch {
       // handled by useGitHub setStatus
@@ -147,11 +165,18 @@ export function TimelineView({ issues, closedIssues, milestones, me, onGenerateJ
   }
 
   async function handleSaveNotes() {
+    const text = notesText;
+    const date = selectedDate;
     setSavingNotes(true);
     try {
-      const updatedContent = await onSaveNotes(selectedDate, notesText);
-      setJournalContent(updatedContent);
-      setSavedNotesText(notesText);
+      // 明日の予定（4-44）は、書いてあればそのまま残す
+      const saved = await onSaveNotes(date, buildPersonNotes(text, mine.plan));
+      if (shownDate.current === date) {
+        if (me) setPeople((prev) => putPerson(prev, me, saved));
+        else void fetchJournal(date);
+        // 保存しているあいだに書き足したものは残す
+        setDraft((d) => (d === text ? null : d));
+      }
     } catch {
       // handled by useGitHub setStatus
     } finally {
@@ -174,7 +199,90 @@ export function TimelineView({ issues, closedIssues, milestones, me, onGenerateJ
     return before.trimEnd();
   }
 
-  const notesDirty = notesText !== savedNotesText;
+  // 自分のノート（保存したもの）と、書きかけ
+  const mine = useMemo(() => parsePersonNotes(people.find((n) => n.person === me)?.body ?? ""), [people, me]);
+  const notesText = draft ?? mine.note;
+  const notesDirty = draft !== null && draft !== mine.note;
+  // 1.1 より前の、チームで 1 つのノート（日誌のファイルの「## ノート」）
+  const legacyNote = extractNotes(journalContent);
+
+  // 札の人: 自分を先頭に、メンバー、その日にノートを書いた人（ローカルのプロジェクトは札を出さない）
+  const chipPeople = useMemo(() => {
+    if (members.length === 0) return [];
+    const list: string[] = [];
+    const add = (login: string) => {
+      if (login && !list.includes(login)) list.push(login);
+    };
+    add(me);
+    members.forEach((m) => add(m.login));
+    people.forEach((n) => add(n.person));
+    return list;
+  }, [members, me, people]);
+  const view = who !== "team" && chipPeople.includes(who) ? who : "team";
+  const others = people.filter((n) => n.person !== me);
+  const named = chipPeople.length > 0 || others.length > 0;
+
+  function face(login: string) {
+    return <Avatar login={login} url={members.find((m) => m.login === login)?.avatar_url} className="jv-face" />;
+  }
+
+  function part(title: string, body: ReactNode) {
+    return (
+      <div className="jv-part">
+        <span className="jv-part-t">{title}</span>
+        {body}
+      </div>
+    );
+  }
+
+  /** 自分の札（ノートを書いて保存する） */
+  function myCard(withName: boolean) {
+    return (
+      <div className="jv-card mine">
+        {(withName || notesDirty) && (
+          <div className="jv-card-head">
+            {withName && face(me)}
+            {withName && <span>{me}</span>}
+            <span className="grow" />
+            {notesDirty && (
+              <button type="button" className="btn-primary jv-btn" onClick={handleSaveNotes} disabled={savingNotes}>
+                {savingNotes ? tr("保存中...") : tr("保存")}
+              </button>
+            )}
+          </div>
+        )}
+        {part(tr("ノート"), <textarea className="jv-ta" value={notesText} onChange={(e) => setDraft(e.target.value)} placeholder={tr("この日のメモを自由に記入...")} aria-label={tr("ノート")} />)}
+      </div>
+    );
+  }
+
+  /** 読むだけの札（ほかの人のノート。日誌がまだない日の自分のノート） */
+  function readCard(n: PersonNotes, withName: boolean) {
+    const note = parsePersonNotes(n.body).note;
+    return (
+      <div key={n.person} className="jv-card">
+        {withName && (
+          <div className="jv-card-head">
+            {face(n.person)}
+            <span>{n.person}</span>
+          </div>
+        )}
+        {note && part(tr("ノート"), <Markdown text={note} onOpenIssue={onSelectIssue} className="jv-note-text" />)}
+      </div>
+    );
+  }
+
+  /** 終えたタスク・作ったメモの行（押すとタスクの詳細） */
+  function rows(list: GitHubIssue[], mark: string) {
+    if (list.length === 0) return <p className="jv-none">{tr("なし")}</p>;
+    return list.map((i) => (
+      <button key={i.number} type="button" className="jv-row" onClick={() => onSelectIssue(i.number)} title={`#${i.number} ${i.title}`}>
+        <span className="ok" aria-hidden="true">{mark}</span>
+        <span className="jv-no">#{i.number}</span>
+        <span className="t">{i.title}</span>
+      </button>
+    ));
+  }
 
   function renderMarkdown(md: string) {
     const lines = md.split("\n");
@@ -299,40 +407,78 @@ export function TimelineView({ issues, closedIssues, milestones, me, onGenerateJ
     </div>
   );
 
-  const journal = (
-    <div className="jv-sec">
-      <h3 className="jv-sec-title">
-        {tr("📓 日誌")}
-        <span className="grow" />
-        {share && journalContent && !loading && (
-          <JournalShare date={selectedDate} journal={withNotes(journalContent, notesText)} user={me} {...share} />
-        )}
-        <button type="button" className="btn-primary jv-btn" onClick={handleGenerate} disabled={generating || loading}>
-          {generating ? tr("作っています…") : journalContent ? tr("更新") : tr("日誌を作る")}
-        </button>
-      </h3>
-      {loading ? (
-        <div className="empty-message">{tr("読み込み中...")}</div>
-      ) : journalContent ? (
+  // 自分のノートを書けるのは、その日の日誌があるとき（ローカルのプロジェクトは、日誌がないとノートを保存できないため）
+  const myNotes = people.find((n) => n.person === me);
+  const myPart = (withName: boolean) => (journalContent ? myCard(withName) : myNotes ? readCard(myNotes, withName) : null);
+
+  // チーム全体: 自分の札、ほかの人の札、1.1 より前のノート、日誌の残りの節（完了・メモ・統計）
+  const teamBody = (
+    <>
+      {myPart(named)}
+      {others.map((n) => readCard(n, named))}
+      {journalContent ? (
         <>
-          {/* ノート（インライン編集） */}
-          <div className="jv-note">
-            <div className="jv-note-head">
-              <span>{tr("ノート")}</span>
-              {notesDirty && (
-                <button type="button" className="btn-primary jv-btn" onClick={handleSaveNotes} disabled={savingNotes}>
-                  {savingNotes ? tr("保存中...") : tr("保存")}
-                </button>
-              )}
+          {legacyNote && (
+            <div className="jv-card jv-card-old">
+              <div className="jv-card-head">
+                <span title={tr("1.1 より前に、チームで 1 つのノートとして書いたもの")}>{tr("チーム")}</span>
+              </div>
+              <Markdown text={legacyNote} onOpenIssue={onSelectIssue} className="jv-note-text" />
             </div>
-            <textarea value={notesText} onChange={(e) => setNotesText(e.target.value)} placeholder={tr("この日のメモを自由に記入...")} />
-          </div>
-          {/* 残りのセクション（題名の行とノートを除いて表示） */}
+          )}
           {renderMarkdown(stripNotesSection(journalContent).split("\n").filter((l) => !l.startsWith("# ")).join("\n"))}
         </>
       ) : (
         <p className="jv-none">{tr("この日の日誌はまだありません")}</p>
       )}
+    </>
+  );
+
+  // 1 人の日誌: その人のノートと、その日に終えたタスク・作ったメモ
+  const personBody = (() => {
+    if (view === "team") return null;
+    const theirs = people.find((n) => n.person === view);
+    const day = memberDay(issues, closedIssues, view, selectedDate);
+    return (
+      <>
+        {view === me ? myPart(false) : theirs ? readCard(theirs, false) : null}
+        {view !== me && !theirs && <p className="jv-none">{tr("この日のノートはありません")}</p>}
+        <h3 className="jv-jsec">{trx("完了 <0>{n}</0>", { n: day.done.length }, [<small />])}</h3>
+        {rows(day.done, "✓")}
+        <h3 className="jv-jsec">{trx("メモ <0>{n}</0>", { n: day.memos.length }, [<small />])}</h3>
+        {rows(day.memos, "📝")}
+      </>
+    );
+  })();
+
+  const journal = (
+    <div className="jv-sec">
+      <h3 className="jv-sec-title">
+        {tr("📓 日誌")}
+        <span className="grow" />
+        {view === "team" && share && journalContent && !loading && (
+          <JournalShare date={selectedDate} journal={withNotes(journalContent, notesText)} user={me} {...share} />
+        )}
+        {view === "team" && (
+          <button type="button" className="btn-primary jv-btn" onClick={handleGenerate} disabled={generating || loading}>
+            {generating ? tr("作っています…") : journalContent ? tr("更新") : tr("日誌を作る")}
+          </button>
+        )}
+      </h3>
+      {chipPeople.length > 0 && (
+        <div className="jv-whos" role="tablist" aria-label={tr("だれの日誌か")}>
+          <button type="button" role="tab" aria-selected={view === "team"} className={`jv-who${view === "team" ? " on" : ""}`} onClick={() => setWho("team")} title={tr("チーム全体の日誌")}>
+            {tr("チーム")}
+          </button>
+          {chipPeople.map((login) => (
+            <button key={login} type="button" role="tab" aria-selected={view === login} className={`jv-who${view === login ? " on" : ""}`} onClick={() => setWho(login)} title={tr("{login} の日誌", { login })}>
+              {face(login)}
+              {login}
+            </button>
+          ))}
+        </div>
+      )}
+      {loading ? <div className="empty-message">{tr("読み込み中...")}</div> : view === "team" ? teamBody : personBody}
     </div>
   );
 

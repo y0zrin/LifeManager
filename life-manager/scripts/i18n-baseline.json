@@ -83,6 +83,9 @@
   "[調べもの] ",
   "## 知りたいこと\n\n\n## わかったこと\n\n\n## 参考にしたもの\n"
  ],
+ "src/lib/journalNotes.ts": [
+  "## 明日の予定"
+ ],
  "src/lib/labelCategory.ts": [
   "種別",
   "状態",

@@ -25119,36 +25119,150 @@ button.jv-plan:hover {
   line-height: 1.6;
 }
 
-/* 日誌のノート（その場で書く）と、ほかの節 */
-.jv-note {
-  margin: 0 0 10px;
-  padding: var(--space-sm);
-  border-left: 3px solid var(--accent-blue);
-  border-radius: var(--radius-md);
-  background: var(--bg-secondary);
+/* だれの日誌か（チーム・メンバーの札。折り返す。4-43 #340） */
+.jv-whos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 12px;
 }
 
-.jv-note-head {
-  display: flex;
+.jv-who {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-  color: var(--accent-blue);
+  gap: 5px;
+  min-height: 0;
+  padding: 2px 10px 2px 4px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
   font-size: var(--font-sm);
+  cursor: pointer;
+}
+
+.jv-who:first-child {
+  padding-left: 10px;
+}
+
+.jv-who.on {
+  border-color: var(--accent-blue);
+  background: var(--accent-blue-bg);
+  color: var(--text-primary);
   font-weight: 600;
 }
 
-.jv-note textarea {
-  width: 100%;
-  min-height: 60px;
-  padding: var(--space-sm);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--bg-primary);
+.jv-face {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* 人のノートの札（自分の札はふちを青く。チームの古いノートは字を薄く） */
+.jv-card {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--panel-line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--picker-card) 60%, var(--picker-chip));
+}
+
+.jv-card.mine {
+  border-color: color-mix(in srgb, var(--accent-blue) 55%, var(--panel-line));
+}
+
+.jv-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
   color: var(--text-primary);
-  font-family: inherit;
   font-size: var(--font-md);
+  font-weight: 700;
+}
+
+.jv-card-old .jv-card-head {
+  color: var(--text-muted);
+}
+
+.jv-part {
+  margin-top: 10px;
+}
+
+.jv-card > .jv-part:first-child,
+.jv-card-head + .jv-part {
+  margin-top: 6px;
+}
+
+.jv-part-t {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-muted);
+  font-size: var(--font-xs);
+  font-weight: 700;
+}
+
+.jv-ta {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 110px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-md);
+  line-height: 1.6;
   resize: vertical;
+}
+
+.jv-note-text {
+  color: var(--text-secondary);
+  font-size: var(--font-md);
+}
+
+/* 1 人の日誌の、終えたタスク・作ったメモの行（押すとタスクの詳細） */
+.jv-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--font-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.jv-row:hover {
+  background: var(--bg-tertiary);
+}
+
+.jv-row .ok {
+  width: 16px;
+  color: var(--accent-green);
+  text-align: center;
+}
+
+.jv-row .t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jv-jsec small {
+  margin-left: 4px;
+  color: var(--text-faint);
+  font-weight: 400;
 }
 
 .jv-jsec {

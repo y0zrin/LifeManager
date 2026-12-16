@@ -624,7 +624,7 @@ pub async fn save_config(app: &AppHandle, client: &GitHubClient, owner: &str, re
 
 #[derive(Debug, Serialize)]
 pub struct JournalResult {
-    /// 日誌の Markdown（まだ送っていないノートは重ねてある）
+    /// 日誌の Markdown。ノートを保存したときは、保存したノート（4-43 #340）
     pub content: String,
     /// 送信待ちに並べた
     pub pending: bool,
@@ -676,7 +676,61 @@ pub async fn list_journal_dates(app: &AppHandle, client: &GitHubClient, owner: &
     Ok(dates)
 }
 
-/// 日誌のノートを保存する。つながらないときは送信待ちに並べる（この端末に日誌の写しがあるときだけ）
+/// 人のノートの写しの鍵（4-43 #340）
+fn notes_key(date: &str) -> String {
+    format!("journal-notes:{}", date)
+}
+
+/// この端末に写した、その日の人のノート
+fn cached_notes(store: &store::RepoStore, date: &str) -> Option<Vec<generator::PersonNotes>> {
+    store.reads.get(&notes_key(date)).and_then(|json| serde_json::from_str(json).ok())
+}
+
+/// 人のノートを、一覧の中で置き換える（空なら外す。ログイン名の順）
+fn put_person(list: &mut Vec<generator::PersonNotes>, person: &str, body: &str) {
+    list.retain(|n| n.person != person);
+    if !body.is_empty() {
+        list.push(generator::PersonNotes { person: person.to_string(), body: body.to_string() });
+        list.sort_by(|a, b| a.person.cmp(&b.person));
+    }
+}
+
+/// その日の、人のノート（journal/日付/ログイン名.md。4-43 #340）。つながらないときは最後に読んだもの。送信待ちのノートを重ねる
+pub async fn get_journal_notes(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, date: &str) -> Result<Vec<generator::PersonNotes>, String> {
+    let fetched = generator::list_person_notes(client, owner, repo, date).await;
+    note_result(app, &fetched);
+    let store = store::read_store(app, owner, repo);
+    let mut list = match fetched {
+        Ok(list) => {
+            store::remember(app, owner, repo, &notes_key(date), &serde_json::to_string(&list).unwrap_or_default());
+            list
+        }
+        Err(e) if is_network_error(&e) => cached_notes(&store, date).unwrap_or_default(),
+        Err(e) => return Err(e),
+    };
+    for (person, notes) in store::pending_people_notes(&store, date) {
+        put_person(&mut list, &person, &generator::tidy_notes(&notes));
+    }
+    Ok(list)
+}
+
+/// ログインしている人のログイン名（覚えたものがあれば、それ。なければ GitHub に聞く）
+async fn login_of(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
+    let login = |user: &Value| user["login"].as_str().unwrap_or("").to_string();
+    let known = login(&current_user(app, Some(owner), Some(repo)));
+    if !known.is_empty() {
+        return Ok(known);
+    }
+    let json = get_current_user(app, client, Some(owner), Some(repo)).await?;
+    let fetched = login(&serde_json::from_str(&json).unwrap_or(Value::Null));
+    if fetched.is_empty() {
+        return Err("ログインしている人が分からないため、ノートを保存できません".into());
+    }
+    Ok(fetched)
+}
+
+/// 自分のノートを保存する（journal/日付/ログイン名.md だけ。4-43 #340）。つながらないときは送信待ちに並べる。
+/// 返す content は、保存したノート（そろえたもの）
 pub async fn save_journal_notes(
     app: &AppHandle,
     client: &GitHubClient,
@@ -685,27 +739,32 @@ pub async fn save_journal_notes(
     date: &str,
     notes: String,
 ) -> Result<JournalResult, String> {
-    let key = format!("journal:{}", date);
-    let waiting = store::pending_journal_notes(&store::read_store(app, owner, repo), date).is_some();
+    let login = login_of(app, client, owner, repo).await?;
+    let person = login.as_str();
+    generator::person_notes_path(date, person)?;
+    let waiting = store::pending_person_notes(&store::read_store(app, owner, repo), date, person).is_some();
     if !waiting {
-        let result = retry_if_stale(|| generator::save_journal_notes(client, owner, repo, date, &notes)).await;
+        let result = retry_if_stale(|| generator::save_person_notes(client, owner, repo, date, person, &notes)).await;
         note_result(app, &result);
         match result {
-            Ok(md) => {
-                store::remember(app, owner, repo, &key, &md);
-                return Ok(JournalResult { content: md, pending: false });
+            Ok(body) => {
+                let mut list = cached_notes(&store::read_store(app, owner, repo), date).unwrap_or_default();
+                put_person(&mut list, person, &body);
+                store::remember(app, owner, repo, &notes_key(date), &serde_json::to_string(&list).unwrap_or_default());
+                return Ok(JournalResult { content: body, pending: false });
             }
             Err(e) if !is_network_error(&e) => return Err(e),
             Err(_) => {}
         }
     }
-    let Some(md) = store::read_store(app, owner, repo).reads.remove(&key) else {
-        return Err(format!("{}の日誌がこの端末にないため、つながるまでノートを保存できません", date));
-    };
-    let base = generator::notes_of(&md);
-    store::with_store(app, owner, repo, |s| store::enqueue_journal_notes(s, date, notes.clone(), Some(base)))?;
+    // 送るときに GitHub 側の変更とまとめるため、今見えている自分のノートを base にする（写しがなければ空）
+    let base = cached_notes(&store::read_store(app, owner, repo), date)
+        .and_then(|list| list.into_iter().find(|n| n.person == person).map(|n| n.body))
+        .unwrap_or_default();
+    let body = generator::tidy_notes(&notes);
+    store::with_store(app, owner, repo, |s| store::enqueue_journal_notes(s, date, Some(person), body.clone(), Some(base)))?;
     queued(app, client, owner, repo);
-    Ok(JournalResult { content: generator::replace_notes(&md, &notes), pending: true })
+    Ok(JournalResult { content: body, pending: true })
 }
 
 /// 日誌を作る。つながらないときは、つながってから作る
@@ -829,7 +888,14 @@ fn custom_op(conflict: &Conflict, value: String) -> Option<Op> {
             }
             Some(Op::UpdateIssue { number: conflict.number, changes, base: None, at, notice: None })
         }
-        "journal" => Some(Op::SaveJournalNotes { date: conflict.kind.clone(), notes: value, base: None, at }),
+        "journal" => {
+            // 人のノート（4-43 #340）なら、同じ人のファイルへ
+            let person = match &conflict.retry {
+                Some(Op::SaveJournalNotes { person, .. }) => person.clone(),
+                _ => None,
+            };
+            Some(Op::SaveJournalNotes { date: conflict.kind.clone(), notes: value, base: None, at, person })
+        }
         _ => None,
     }
 }

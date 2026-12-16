@@ -1,6 +1,7 @@
 // 日誌（その日の Issue の動きのまとめと、手で書くノート）
 import { invoke } from "../../lib/invoke";
 import type { JournalResult } from "../../lib/types";
+import type { PersonNotes } from "../../lib/journalNotes";
 import { PENDING_NOTE, type RepoScope } from "./shared";
 import { tr } from "../../lib/i18n";
 
@@ -35,6 +36,16 @@ export function useJournal({ owner, repo, setStatus }: RepoScope) {
     }
   }
 
+  /** その日の、人のノート（journal/日付/ログイン名.md。4-43 #340）。読めなければ空 */
+  async function getJournalNotes(date: string): Promise<PersonNotes[]> {
+    try {
+      return await invoke<PersonNotes[]>("get_journal_notes", { owner, repo, date });
+    } catch {
+      return [];
+    }
+  }
+
+  /** 自分のノートを保存する。返すのは保存したノート（前後の空白を除いたもの） */
   async function saveJournalNotes(date: string, notes: string): Promise<string> {
     try {
       const result = await invoke<JournalResult>("save_journal_notes", { owner, repo, date, notes });
@@ -67,5 +78,5 @@ export function useJournal({ owner, repo, setStatus }: RepoScope) {
     }
   }
 
-  return { generateJournal, getJournal, listJournalDates, saveJournalNotes, sendDailyReport, exportJournalMarkdown };
+  return { generateJournal, getJournal, listJournalDates, getJournalNotes, saveJournalNotes, sendDailyReport, exportJournalMarkdown };
 }

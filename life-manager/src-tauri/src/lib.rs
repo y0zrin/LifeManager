@@ -1344,7 +1344,20 @@ async fn list_journal_dates(
     return data::list_journal_dates(&app, &b, &owner, &repo).await;
 }
 
-/// つながらないときは送信待ちに並べる（pending: true）
+/// その日の、人のノート（4-43 #340）
+#[tauri::command]
+async fn get_journal_notes(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    owner: String,
+    repo: String,
+    date: String,
+) -> Result<Vec<journal::generator::PersonNotes>, String> {
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::get_journal_notes(&app, &b, &owner, &repo, &date).await;
+}
+
+/// 自分のノートを保存する。つながらないときは送信待ちに並べる（pending: true）
 #[tauri::command]
 async fn save_journal_notes(
     app: tauri::AppHandle,
@@ -1720,6 +1733,7 @@ pub fn run() {
             generate_journal,
             get_journal,
             list_journal_dates,
+            get_journal_notes,
             save_journal_notes,
             send_notification,
             get_notification_schedules,

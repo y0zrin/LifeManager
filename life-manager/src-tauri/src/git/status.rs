@@ -44,6 +44,9 @@ pub struct RepoStatus {
     pub conflicted: bool,
     /// 途中で止まっている操作（"merge" / "rebase" / "cherry-pick" / "revert"）。競合を直して続けるか、中止するのを待っている
     pub operation: Option<String>,
+    /// マージの途中で、取り込む側（MERGE_HEAD）が上流のブランチと同じときの、上流の名前（origin/main など）。
+    /// git pull でぶつかると、競合の印には 40 けたの番号しか書かれないので、画面はこの名前で出す（6-9 #369）
+    pub merge_from: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -118,7 +121,21 @@ pub fn read_status(repo: &Path) -> Result<RepoStatus, String> {
         .map(|r| r.output.trim().trim_start_matches("origin/").to_string())
         .filter(|b| !b.is_empty());
     st.operation = operation_in_progress(repo);
+    if st.operation.as_deref() == Some("merge") {
+        st.merge_from = merge_from_upstream(repo, st.upstream.as_deref());
+    }
     Ok(st)
+}
+
+/// マージで取り込んでいるコミット（MERGE_HEAD）が上流のブランチの先頭と同じなら、上流の名前（git pull でぶつかったとき）
+fn merge_from_upstream(repo: &Path, upstream: Option<&str>) -> Option<String> {
+    let upstream = upstream?;
+    let merging = run(repo, &["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]).ok()?.output.trim().to_string();
+    let tip = run(repo, &["rev-parse", "--verify", "--quiet", "@{upstream}"]).ok()?.output.trim().to_string();
+    if merging.is_empty() || merging != tip {
+        return None;
+    }
+    Some(upstream.to_string())
 }
 
 /// 途中で止まっている操作を、.git の中の印（MERGE_HEAD など）から調べる
@@ -194,6 +211,7 @@ fn parse_status(out: &str) -> RepoStatus {
         files: Vec::new(),
         conflicted: false,
         operation: None,
+        merge_from: None,
     };
     let mut entries = out.split('\0');
     while let Some(entry) = entries.next() {

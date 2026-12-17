@@ -9,6 +9,7 @@ import type { GitExecOptions, GitResult, GitState } from "./useGit";
 import { tr, listSep } from "../lib/i18n";
 import { isLocalProject } from "../lib/project";
 import { findWorkStash, workStashMessage } from "../lib/workChoice";
+import { copyText } from "../lib/clipboard";
 
 export const OPERATION_NAMES: Record<GitOperation, string> = {
   merge: tr("マージ"),
@@ -674,7 +675,7 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
 
   async function copyHash(hash: string) {
     try {
-      await navigator.clipboard.writeText(hash);
+      await copyText(hash);
       g.notify("ok", tr("コミット {short} のハッシュをコピーしました", { short: short(hash) }));
     } catch (e) {
       g.notify("error", tr("コピーできませんでした: {e}", { e }));

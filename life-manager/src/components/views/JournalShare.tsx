@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useDismiss } from "../../hooks/useDismiss";
 import { buildDailyReport, journalHtml, mailtoUrl, parseJournal } from "../../lib/dailyReport";
 import { tr } from "../../lib/i18n";
+import { copyText } from "../../lib/clipboard";
 
 /** 日報を送る先・ファイルの書き出し（ローカルのプロジェクトのときだけ App が渡す。4-6 #154） */
 export interface JournalShareActions {
@@ -111,7 +112,7 @@ export function JournalShare({ date, journal, user, onDiscord, onSaveMarkdown, o
               onClick={() =>
                 void run(async () => {
                   try {
-                    await navigator.clipboard.writeText(report());
+                    await copyText(report());
                     onStatus(tr("日報をコピーしました"));
                   } catch (e) {
                     onStatus(tr("コピーできませんでした: {e}", { e: String(e) }));

@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { authInstallUrl, TOKENS_PAGE } from "../../lib/auth";
 import { hasPermission, installationPermissions, type InstallationInfo, type NeededPermission } from "../../lib/actions";
 import { tr, trx } from "../../lib/i18n";
+import { copyText } from "../../lib/clipboard";
 
 // 同じアカウントの権限は、開き直すまで覚えておく（画面ごとに読み直さない）
 const cache = new Map<string, InstallationInfo>();
@@ -43,7 +44,7 @@ export function PermissionPrompt({ owner, currentUser, need, message, onRetry, c
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(leaderText);
+      await copyText(leaderText);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {

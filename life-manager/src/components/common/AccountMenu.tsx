@@ -4,6 +4,7 @@ import { checkToken, expiryOf, EXPIRY_WARN_DAYS, KIND_LABELS, listAccounts, SIGN
 import { isEscape } from "../../lib/keys";
 import { THIS_DEVICE } from "../../lib/platform";
 import { tr, trx } from "../../lib/i18n";
+import { copyText } from "../../lib/clipboard";
 
 interface AccountMenuProps {
   /** ログインしている人の名前（トークンを読めない・つながっていないときは、これだけを出す） */
@@ -107,7 +108,7 @@ export function AccountMenu({ login, onOpenTokens, onSignOut, onOpenAccounts }: 
 
   async function copyName() {
     try {
-      await navigator.clipboard.writeText(name);
+      await copyText(name);
       setCopied(true);
     } catch {
       // コピーできなくても、名前は出ている

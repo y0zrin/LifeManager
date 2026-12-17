@@ -37,6 +37,8 @@ tauri-plugin-dialog = "2"
 [target.'cfg(not(target_os = "android"))'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
 tauri-plugin-single-instance = "2"
+# 窓にフォーカスがなくてもクリップボードに書く（画面のクリップボードが断られたとき。6-21 #383）
+arboard = { version = "3", default-features = false }
 
 # アプリの中の枠（PDF など）が外のページへ移らないよう見張る（frame_guard.rs）。tauri（wry）が使っているのと同じ版
 [target.'cfg(windows)'.dependencies]

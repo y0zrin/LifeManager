@@ -6,6 +6,7 @@ import { addNewFile } from "../../lib/git";
 import { isEscape } from "../../lib/keys";
 import { WORKFLOW_TEMPLATES, newFileUrl, suggestTemplate } from "../../lib/workflowTemplates";
 import { tr, trx } from "../../lib/i18n";
+import { copyText } from "../../lib/clipboard";
 
 interface WorkflowStarterProps {
   owner: string;
@@ -62,7 +63,7 @@ export function WorkflowStarter({ owner, repo, defaultBranch, language, folder, 
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(yaml);
+      await copyText(yaml);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {

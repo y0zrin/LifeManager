@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { authPoll, authStart, loadLoginDays, LOGIN_PERIODS, storeLoginDays, type DeviceCode, type Poll } from "../../lib/auth";
 import { isMobile, THIS_DEVICE } from "../../lib/platform";
 import { tr, trx, jaOf } from "../../lib/i18n";
+import { copyText } from "../../lib/clipboard";
 
 interface GitHubLoginProps {
   /** ログインできた（トークンはアプリの中にしまってある）。Promise を返すと、終わるまで「準備しています」を出す */
@@ -133,7 +134,7 @@ export function GitHubLogin({ onDone, label = tr("GitHub でログイン"), auto
   async function copy() {
     if (!code) return;
     try {
-      await navigator.clipboard.writeText(code.user_code);
+      await copyText(code.user_code);
       setCopied(true);
     } catch {
       // コピーできなくても、コードは画面に出ている

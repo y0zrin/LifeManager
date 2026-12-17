@@ -582,7 +582,14 @@ pub fn issues_view(store: &RepoStore) -> (Vec<Value>, Vec<Value>) {
 /// 最後に読んだ（開いている）マイルストーンに、送信待ちの作る・変える・閉じるを重ねたもの（#272）。
 /// 閉じたものは一覧から外す（GitHub から読む一覧も、開いているものだけのため）
 pub fn milestones_view(store: &RepoStore) -> Vec<Value> {
+    milestone_views(store).0
+}
+
+/// 開いている・閉じたマイルストーン（最後に読んだもの）に、送信待ちを重ねたもの。
+/// 「閉じる」「開き直す」は、2 つの一覧の間を動かす（閉じたものも、マイルストーンの画面の段に CLEAR で出すため。7-15 #439）
+pub fn milestone_views(store: &RepoStore) -> (Vec<Value>, Vec<Value>) {
     let mut list = parse_list(store, "milestones");
+    let mut closed = parse_list(store, "closed_milestones");
     for op in &store.outbox {
         match op {
             Op::CreateMilestone { temp, title, description, due_on, at } => list.push(json!({
@@ -599,12 +606,13 @@ pub fn milestones_view(store: &RepoStore) -> Vec<Value> {
                 "_pending": true,
             })),
             Op::UpdateMilestone { number, title, description, due_on, state, at } => {
-                let Some(i) = list.iter().position(|m| m["number"].as_i64() == Some(*number)) else { continue };
-                if state.as_deref() == Some("closed") {
-                    list.remove(i);
-                    continue;
-                }
-                let m = &mut list[i];
+                let in_open = list.iter().position(|m| m["number"].as_i64() == Some(*number));
+                let in_closed = closed.iter().position(|m| m["number"].as_i64() == Some(*number));
+                let m = match (in_open, in_closed) {
+                    (Some(i), _) => &mut list[i],
+                    (None, Some(i)) => &mut closed[i],
+                    (None, None) => continue,
+                };
                 if let Some(t) = title {
                     m["title"] = json!(t);
                 }
@@ -616,11 +624,26 @@ pub fn milestones_view(store: &RepoStore) -> Vec<Value> {
                 }
                 m["updated_at"] = json!(at);
                 m["_pending"] = json!(true);
+                match (state.as_deref(), in_open, in_closed) {
+                    (Some("closed"), Some(i), _) => {
+                        let mut m = list.remove(i);
+                        m["state"] = json!("closed");
+                        m["closed_at"] = json!(at);
+                        closed.push(m);
+                    }
+                    (Some("open"), None, Some(i)) => {
+                        let mut m = closed.remove(i);
+                        m["state"] = json!("open");
+                        m["closed_at"] = Value::Null;
+                        list.push(m);
+                    }
+                    _ => {}
+                }
             }
             _ => {}
         }
     }
-    list
+    (list, closed)
 }
 
 /// Issue のコメントに、送信待ちのコメントを重ねたもの
@@ -1161,19 +1184,23 @@ pub fn remap_milestone(store: &mut RepoStore, temp: i64, real: i64) {
 /// 作った・変えたマイルストーンを、手元の写し（開いているものの一覧）に入れる。閉じたものは外す（#272）
 pub fn note_milestone(store: &mut RepoStore, milestone: &Value) {
     let Some(number) = milestone["number"].as_i64() else { return };
-    let Some(raw) = store.reads.get("milestones") else { return };
-    let mut list: Vec<Value> = serde_json::from_str(raw).unwrap_or_default();
-    let at = list.iter().position(|m| m["number"].as_i64() == Some(number));
     let open = milestone["state"].as_str() != Some("closed");
-    match (at, open) {
-        (Some(i), true) => list[i] = milestone.clone(),
-        (Some(i), false) => {
-            list.remove(i);
+    // 開いている一覧と閉じた一覧の両方を直す（閉じた・開き直したものを、もう一方へ移す。7-15 #439）
+    for (key, keep) in [("milestones", open), ("closed_milestones", !open)] {
+        // まだ一度も読んでいない一覧は作らない（読んだときに正しい内容が入る）
+        let Some(raw) = store.reads.get(key) else { continue };
+        let mut list: Vec<Value> = serde_json::from_str(raw).unwrap_or_default();
+        let at = list.iter().position(|m| m["number"].as_i64() == Some(number));
+        match (at, keep) {
+            (Some(i), true) => list[i] = milestone.clone(),
+            (Some(i), false) => {
+                list.remove(i);
+            }
+            (None, true) => list.push(milestone.clone()),
+            (None, false) => {}
         }
-        (None, true) => list.push(milestone.clone()),
-        (None, false) => {}
+        store.reads.insert(key.to_string(), serde_json::to_string(&list).unwrap_or_default());
     }
-    store.reads.insert("milestones".to_string(), serde_json::to_string(&list).unwrap_or_default());
 }
 
 pub fn push_conflict(store: &mut RepoStore, mut conflict: Conflict) {
@@ -1469,6 +1496,58 @@ mod tests {
         enqueue_update_milestone(&mut store, 3, None, None, None, Some("open".into()));
         let last = pending_items(&store).into_iter().filter(|i| i.kind == "milestone").last().unwrap();
         assert_eq!(last.action, "開き直す");
+    }
+
+    #[test]
+    fn closing_and_reopening_offline_move_milestones_between_the_lists() {
+        // UT-106（7-15 #439）: 切れている間に閉じたものは閉じた一覧に、開き直したものは開いている一覧に出る
+        let mut store = RepoStore::default();
+        store.reads.insert("milestones".into(), json!([{ "number": 3, "title": "スプリント3", "state": "open", "closed_at": null }]).to_string());
+        store.reads.insert("closed_milestones".into(), json!([{ "number": 1, "title": "プロト", "state": "closed", "closed_at": "2026-12-01T00:00:00Z" }]).to_string());
+        // 作って、期限を直して、閉じる（ST-46 の流れ）
+        let made = enqueue_create_milestone(&mut store, "切れている間".into(), String::new(), None);
+        let temp = made["number"].as_i64().unwrap();
+        let edited = enqueue_update_milestone(&mut store, temp, None, None, Some("2026-12-31T00:00:00Z".into()), None);
+        assert_eq!(edited["due_on"], json!("2026-12-31T00:00:00Z"));
+        let shut = enqueue_update_milestone(&mut store, temp, None, None, None, Some("closed".into()));
+        assert_eq!(shut["state"], json!("closed"));
+        assert_eq!(shut["due_on"], json!("2026-12-31T00:00:00Z"));
+        enqueue_update_milestone(&mut store, 3, None, None, None, Some("closed".into()));
+        let (open, closed) = milestone_views(&store);
+        assert!(open.is_empty());
+        let numbers: Vec<i64> = closed.iter().map(|m| m["number"].as_i64().unwrap()).collect();
+        assert_eq!(numbers, vec![1, temp, 3]);
+        assert!(closed[1..].iter().all(|m| m["state"] == json!("closed") && m["_pending"] == json!(true) && !m["closed_at"].is_null()));
+        // 閉じた一覧にあるものを開き直す
+        let back = enqueue_update_milestone(&mut store, 1, None, None, None, Some("open".into()));
+        assert_eq!(back["state"], json!("open"));
+        let (open, closed) = milestone_views(&store);
+        assert_eq!(open.iter().map(|m| m["number"].as_i64().unwrap()).collect::<Vec<_>>(), vec![1]);
+        assert_eq!(open[0]["closed_at"], Value::Null);
+        assert_eq!(closed.iter().map(|m| m["number"].as_i64().unwrap()).collect::<Vec<_>>(), vec![temp, 3]);
+        // 閉じたまま変えるだけなら、閉じた一覧の中で直る
+        enqueue_update_milestone(&mut store, 3, Some("スプリント3（済）".into()), None, None, None);
+        let (_, closed) = milestone_views(&store);
+        assert_eq!(closed[1]["title"], json!("スプリント3（済）"));
+        assert_eq!(closed[1]["state"], json!("closed"));
+    }
+
+    #[test]
+    fn sent_milestones_are_moved_between_the_read_lists() {
+        // UT-106（7-15 #439）: 送れたとき、閉じたものは閉じた一覧へ、開き直したものは開いている一覧へ移す。読んでいない一覧は作らない
+        let mut store = RepoStore::default();
+        store.reads.insert("milestones".into(), json!([{ "number": 3, "state": "open" }]).to_string());
+        store.reads.insert("closed_milestones".into(), json!([]).to_string());
+        note_milestone(&mut store, &json!({ "number": 3, "state": "closed" }));
+        assert_eq!(parse_list(&store, "milestones"), Vec::<Value>::new());
+        assert_eq!(parse_list(&store, "closed_milestones"), vec![json!({ "number": 3, "state": "closed" })]);
+        note_milestone(&mut store, &json!({ "number": 3, "state": "open" }));
+        assert_eq!(parse_list(&store, "milestones"), vec![json!({ "number": 3, "state": "open" })]);
+        assert_eq!(parse_list(&store, "closed_milestones"), Vec::<Value>::new());
+        let mut fresh = RepoStore::default();
+        fresh.reads.insert("milestones".into(), json!([]).to_string());
+        note_milestone(&mut fresh, &json!({ "number": 4, "state": "closed" }));
+        assert!(!fresh.reads.contains_key("closed_milestones"));
     }
 
     #[test]

@@ -176,6 +176,15 @@ function App() {
       off.then((f) => f()).catch(() => {});
     };
   }, [setStatus]);
+  // WebView2 のダウンロード（日誌の PDF・メディアビューワーの PDF の保存）は、既定のダウンロードの一覧を出さないので、保存した場所をここに出す（6-17 #375）
+  useEffect(() => {
+    const off = listen<{ path: string; ok: boolean }>("download-done", (e) => {
+      setStatus(e.payload.ok ? tr("{path} に保存しました", { path: e.payload.path }) : tr("保存できませんでした: {e}", { e: e.payload.path }));
+    });
+    return () => {
+      off.then((f) => f()).catch(() => {});
+    };
+  }, [setStatus]);
   // スマホはメニュー（ホーム）からはじめる
   const [view, setViewState] = useState<ViewType>(isMobile ? "menu" : "dashboard");
   // 画面を切り替える。動いた向きで動きの種類を変える: 作業 ⇄ ブランチ ⇄ 全体図 は奥行き（寄る・引く）、

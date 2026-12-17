@@ -3900,5 +3900,6 @@
  "前に退避した変更を戻しました": "Restored the changes stashed earlier",
  "変更は一時退避（スタッシュ）し、{from} に戻ったときに戻します": "The changes are stashed and restored when you come back to {from}",
  "切り替えずに、コミットの欄へ": "Don't switch; go to commit",
- "{name} を作って切り替えました（変更は退避しました）": "Created {name} and switched to it (changes stashed)"
+ "{name} を作って切り替えました（変更は退避しました）": "Created {name} and switched to it (changes stashed)",
+ "{path} に保存しました": "Saved to {path}"
 }

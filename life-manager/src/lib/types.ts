@@ -338,6 +338,8 @@ export interface GitStatus {
   operation: GitOperation | null;
   /** マージで取り込んでいるのが上流のブランチのとき、その名前（origin/main など。git pull でぶつかったとき。6-9 #369） */
   merge_from?: string | null;
+  /** マージの途中のとき、git が用意したコミットの文（MERGE_MSG）の 1 行目。要約の欄に初めから入れる（6-14 #389） */
+  merge_message?: string | null;
 }
 
 export type GitOperation = "merge" | "rebase" | "cherry-pick" | "revert";

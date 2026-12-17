@@ -1560,6 +1560,7 @@ function App() {
           {/* マイルストーン */}
           {view === "milestones" && gh.connected && (
             <MilestoneView
+              local={gh.isLocal}
               milestones={gh.milestones}
               closedMilestones={gh.closedMilestones}
               issues={gh.issues}

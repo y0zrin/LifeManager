@@ -28,6 +28,8 @@ const TODO_FILE = path.join(ROOT, "i18n-todo.json");
 
 const JA = /[぀-ヿ㐀-鿿]/;
 const DATA_LABEL = /^(種別|状態|優先|セクション|分野|見積|ルーチン)[:：]/;
+// GitHub に書くマイルストーンの説明の「開始: 日付」の行。読み戻す印なので訳さない（Rust の migrate.rs。画面の側は sprint.ts の withStartDate。7-13 #435）
+const START_LINE = /(^|\n)開始: \{\d+\}$/;
 const I18N_CALLS = new Set(["tr", "trx", "sentence"]);
 // 包まなくてよい呼び出しの引数（比べる・探す・記録する）
 const DENY_CALLS = new Set([
@@ -202,7 +204,8 @@ const rustKeys = new Map();
 for (const file of walk(path.join(ROOT, "src-tauri", "src"), [".rs"])) {
   const r = rel(file);
   if (RUST_SKIP.has(r)) continue;
-  const src = stripRust(fs.readFileSync(file, "utf8"));
+  // 作業コピーの改行が CRLF でも、鍵は LF で比べる（Rust はソースの CRLF を LF にしてから読むので、複数行の文の鍵は LF になる。7-13 #435）
+  const src = stripRust(fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n"));
   for (const m of src.matchAll(/"((?:[^"\\]|\\.)*)"/gs)) {
     const raw = m[1];
     if (!JA.test(raw)) continue;
@@ -215,6 +218,7 @@ for (const file of walk(path.join(ROOT, "src-tauri", "src"), [".rs"])) {
       let k = 0;
       t = t.replace(/\{\{|\}\}|\{[^{}]*\}/g, (s) => (s === "{{" ? "{" : s === "}}" ? "}" : `{${k++}}`));
     }
+    if (START_LINE.test(t)) continue;
     if (!rustKeys.has(t)) rustKeys.set(t, `${r}:${src.slice(0, m.index).split("\n").length}`);
   }
 }

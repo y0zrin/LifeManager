@@ -11,7 +11,7 @@ import {
 } from "../../lib/sprint";
 import { useEstimateUnit } from "../common/EstimateChip";
 import {
-  buildStages, clearDetailOf, daysLeftText, defaultStage, formatAmount, markCelebrated, stageTeam, wasCelebrated,
+  buildStages, clearDetailOf, daysLeftText, defaultStage, doneRatio, formatAmount, markCelebrated, stageTeam, wasCelebrated,
   type MilestoneBar, type Stage,
 } from "../../lib/milestoneStage";
 import { celebrateMilestone } from "../../lib/celebrate";
@@ -406,7 +406,7 @@ function MainPanel({ stage, dir, quest, hp, repoKey, unit, paceText, over }: Mai
   // HP が減った回数（ボスを揺らす）
   const [hit, setHit] = useState(0);
   const fmt = (v: number) => formatAmount(v, stage.measure, unit);
-  const percent = stage.total > 0 ? Math.round(((stage.total - stage.remaining) / stage.total) * 100) : 0;
+  const percent = Math.round(doneRatio(stage.remaining, stage.total, stage.cleared) * 100);
   const days = daysLeftText(stage);
   const desc = descriptionText(stage.ms.description).split("\n")[0];
   const team = stageTeam(stage);
@@ -450,7 +450,7 @@ function MainPanel({ stage, dir, quest, hp, repoKey, unit, paceText, over }: Mai
             <span>{stage.cleared ? (quest ? tr("倒した！") : tr("ぜんぶ終えました")) : quest ? tr("倒すまで 残り {length} 件", { length: stage.open.length }) : tr("残り {length} 件", { length: stage.open.length })}</span>
           )}
         </div>
-        <StageMeter seenKey={`${repoKey}#${stage.ms.number}#${stage.measure}`} remaining={stage.remaining} total={stage.total} hp={hp} fmt={fmt} onHit={() => setHit((h) => h + 1)} />
+        <StageMeter seenKey={`${repoKey}#${stage.ms.number}#${stage.measure}`} remaining={stage.remaining} total={stage.total} hp={hp} cleared={stage.cleared} fmt={fmt} onHit={() => setHit((h) => h + 1)} />
         <div className="ms-facts">
           {hp && done > 0 && <span>{quest ? tr("与えたダメージ") : tr("終えた量")} <b>{fmt(done)}</b></span>}
           {paceText && <span className={over ? "over" : ""} title={tr("最近のマイルストーンで終えた量の平均（チームのペース）と比べています")}>{paceText}</span>}

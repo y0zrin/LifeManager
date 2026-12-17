@@ -32,6 +32,15 @@ export interface Stage {
   range: SprintRange;
 }
 
+/**
+ * 終えた割合（0〜1）。全体が 0 のときは、終えた段（cleared）なら 1、そうでなければ 0。
+ * タスクのないまま閉じたマイルストーンが「0%」なのに「ぜんぶ終えました」と出ないように（6-27 #405）
+ */
+export function doneRatio(remaining: number, total: number, cleared: boolean): number {
+  if (total > 0) return (total - remaining) / total;
+  return cleared ? 1 : 0;
+}
+
 /** 並べる時（期限、なければ閉じた時・作った時。どれもなければ最後） */
 function sortKey(ms: GitHubMilestone): string {
   return ms.due_on ?? ms.closed_at ?? ms.created_at ?? "9999-12-31";

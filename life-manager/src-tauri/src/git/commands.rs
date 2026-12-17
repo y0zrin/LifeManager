@@ -95,6 +95,13 @@ pub async fn git_publish_prepare(path: String, template: String, message: String
     blocking(move || publish::prepare(Path::new(&path), &template, &message)).await
 }
 
+/// まだ git でない作品のフォルダを git にする（はじめのブランチは main。作るときの「git init する」と同じ）。
+/// ローカルのプロジェクトのデータのフォルダ（.lifemanager）は、作品の git に入れない。もう git なら何もしない（7-3 #415）
+#[tauri::command]
+pub async fn git_init(path: String) -> Result<GitRun, String> {
+    blocking(move || publish::init_folder(Path::new(&path))).await
+}
+
 /// その URL にリポジトリがあるか（GitHub で作ったあとに確かめる）
 #[tauri::command]
 pub async fn git_remote_exists(url: String) -> Result<bool, String> {

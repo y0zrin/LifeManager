@@ -1844,6 +1844,7 @@ pub fn run() {
             git::commands::git_unstage,
             git::commands::git_commit,
             git::commands::git_first_commit,
+            git::commands::git_init,
             git::commands::git_push,
             git::commands::git_pull,
             git::commands::git_fetch,

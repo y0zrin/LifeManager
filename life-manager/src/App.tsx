@@ -82,6 +82,7 @@ import { RepoSwitcher } from "./components/common/RepoSwitcher";
 import { RepoPicker } from "./components/common/RepoPicker";
 import { AccountPicker } from "./components/common/AccountPicker";
 import { AddRepoWizard } from "./components/common/AddRepoWizard";
+import { NotGitFolder } from "./components/common/NotGitFolder";
 import { MemoFab } from "./components/common/MemoFab";
 import type { GitCommit, GitFileChange, GitHubIssue, GitSetupStatus, Project, ViewType } from "./lib/types";
 import type { LabelFilters } from "./lib/taskList";
@@ -1310,7 +1311,10 @@ function App() {
               )}
               {!hist.history ? (
                 <div className="content">
-                  {hist.error ? (
+                  {hist.error && folder && gh.isLocal && gitApi.isNotRepoError(hist.error) ? (
+                    // 作品のフォルダがまだ git でない（git init を「あとで」にした）: git init を出す。したら、状態が変わって履歴を読み直す（7-3 #415）
+                    <NotGitFolder folder={folder} git={git} />
+                  ) : hist.error ? (
                     <div className="work-setup">
                       <h2>{tr("履歴を読めませんでした")}</h2>
                       <p className="local-folder-message local-folder-message--error">{hist.error}</p>

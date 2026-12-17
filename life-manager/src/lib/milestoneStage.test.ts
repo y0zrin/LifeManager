@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildStages } from "./milestoneStage";
+import { buildStages, doneRatio } from "./milestoneStage";
 import type { GitHubIssue, GitHubMilestone } from "./types";
 
 const ms = (number: number, title: string, extra: Partial<GitHubMilestone> = {}) =>
@@ -33,5 +33,25 @@ describe("閉じたマイルストーンの段", () => {
     const fromIssue = { ...closedWithTask, closed_at: null };
     const stages = buildStages([], [], [issue(10, fromIssue)], "count", "hour", [closedWithTask]);
     expect(stages[0].ms.closed_at).toBe("2026-12-08T00:00:00Z");
+  });
+});
+
+// UT-97（6-27 #405）
+describe("doneRatio", () => {
+  it("全体があれば、終えた分の割合", () => {
+    expect(doneRatio(3, 12, false)).toBe(0.75);
+    expect(doneRatio(0, 4, true)).toBe(1);
+  });
+
+  it("全体が 0 なら、終えた段は 1、まだの段は 0", () => {
+    expect(doneRatio(0, 0, true)).toBe(1);
+    expect(doneRatio(0, 0, false)).toBe(0);
+  });
+
+  it("タスクのないまま閉じたマイルストーンは、終えた段になる", () => {
+    const empty = { number: 9, title: "空", state: "closed", due_on: "2026-12-10T12:00:00Z", closed_at: "2026-12-11T00:00:00Z", created_at: "2026-12-01T00:00:00Z", description: null, open_issues: 0, closed_issues: 0 } as unknown as GitHubMilestone;
+    const [stage] = buildStages([], [], [], "count", "pt", [empty]);
+    expect(stage.cleared).toBe(true);
+    expect(Math.round(doneRatio(stage.remaining, stage.total, stage.cleared) * 100)).toBe(100);
   });
 });

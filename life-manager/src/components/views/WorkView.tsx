@@ -1463,7 +1463,8 @@ function Workspace({
           )}
         </div>
       )}
-      {!st.branch && st.head && (
+      {/* リベースの途中は、git がブランチから切り離して積み直すのがふつうなので出さない（上に「リベースの途中」の帯が出ている。6-12） */}
+      {!st.branch && st.head && st.operation !== "rebase" && (
         <div className="w-banner">
           <span>
             {trx("ブランチから切り離された状態です（<0>{head}</0>）。ここでコミットしても、どのブランチにも属しません。", { head: st.head }, [<code />])}

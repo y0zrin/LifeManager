@@ -61,6 +61,9 @@ export function MergeTool({ folder, file, status, actions, busy }: MergeToolProp
   const [draft, setDraft] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
 
+  // 同じファイルのまま途中の操作が変わった（マージを中止してリベースを始めた）・リベースで次のコミットに進んだときも読み直す（6-25）
+  const operation = status.operation;
+  const head = status.head;
   useEffect(() => {
     let alive = true;
     setData(null);
@@ -73,7 +76,7 @@ export function MergeTool({ folder, file, status, actions, busy }: MergeToolProp
     return () => {
       alive = false;
     };
-  }, [folder, file, reloadSeq]);
+  }, [folder, file, reloadSeq, operation, head]);
 
   const parsed = useMemo(() => (data && !data.binary && !data.missing ? parseConflict(data.text) : null), [data]);
   const names = sideNames(status.operation, status.branch, parsed?.hunks[0] ?? null, status.merge_from);

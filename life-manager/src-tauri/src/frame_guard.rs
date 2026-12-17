@@ -14,8 +14,45 @@ pub fn guard(w: &tauri::WebviewWindow) {
         let mut token = 0i64;
         let _ = core.add_NavigationStarting(&handler(app.clone(), true), &mut token);
         // 枠の移動も、窓の移動と同じ形の知らせで来る
-        let _ = core.add_FrameNavigationStarting(&handler(app, false), &mut token);
+        let _ = core.add_FrameNavigationStarting(&handler(app.clone(), false), &mut token);
+        watch_downloads(app, &core);
     });
+}
+
+/// WebView2 のダウンロード（日誌の PDF の保存・メディアビューワーの PDF の保存ボタン）。WebView2 の既定のダウンロードの一覧は出さず、
+/// 保存し終えたら、場所を画面へ知らせる（download-done { path, ok }。6-17 #375）
+unsafe fn watch_downloads(app: tauri::AppHandle, core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_4, COREWEBVIEW2_DOWNLOAD_STATE, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS,
+    };
+    use webview2_com::{take_pwstr, DownloadStartingEventHandler, StateChangedEventHandler};
+    use windows_core::{Interface, PWSTR};
+    let Ok(core4) = core.cast::<ICoreWebView2_4>() else { return };
+    let mut token = 0i64;
+    let starting = DownloadStartingEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        // 既定の一覧を出さない。保存の場所は WebView2 が決めたまま（PDF は印刷の窓で選んだ場所）
+        unsafe { args.SetHandled(true)? };
+        let app = app.clone();
+        let operation = unsafe { args.DownloadOperation()? };
+        let changed = StateChangedEventHandler::create(Box::new(move |operation, _| {
+            let Some(operation) = operation else { return Ok(()) };
+            let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
+            unsafe { operation.State(&mut state)? };
+            if state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
+                return Ok(());
+            }
+            let mut path = PWSTR::null();
+            unsafe { operation.ResultFilePath(&mut path)? };
+            use tauri::Emitter;
+            let _ = app.emit("download-done", serde_json::json!({ "path": take_pwstr(path), "ok": state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED }));
+            Ok(())
+        }));
+        let mut changed_token = 0i64;
+        unsafe { operation.add_StateChanged(&changed, &mut changed_token)? };
+        Ok(())
+    }));
+    let _ = core4.add_DownloadStarting(&starting, &mut token);
 }
 
 /// 移動の知らせを受けて、外へは移さない（リンクは、ブラウザで開く）。

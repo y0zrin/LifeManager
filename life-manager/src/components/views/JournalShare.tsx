@@ -35,7 +35,15 @@ function printHtml(html: string) {
   frame.onload = () => {
     const w = frame.contentWindow;
     if (!w) return;
-    w.addEventListener("afterprint", () => setTimeout(() => frame === printFrame && removePrintFrame(), 0));
+    // 印刷の窓は、保存する名前の初めの値を、アプリの窓の題から決める。印刷の窓を出す間だけ、枠の題（日誌_日付）にする（6-17 #375）
+    const appTitle = document.title;
+    document.title = w.document.title || appTitle;
+    w.addEventListener("afterprint", () =>
+      setTimeout(() => {
+        document.title = appTitle;
+        if (frame === printFrame) removePrintFrame();
+      }, 0),
+    );
     w.focus();
     w.print();
   };

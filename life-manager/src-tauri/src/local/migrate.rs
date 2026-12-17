@@ -301,20 +301,38 @@ fn short_time(at: &str) -> String {
     return at.get(..16).unwrap_or(at).replace('T', " ");
 }
 
-/// ふつうに作ったときに本文の頭に書く、元の日時。番号は #N と書くと GitHub がほかの Issue へのリンクにするので、「N 番」と書く
-fn origin_line(t: &tasks::Task) -> String {
+/// 本文の頭に書く、元の作った人・書いた人の名前。GitHub では、作った人もコメントした人も移した人（login）になるので（6-24 #399）。
+/// 移す人と同じ名前のとき、名前が分からないときは書かない
+fn other_author<'a>(author: &'a str, login: &str) -> Option<&'a str> {
+    let author = author.trim();
+    if author.is_empty() || author.eq_ignore_ascii_case(login.trim()) {
+        return None;
+    }
+    return Some(author);
+}
+
+/// ふつうに作ったときに本文の頭に書く、元の日時と作った人。番号は #N と書くと GitHub がほかの Issue へのリンクにするので、「N 番」と書く
+fn origin_line(t: &tasks::Task, login: &str) -> String {
     let made = short_time(&t.created_at().unwrap_or_default());
+    let author = t.author();
+    let at_by = match other_author(&author, login) {
+        Some(a) => format!(r"{} に {} が", made, a),
+        None => format!(r"{} に", made),
+    };
     return match t.closed_at().filter(|_| t.is_closed()) {
-        Some(closed) => format!(r"> {} に作り、{} に閉じたタスク（Life Manager のローカルの {} 番から移した）", made, short_time(&closed), t.number),
-        None => format!(r"> {} に作ったタスク（Life Manager のローカルの {} 番から移した）", made, t.number),
+        Some(closed) => format!(r"> {}作り、{} に閉じたタスク（Life Manager のローカルの {} 番から移した）", at_by, short_time(&closed), t.number),
+        None => format!(r"> {}作ったタスク（Life Manager のローカルの {} 番から移した）", at_by, t.number),
     };
 }
 
-/// 送る本文: 本文（#番号は表にある分だけ新しい番号に）と、最後に送った印。ふつうに作るときは頭に元の日時
-fn issue_body(t: &tasks::Task, map: &BTreeMap<i64, i64>, created: bool) -> String {
+/// 送る本文: 本文（#番号は表にある分だけ新しい番号に）と、最後に送った印。
+/// ふつうに作るときは頭に元の日時と作った人。取り込みで移すときは、頭に作った人（日時は API で渡す）。名前の行は #番号の書き換えに通さない
+fn issue_body(t: &tasks::Task, map: &BTreeMap<i64, i64>, created: bool, login: &str) -> String {
     let mut parts: Vec<String> = Vec::new();
     if created {
-        parts.push(origin_line(t));
+        parts.push(origin_line(t, login));
+    } else if let Some(a) = other_author(&t.author(), login) {
+        parts.push(format!(r"> {} が作ったタスク", a));
     }
     let body = rewrite_numbers(t.body.trim(), map);
     if !body.is_empty() {
@@ -324,11 +342,14 @@ fn issue_body(t: &tasks::Task, map: &BTreeMap<i64, i64>, created: bool) -> Strin
     return parts.join("\n\n");
 }
 
-/// 送るコメント。ふつうに作るときは頭に元の日時と書いた人
-fn comment_body(c: &comments::Comment, map: &BTreeMap<i64, i64>, created: bool) -> String {
+/// 送るコメント。ふつうに作るときは頭に元の日時と書いた人。取り込みで移すときは、頭に書いた人（移す人と同じなら書かない。6-24 #399）
+fn comment_body(c: &comments::Comment, map: &BTreeMap<i64, i64>, created: bool, login: &str) -> String {
     let body = rewrite_numbers(c.body.trim(), map);
     if !created {
-        return body;
+        return match other_author(&c.author, login) {
+            Some(a) => format!(r"> {} が書いたコメント", a) + "\n\n" + &body,
+            None => body,
+        };
     }
     return format!(r"> {} に {} が書いたコメント", short_time(&c.created_at), c.author) + "\n\n" + &body;
 }
@@ -340,7 +361,7 @@ fn title_of(t: &tasks::Task) -> String {
 
 /// 取り込み API に送る中身（作った日・閉じた日・コメントとその日時もいっしょに）
 fn import_payload(p: &LocalProject, t: &tasks::Task, progress: &Progress, login: &str) -> Json {
-    let mut issue = json!({ "title": title_of(t), "body": issue_body(t, &progress.tasks, false), "closed": t.is_closed(), "labels": t.labels() });
+    let mut issue = json!({ "title": title_of(t), "body": issue_body(t, &progress.tasks, false, login), "closed": t.is_closed(), "labels": t.labels() });
     if let Some(at) = t.created_at().and_then(|s| utc(&s)) {
         issue["created_at"] = json!(at);
     }
@@ -361,7 +382,7 @@ fn import_payload(p: &LocalProject, t: &tasks::Task, progress: &Progress, login:
     let comments: Vec<Json> = comments::all(p, t.number)
         .iter()
         .map(|c| {
-            let mut comment = json!({ "body": comment_body(c, &progress.tasks, false) });
+            let mut comment = json!({ "body": comment_body(c, &progress.tasks, false, login) });
             if let Some(at) = utc(&c.created_at) {
                 comment["created_at"] = json!(at);
             }
@@ -373,7 +394,7 @@ fn import_payload(p: &LocalProject, t: &tasks::Task, progress: &Progress, login:
 
 /// ふつうに作るときの中身
 fn create_payload(t: &tasks::Task, progress: &Progress, login: &str) -> Json {
-    let mut payload = json!({ "title": title_of(t), "body": issue_body(t, &progress.tasks, true), "labels": t.labels() });
+    let mut payload = json!({ "title": title_of(t), "body": issue_body(t, &progress.tasks, true, login), "labels": t.labels() });
     if !t.assignees().is_empty() && !login.is_empty() {
         payload["assignees"] = json!([login]);
     }
@@ -454,10 +475,10 @@ async fn wait_import<R: Remote>(r: &R, id: i64) -> Result<ImportState, String> {
 }
 
 /// ふつうに作ったタスクの残り: まだ送っていないコメントを送り、閉じたタスクなら閉じる
-async fn finish_created<R: Remote>(p: &LocalProject, r: &R, t: &tasks::Task, number: i64, progress: &Progress) -> Result<(), String> {
+async fn finish_created<R: Remote>(p: &LocalProject, r: &R, t: &tasks::Task, number: i64, progress: &Progress, login: &str) -> Result<(), String> {
     let sent = r.comments(number).await?.len();
     for c in comments::all(p, t.number).iter().skip(sent) {
-        r.create_comment(number, &comment_body(c, &progress.tasks, true)).await?;
+        r.create_comment(number, &comment_body(c, &progress.tasks, true, login)).await?;
         r.wait(PAUSE_WRITE).await;
     }
     if t.is_closed() {
@@ -495,7 +516,7 @@ async fn send_tasks<R: Remote>(p: &LocalProject, r: &R, progress: &mut Progress,
     // ふつうに作って、コメントと閉じるのが途中だったタスク
     if let Some(local) = progress.partial {
         if let (Some(t), Some(number)) = (tasks::read(p, local), progress.tasks.get(&local).copied()) {
-            finish_created(p, r, &t, number, progress).await?;
+            finish_created(p, r, &t, number, progress, login).await?;
         }
         progress.partial = None;
         save_progress(p, progress)?;
@@ -541,7 +562,7 @@ async fn send_tasks<R: Remote>(p: &LocalProject, r: &R, progress: &mut Progress,
             progress.created.insert(t.number);
             progress.partial = Some(t.number);
             save_progress(p, progress)?;
-            finish_created(p, r, t, number, progress).await?;
+            finish_created(p, r, t, number, progress, login).await?;
             progress.partial = None;
             save_progress(p, progress)?;
         }
@@ -552,13 +573,13 @@ async fn send_tasks<R: Remote>(p: &LocalProject, r: &R, progress: &mut Progress,
 }
 
 /// 全部そろってから、本文とコメントの #番号（depends・related の印も）を新しい番号に直す
-async fn fix_numbers<R: Remote>(p: &LocalProject, r: &R, progress: &Progress, report: Report<'_>) -> Result<(), String> {
+async fn fix_numbers<R: Remote>(p: &LocalProject, r: &R, progress: &Progress, login: &str, report: Report<'_>) -> Result<(), String> {
     let remote: BTreeMap<i64, RemoteIssue> = r.issues().await?.into_iter().map(|i| (i.number, i)).collect();
     let all = tasks::all(p);
     for (i, t) in all.iter().enumerate() {
         if let Some(&number) = progress.tasks.get(&t.number) {
             let created = progress.created.contains(&t.number);
-            let want = issue_body(t, &progress.tasks, created);
+            let want = issue_body(t, &progress.tasks, created, login);
             if remote.get(&number).map_or(false, |have| !same_text(&have.body, &want)) {
                 r.set_body(number, &want).await?;
                 r.wait(PAUSE_WRITE).await;
@@ -567,7 +588,7 @@ async fn fix_numbers<R: Remote>(p: &LocalProject, r: &R, progress: &Progress, re
             if local.iter().any(|c| has_number(&c.body)) {
                 let have = r.comments(number).await?;
                 for (c, (id, body)) in local.iter().zip(have.iter()) {
-                    let want = comment_body(c, &progress.tasks, created);
+                    let want = comment_body(c, &progress.tasks, created, login);
                     if !same_text(body, &want) {
                         r.set_comment(*id, &want).await?;
                         r.wait(PAUSE_WRITE).await;
@@ -690,7 +711,7 @@ pub async fn run<R: Remote>(p: &LocalProject, r: &R, owner: &str, repo: &str, lo
         save_progress(p, &progress)?;
     }
     if !progress.has("numbers") {
-        fix_numbers(p, r, &progress, report).await?;
+        fix_numbers(p, r, &progress, login, report).await?;
         progress.finish_step("numbers");
         save_progress(p, &progress)?;
     }
@@ -1289,11 +1310,12 @@ mod tests {
         assert!(labels.contains(&"bug".to_string()));
         assert!(meta::labels(&p).iter().all(|l| labels.contains(&l.name)));
         assert_eq!(fake.s().milestones, vec![(1, "α版".to_string(), false), (2, "企画".to_string(), true)]);
-        // タスク: 番号は 1 回で直る（#1 → #3。つながって #5 にならない）。印が最後に入る
+        // タスク: 番号は 1 回で直る（#1 → #3。つながって #5 にならない）。印が最後に入る。
+        // 作った人・書いた人（hanako）は、GitHub では移した人（y0zrin）になるので、頭に書く（UT-95、6-24 #399）
         let jump = fake.issue(3);
-        assert_eq!(jump.body, "#5 のあとで。\n<!-- depends:#4 -->\n\n<!-- lm:from-local:1 -->");
-        assert_eq!(fake.issue(4).body, "#3 の続き\n\n<!-- lm:from-local:2 -->");
-        assert_eq!(jump.comments[0].1, "#4 も見る");
+        assert_eq!(jump.body, "> hanako が作ったタスク\n\n#5 のあとで。\n<!-- depends:#4 -->\n\n<!-- lm:from-local:1 -->");
+        assert_eq!(fake.issue(4).body, "> hanako が作ったタスク\n\n#3 の続き\n\n<!-- lm:from-local:2 -->");
+        assert_eq!(jump.comments[0].1, "> hanako が書いたコメント\n\n#4 も見る");
         assert_eq!(jump.assignees, vec!["y0zrin".to_string()]);
         assert_eq!(jump.milestone, Some(1));
         assert_eq!(jump.labels, vec!["種別:イシュー".to_string()]);
@@ -1347,6 +1369,8 @@ mod tests {
         assert_eq!(done.tasks.len(), 5);
         assert_eq!(markers(&fake), vec![1, 2, 3, 4, 5]);
         assert_eq!(fake.s().issues.len(), 5);
+        // 作った人の行は、続きから送っても 1 回だけ（UT-95）
+        assert!(fake.s().issues.iter().all(|i| i.body.matches("が作ったタスク").count() == 1));
     }
 
     // 作ったあと、番号を書く前に止まった（github.yaml に番号がない）: 本文の印で見分けて、作り直さない
@@ -1376,7 +1400,7 @@ mod tests {
         let made = short_time(&local.created_at().unwrap());
         assert_eq!(
             jump.body,
-            format!("> {} に作ったタスク（Life Manager のローカルの 1 番から移した）\n\n#5 のあとで。\n<!-- depends:#4 -->\n\n<!-- lm:from-local:1 -->", made)
+            format!("> {} に hanako が作ったタスク（Life Manager のローカルの 1 番から移した）\n\n#5 のあとで。\n<!-- depends:#4 -->\n\n<!-- lm:from-local:1 -->", made)
         );
         assert!(jump.comments[0].1.ends_with("が書いたコメント\n\n#4 も見る"), "{}", jump.comments[0].1);
         assert_eq!(jump.assignees, vec!["y0zrin".to_string()]);
@@ -1385,6 +1409,22 @@ mod tests {
         assert_eq!(fake.issue(5).state_reason.as_deref(), Some("not_planned"));
         assert_eq!(fake.issue(7).state_reason.as_deref(), Some("duplicate"));
         assert_eq!(fake.s().subs.get(&3), Some(&vec![6]));
+    }
+
+    // UT-95（6-24 #399）: 元の名前が移す人のログイン名と同じとき（大文字・小文字の違いも）、名前が分からないときは書かない
+    #[test]
+    fn the_original_author_is_written_only_when_it_differs() {
+        assert_eq!(other_author("hanako", "y0zrin"), Some("hanako"));
+        assert_eq!(other_author(" 山中優介 ", "y0zrin"), Some("山中優介"));
+        assert_eq!(other_author("Y0zrin", "y0zrin"), None);
+        assert_eq!(other_author("", "y0zrin"), None);
+        let s = Scratch::new("migrate-same-author");
+        let p = sample(&s);
+        let fake = Fake::new(1);
+        let report = silent();
+        tauri::async_runtime::block_on(run(&p, &fake, "y0zrin", "game", "hanako", &report)).unwrap();
+        assert!(fake.s().issues.iter().all(|i| !i.body.contains("が作ったタスク")));
+        assert_eq!(fake.issue(1).comments[0].1, "#2 も見る");
     }
 
     // 取り込み API の答えの読み方（使えない答え・済んだ番号）

@@ -113,6 +113,11 @@ impl Task {
         return self.text("state_reason");
     }
 
+    /// 作った人（ローカルの人の名前。GitHub へ移すときに本文の頭に書く。6-24 #399）
+    pub fn author(&self) -> String {
+        return self.text("author").unwrap_or_default();
+    }
+
     /// 作った・変えた・閉じた日時（GitHub へ移すとき。4-9 #163）
     pub fn created_at(&self) -> Option<String> {
         return self.text("created_at");

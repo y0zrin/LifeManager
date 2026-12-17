@@ -2,6 +2,7 @@
 import { invoke } from "./invoke";
 import type { GitBranch, GitFolderCheck, GitHistory, GitOperation, GitRun, GitSetupStatus, GitStash, GitStatus, WatchFinding } from "./types";
 import { rememberGitFailure } from "./gitFailure";
+import { listSep, tr } from "./i18n";
 
 // --- 準備 ---
 export const gitVersion = () => invoke<string>("git_version");
@@ -259,6 +260,32 @@ export function findPoppedStash(stashes: GitStash[], popped: PoppedStash): GitSt
       ? stashes.find((s) => s.message === popped.message && s.date === date)
       : stashes.find((s) => s.message.endsWith(`: ${popped.message}`));
   return found ?? null;
+}
+
+/**
+ * 退避を戻せなかったわけを、日本語の文にする（6-16 #393）。よく起きる 2 つだけ。ほかは null（git の文のまま出す）
+ * - 「{file} already exists, no checkout」: 退避していた新しいファイルと同じ名前のファイルが、もうフォルダにある
+ * - 「Your local changes to the following files would be overwritten by merge:」の下のファイル: 今の変更が、退避の中身で上書きされる
+ *   （追加していないファイルの「untracked working tree files would be overwritten」は、プルでも出るので扱わない）
+ */
+export function stashPopFailure(message: string): string | null {
+  const existing: string[] = [];
+  for (const line of message.split(/\r?\n/)) {
+    const m = /^(.+) already exists, no checkout$/.exec(line.trim());
+    if (m) existing.push(m[1].trim());
+  }
+  if (existing.length > 0) {
+    return tr("退避していた新しいファイル（{files}）と同じ名前のファイルが、もうフォルダにあるので戻せませんでした。そのファイルを消すか名前を変えてから、「退避中」から戻します", {
+      files: existing.join(listSep()),
+    });
+  }
+  const overwritten = /Your local changes to the following files would be overwritten/.test(message) ? pullBlockedFiles(message) : null;
+  if (overwritten && overwritten.length > 0) {
+    return tr("今の変更（{files}）が退避の中身で上書きされるので、戻せませんでした。先にコミットするか退避してから、「退避中」から戻します", {
+      files: overwritten.join(listSep()),
+    });
+  }
+  return null;
 }
 
 // --- 途中で止まった操作 ---

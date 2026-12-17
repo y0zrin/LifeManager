@@ -78,6 +78,11 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
   // 退避を戻してぶつかったときの、その退避（直し終えたら消す。アプリを開いている間だけ覚える。4-47 #351）
   const popPending = useRef<({ folder: string; files: string[]; seen: boolean } & git.PoppedStash) | null>(null);
   /** 退避を戻してぶつかったら、直し終えたときにその退避を消すよう覚える（退避してからプル・作業をするの札の切り替え）。ぶつかったら true */
+  /** 退避を戻せなかったとき、よく起きるわけは日本語で言い、git の文は出力として添える（6-16 #393） */
+  function stashPopNotice(message: string) {
+    const text = git.stashPopFailure(message);
+    return text ? { text, output: message } : undefined;
+  }
   function trackPopConflict(folder: string, message: string, why: string, date?: string): boolean {
     const files = git.conflictFilesIn(why);
     if (files.length === 0) return false;
@@ -141,6 +146,7 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
         saved
           ? tr("{v} から取り込みました（退避した変更は戻しました）", { v: st?.upstream ?? tr("リモート") })
           : tr("{v} から取り込みました", { v: st?.upstream ?? tr("リモート") }),
+      { failNotice: stashPopNotice },
     );
     if (pullConflicted) g.notify("error", tr("プルの前の変更は stash@{0} に退避したままです。マージを終えてから「退避中」から戻します"));
     return r;
@@ -335,6 +341,7 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
         }
       },
       tr("前に退避した変更を戻しました"),
+      { failNotice: stashPopNotice },
     );
   }
 
@@ -468,6 +475,7 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
         }
       },
       tr("stash@{{index}} を戻しました", { index }),
+      { failNotice: stashPopNotice },
     );
   }
 

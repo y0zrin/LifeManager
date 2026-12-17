@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findPoppedStash, pullBlockedFiles } from "./git";
+import { findPoppedStash, pullBlockedFiles, stashPopFailure } from "./git";
 
 // UT-76（4-47 #351）: プルが「この PC の変更が上書きされる」で止まったときのファイル
 describe("pullBlockedFiles", () => {
@@ -73,5 +73,25 @@ describe("findPoppedStash", () => {
   it("プルや札の切り替えで戻したもの（日時なし）は、今までどおり文の終わりで探す", () => {
     expect(findPoppedStash(stashes, { message: "プルの前の変更" })?.index).toBe(2);
     expect(findPoppedStash(stashes, { message: "なし" })).toBeNull();
+  });
+});
+
+// UT-92: 退避を戻せなかったわけを日本語にする（6-16 #393）
+describe("stashPopFailure", () => {
+  it("退避していた新しいファイルと同じ名前のファイルがある", () => {
+    const m = "it48.txt already exists, no checkout\nmenu.txt already exists, no checkout\nerror: could not restore untracked files from stash\n（変更は stash@{0} に退避してあります。「退避中」から戻せます）";
+    expect(stashPopFailure(m)).toBe(
+      "退避していた新しいファイル（it48.txt、menu.txt）と同じ名前のファイルが、もうフォルダにあるので戻せませんでした。そのファイルを消すか名前を変えてから、「退避中」から戻します",
+    );
+  });
+
+  it("今の変更が退避の中身で上書きされる", () => {
+    const m = "error: Your local changes to the following files would be overwritten by merge:\n\tshared.txt\nPlease commit your changes or stash them before you merge.\nAborting\nThe stash entry is kept in case you need it again.";
+    expect(stashPopFailure(m)).toBe("今の変更（shared.txt）が退避の中身で上書きされるので、戻せませんでした。先にコミットするか退避してから、「退避中」から戻します");
+  });
+
+  it("追加していないファイルの上書き（プルでも出る）と、ほかの失敗は null", () => {
+    expect(stashPopFailure("error: The following untracked working tree files would be overwritten by merge:\n\ta.txt\nAborting")).toBeNull();
+    expect(stashPopFailure("fatal: not a git repository")).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ import { LocalSetup } from "../common/LocalSetup";
 import type { Project } from "../../lib/types";
 import { tr, trx } from "../../lib/i18n";
 import { LanguageSelect } from "../common/LanguageSelect";
+import { copyText } from "../../lib/clipboard";
 
 interface SetupViewProps {
   /** 使うリポジトリが決まった（トークンはもうアプリの中にしまってある）。inviteNext なら、はじめたあと 設定 → 接続 を開く。
@@ -323,7 +324,7 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
   async function copyName() {
     if (!me) return;
     try {
-      await navigator.clipboard.writeText(me.login);
+      await copyText(me.login);
       setNameCopied(true);
     } catch {
       // コピーできなくても、名前は画面に出ている
@@ -378,7 +379,7 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
     const [, repo] = joinProblem.fullName.split("/");
     const text = tr("{fullName} に参加しました。Life Manager で使えるように、このリポジトリに Life Manager App を入れてください。Life Manager の「使用するリポジトリを選ぶ」か「リポジトリを追加する」で {repo} を選びます。", { fullName: joinProblem.fullName, repo });
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       setJoinTextCopied(true);
     } catch {
       // コピーできなくても、文は画面に出ている

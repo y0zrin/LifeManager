@@ -6,6 +6,7 @@ import {
 import { InvitesForMe } from "./InvitesForMe";
 import { tr, trx } from "../../lib/i18n";
 import { slotText, withoutSlot } from "../../lib/splitNote";
+import { copyText } from "../../lib/clipboard";
 
 /** アプリのダウンロード先（参加の案内に書く） */
 const DOWNLOAD_URL = "https://github.com/y0zrin/LifeManager/releases/latest";
@@ -81,7 +82,7 @@ export function TeamPane({ owner, repo, login, lean = false }: TeamPaneProps) {
 
   async function copy(value: string, key: string) {
     try {
-      await navigator.clipboard.writeText(value);
+      await copyText(value);
       setCopied(key);
       setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
     } catch {

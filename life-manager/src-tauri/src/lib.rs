@@ -1091,6 +1091,21 @@ async fn list_milestones(
     return data::list_milestones(&app, &b, &owner, &repo).await;
 }
 
+/// クリップボードに文を書く。画面のクリップボードは、窓にフォーカスがないと断られるので、そのときに使う（6-21 #383）
+#[tauri::command]
+fn write_clipboard(text: String) -> Result<(), String> {
+    #[cfg(not(target_os = "android"))]
+    {
+        let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+        return clipboard.set_text(text).map_err(|e| e.to_string());
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = text;
+        return Err("unsupported".to_string());
+    }
+}
+
 /// 閉じたマイルストーン（マイルストーンの画面の段。6-23 #381）
 #[tauri::command]
 async fn list_closed_milestones(
@@ -1718,6 +1733,7 @@ pub fn run() {
             setup_labels,
             list_milestones,
             list_closed_milestones,
+            write_clipboard,
             create_milestone,
             update_milestone,
             list_comments,

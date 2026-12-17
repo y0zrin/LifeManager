@@ -15,8 +15,32 @@ pub fn guard(w: &tauri::WebviewWindow) {
         let _ = core.add_NavigationStarting(&handler(app.clone(), true), &mut token);
         // 枠の移動も、窓の移動と同じ形の知らせで来る
         let _ = core.add_FrameNavigationStarting(&handler(app.clone(), false), &mut token);
-        watch_downloads(app, &core);
+        watch_downloads(app.clone(), &core);
+        close_download_dialog(app, &core);
     });
+}
+
+/// 印刷の窓の「PDF として保存」は、ダウンロードの始まり（DownloadStarting）を通らずに、WebView2 の既定のダウンロードの一覧を開く。
+/// 開いたらすぐに閉じ、保存したことを画面へ知らせる（download-done { path: "", ok }。保存した場所は WebView2 が渡さない。6-28 #407）
+unsafe fn close_download_dialog(app: tauri::AppHandle, core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) {
+    use webview2_com::IsDefaultDownloadDialogOpenChangedEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_9;
+    use windows_core::{Interface, BOOL};
+    let Ok(core9) = core.cast::<ICoreWebView2_9>() else { return };
+    let mut token = 0i64;
+    let changed = IsDefaultDownloadDialogOpenChangedEventHandler::create(Box::new(move |sender, _| {
+        let Some(sender) = sender else { return Ok(()) };
+        let core9 = sender.cast::<ICoreWebView2_9>()?;
+        let mut open = BOOL::default();
+        unsafe { core9.IsDefaultDownloadDialogOpen(&mut open)? };
+        if open.as_bool() {
+            unsafe { core9.CloseDefaultDownloadDialog()? };
+            use tauri::Emitter;
+            let _ = app.emit("download-done", serde_json::json!({ "path": "", "ok": true }));
+        }
+        Ok(())
+    }));
+    let _ = core9.add_IsDefaultDownloadDialogOpenChanged(&changed, &mut token);
 }
 
 /// WebView2 のダウンロード（日誌の PDF の保存・メディアビューワーの PDF の保存ボタン）。WebView2 の既定のダウンロードの一覧は出さず、

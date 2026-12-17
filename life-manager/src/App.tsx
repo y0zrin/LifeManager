@@ -176,10 +176,12 @@ function App() {
       off.then((f) => f()).catch(() => {});
     };
   }, [setStatus]);
-  // WebView2 のダウンロード（日誌の PDF・メディアビューワーの PDF の保存）は、既定のダウンロードの一覧を出さないので、保存した場所をここに出す（6-17 #375）
+  // WebView2 のダウンロード（日誌の PDF・メディアビューワーの PDF の保存）は、既定のダウンロードの一覧を出さないので、保存した場所をここに出す（6-17 #375）。
+  // 印刷の窓から保存した PDF は、WebView2 が場所を渡さないので、場所なしで出す（6-28 #407）
   useEffect(() => {
     const off = listen<{ path: string; ok: boolean }>("download-done", (e) => {
-      setStatus(e.payload.ok ? tr("{path} に保存しました", { path: e.payload.path }) : tr("保存できませんでした: {e}", { e: e.payload.path }));
+      const { path, ok } = e.payload;
+      setStatus(!ok ? tr("保存できませんでした: {e}", { e: path }) : path ? tr("{path} に保存しました", { path }) : tr("PDF を保存しました"));
     });
     return () => {
       off.then((f) => f()).catch(() => {});

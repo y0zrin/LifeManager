@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findPoppedStash, pullBlockedFiles, stashPopFailure } from "./git";
+import { applyMergeFill, findPoppedStash, pullBlockedFiles, stashPopFailure } from "./git";
 
 // UT-76（4-47 #351）: プルが「この PC の変更が上書きされる」で止まったときのファイル
 describe("pullBlockedFiles", () => {
@@ -93,5 +93,33 @@ describe("stashPopFailure", () => {
   it("追加していないファイルの上書き（プルでも出る）と、ほかの失敗は null", () => {
     expect(stashPopFailure("error: The following untracked working tree files would be overwritten by merge:\n\ta.txt\nAborting")).toBeNull();
     expect(stashPopFailure("fatal: not a git repository")).toBeNull();
+  });
+});
+
+// UT-96（6-26 #403）
+describe("applyMergeFill", () => {
+  const msg = "Merge branch 'feature' into main";
+  const draft = { summary: "", body: "", mergeFill: null as string | null };
+
+  it("マージの途中になったら、空の要約にマージの文を入れて覚える。そのあとは変えない", () => {
+    const filled = applyMergeFill(draft, msg);
+    expect(filled).toEqual({ summary: msg, body: "", mergeFill: msg });
+    expect(applyMergeFill(filled!, msg)).toBeNull();
+    // 消したら、そのマージの間はもう入れない
+    expect(applyMergeFill({ ...filled!, summary: "" }, msg)).toBeNull();
+    // 書いてあった要約は変えない
+    expect(applyMergeFill({ ...draft, summary: "自分の要約" }, msg)).toEqual({ summary: "自分の要約", body: "", mergeFill: msg });
+  });
+
+  it("マージが終わった（中止した）ら、要約が入れた文のままなら消す", () => {
+    expect(applyMergeFill({ ...draft, summary: msg, mergeFill: msg }, null)).toEqual({ summary: "", body: "", mergeFill: null });
+    expect(applyMergeFill({ ...draft, summary: "直した要約", mergeFill: msg }, null)).toEqual({ summary: "直した要約", body: "", mergeFill: null });
+    expect(applyMergeFill(draft, null)).toBeNull();
+  });
+
+  it("別のマージに変わったら、入れた文のままの要約を今のマージの文にする", () => {
+    const other = "Merge branch 'other' into main";
+    expect(applyMergeFill({ ...draft, summary: msg, mergeFill: msg }, other)).toEqual({ summary: other, body: "", mergeFill: other });
+    expect(applyMergeFill({ ...draft, summary: "直した要約", mergeFill: msg }, other)).toEqual({ summary: "直した要約", body: "", mergeFill: other });
   });
 });

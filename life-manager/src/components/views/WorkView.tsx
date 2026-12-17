@@ -28,6 +28,8 @@ export interface CommitDraft {
   closes: boolean;
   amend: boolean;
   allowEmpty: boolean;
+  /** マージの途中に、要約の欄に入れておいた git のマージの文（6-14 #389・6-26 #403）。マージが終わったら null */
+  mergeFill?: string | null;
 }
 
 export const EMPTY_DRAFT: CommitDraft = {
@@ -365,18 +367,13 @@ function Workspace({
   const [selected, setSelected] = useState<Selected | null>(null);
   const [summaryError, setSummaryError] = useState(false);
   const summaryRef = useRef<HTMLInputElement>(null);
-  // マージの途中は、git が用意したマージの文（MERGE_MSG の 1 行目）を要約の欄に入れておく。
-  // 入れるのはマージの文が変わったときだけ（消したら、そのマージの間はもう入れない。6-14 #389）
-  const mergeFilled = useRef<string | null>(null);
+  // マージの途中は、git が用意したマージの文（MERGE_MSG の 1 行目）を要約の欄に入れておく（6-14 #389）。
+  // 入れた文は書きかけ（mergeFill）に覚える。マージが終わった（中止した）とき、要約がその文のままなら消す。
+  // 消したら、そのマージの間はもう入れない（6-26 #403）
   const mergeMessage = st.operation === "merge" ? st.merge_message ?? null : null;
   useEffect(() => {
-    if (!mergeMessage) {
-      mergeFilled.current = null;
-      return;
-    }
-    if (mergeFilled.current === mergeMessage) return;
-    mergeFilled.current = mergeMessage;
-    if (!draft.summary.trim()) onDraftChange({ ...draft, summary: mergeMessage });
+    const next = gitApi.applyMergeFill(draft, mergeMessage);
+    if (next) onDraftChange(next);
   }, [mergeMessage, draft, onDraftChange]);
   // 見ている段（null なら今の段）。上の段を押すと、その段の画面を見られる
   const [viewStep, setViewStep] = useState<number | null>(null);

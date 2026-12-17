@@ -746,7 +746,8 @@ async fn create_my_repo(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, na
     if name.is_empty() {
         return Err("リポジトリの名前を入れてください".into());
     }
-    let client = current_client(&state).await?;
+    // 自分のアカウントに作る。ローカルのプロジェクトを開いていると今のクライアントはないので、いつものトークンで作る（6-31 #413）
+    let client = account_client(&state).await?;
     client.create_user_repo(name, private).await.map_err(|e| {
         if e.contains("already exists") {
             format!("「{}」というリポジトリはもうあります。別の名前にするか、一覧から選んでください", name)

@@ -1,6 +1,7 @@
 import type { GanttTask, GanttViewConfig, GanttBarColors } from "./ganttTypes";
 import { arrowProgress, revealFraction, type RevealState } from "./ganttReveal";
 import { arrowKey, type ArrowPlan } from "./ganttArrows";
+import { barPart } from "./ganttDrag";
 import { DEFAULT_BAR_COLORS } from "./ganttTypes";
 import { tr } from "./i18n";
 
@@ -958,7 +959,6 @@ export class GanttRenderer {
     // ヘッダー領域はスキップ
     if (canvasY < config.headerHeight) return null;
 
-    const EDGE = 6;
     const rowIndex = Math.floor((canvasY - config.headerHeight + scrollY) / config.rowHeight);
     if (rowIndex < 0 || rowIndex >= tasks.length) return null;
 
@@ -976,9 +976,7 @@ export class GanttRenderer {
 
     if (canvasX < x1 || canvasX > x2) return null;
 
-    if (canvasX <= x1 + EDGE) return { taskIndex: rowIndex, part: "resize-start" };
-    if (canvasX >= x2 - EDGE) return { taskIndex: rowIndex, part: "resize-end" };
-    return { taskIndex: rowIndex, part: "move" };
+    return { taskIndex: rowIndex, part: barPart(canvasX, x1, x2) };
   }
 
   /** ピクセルX座標を日付文字列に変換 */

@@ -104,18 +104,19 @@ pub fn init_main(path: &Path) -> Result<GitRun, String> {
     };
 }
 
-fn count_files(dir: &Path, count: &mut u32) {
+/// 記録に入るファイルを数える。.git と、いちばん上のデータのフォルダ（.lifemanager。最初のコミットに入らない）は数えない（6-19 #379）
+fn count_files(dir: &Path, count: &mut u32, top: bool) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         if *count >= MAX_COUNTED_FILES {
             return;
         }
         let path = entry.path();
-        if entry.file_name() == ".git" {
+        if entry.file_name() == ".git" || (top && entry.file_name() == crate::local::DATA_DIR) {
             continue;
         }
         match entry.file_type() {
-            Ok(t) if t.is_dir() => count_files(&path, count),
+            Ok(t) if t.is_dir() => count_files(&path, count, false),
             Ok(_) => *count += 1,
             Err(_) => {}
         }
@@ -138,7 +139,7 @@ pub fn folder_state(path: &Path) -> Result<FolderState, String> {
     let is_repo = top.as_deref().map_or(false, |t| same_folder(t, path));
     let inside = top.filter(|_| !is_repo).map(|t| t.to_string_lossy().replace('/', if cfg!(windows) { "\\" } else { "/" }));
     let mut files = 0;
-    count_files(path, &mut files);
+    count_files(path, &mut files, true);
     let (commits, branch, origin) = if is_repo {
         let commits = run(path, &["rev-list", "--count", "HEAD"]).ok().and_then(|r| r.output.trim().parse().ok()).unwrap_or(0);
         let branch = run(path, &["branch", "--show-current"]).map(|r| r.output.trim().to_string()).unwrap_or_default();
@@ -399,6 +400,24 @@ mod tests {
         let files = run(&dir, &["ls-files"]).unwrap().output;
         assert!(files.contains("main.cpp"), "{}", files);
         assert!(!files.contains(".lifemanager"), "{}", files);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // UT-88: 上げる前のファイルの数に、.git といちばん上の .lifemanager の中を入れない（6-19 #379）
+    #[test]
+    fn folder_state_leaves_the_local_data_folder_out_of_the_count() {
+        let dir = std::env::temp_dir().join(format!("lm-publish-count-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".lifemanager").join("tasks").join("1")).unwrap();
+        std::fs::write(dir.join(".lifemanager").join("tasks").join("1").join("task.md"), "x").unwrap();
+        std::fs::write(dir.join(".lifemanager").join("lifemanager.yaml"), "version: 1\n").unwrap();
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        std::fs::write(dir.join(".git").join("HEAD"), "x").unwrap();
+        std::fs::create_dir_all(dir.join("src").join(".lifemanager")).unwrap();
+        std::fs::write(dir.join("src").join(".lifemanager").join("a.txt"), "x").unwrap();
+        std::fs::write(dir.join("README.md"), "# x\n").unwrap();
+        // README.md と、いちばん上でない src/.lifemanager/a.txt の 2 つ
+        assert_eq!(folder_state(&dir).unwrap().files, 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

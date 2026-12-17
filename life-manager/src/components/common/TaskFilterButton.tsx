@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GitHubLabel, GitHubMilestone, GitHubUser } from "../../lib/types";
 import type { LabelFilter, LabelFilters } from "../../lib/taskList";
 import type { MilestoneFilter, StateFilter } from "../../lib/savedViews";
@@ -142,13 +142,23 @@ export function TaskFilterButton(props: TaskFilterProps) {
   const ref = useRef<HTMLSpanElement>(null);
   useDismiss(ref, open, () => setOpen(false));
   const count = filterCount(props);
-  // 開いたら、窓がアプリの窓の右からはみ出さないよう、左へずらす（ボタンが右に寄っているとき。7-11 #423）
+  // 開いたら、窓がアプリの窓の右からはみ出さないよう、左へずらす（ボタンが右に寄っているとき。7-11 #423）。
+  // 開いている間は、描くたびに測り直す。開いた直後は、ずらす前の窓がはみ出して画面にスクロールバーが出るので、ボタンが寄った位置で測ってしまう。
+  // 件数の字やボタンの幅が変わると、ボタンも動く（7-12 #433）。ずらす量が同じなら描き直さない。アプリの窓の幅が変わったときも測り直す
   const popRef = useRef<HTMLDivElement>(null);
   const [shift, setShift] = useState(0);
+  const measure = useCallback(() => {
+    if (!ref.current || !popRef.current) return;
+    setShift(Math.round(popoverShift(ref.current.getBoundingClientRect().left, popRef.current.offsetWidth, window.innerWidth)));
+  }, []);
   useLayoutEffect(() => {
-    if (!open || !ref.current || !popRef.current) return;
-    setShift(popoverShift(ref.current.getBoundingClientRect().left, popRef.current.offsetWidth, window.innerWidth));
-  }, [open]);
+    if (open) measure();
+  });
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [open, measure]);
 
   return (
     <span className="task-filter" ref={ref}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyMergeFill, findPoppedStash, pullBlockedFiles, stashPopFailure } from "./git";
+import { applyMergeFill, findPoppedStash, isNotRepoError, pullBlockedFiles, stashPopFailure } from "./git";
 
 // UT-76（4-47 #351）: プルが「この PC の変更が上書きされる」で止まったときのファイル
 describe("pullBlockedFiles", () => {
@@ -121,5 +121,19 @@ describe("applyMergeFill", () => {
     const other = "Merge branch 'other' into main";
     expect(applyMergeFill({ ...draft, summary: msg, mergeFill: msg }, other)).toEqual({ summary: other, body: "", mergeFill: other });
     expect(applyMergeFill({ ...draft, summary: "直した要約", mergeFill: msg }, other)).toEqual({ summary: "直した要約", body: "", mergeFill: other });
+  });
+});
+
+// UT-105（7-3 #415）: git のエラーが「git のリポジトリでない」か
+describe("isNotRepoError", () => {
+  it("git init していないフォルダのエラーを見分ける", () => {
+    expect(isNotRepoError("fatal: not a git repository (or any of the parent directories): .git")).toBe(true);
+    expect(isNotRepoError("fatal: Not a git repository: 'D:/works/game/.git'")).toBe(true);
+  });
+
+  it("ほかのエラーや、空のときは見分けない", () => {
+    expect(isNotRepoError("fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host")).toBe(false);
+    expect(isNotRepoError("")).toBe(false);
+    expect(isNotRepoError(null)).toBe(false);
   });
 });

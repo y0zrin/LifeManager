@@ -467,6 +467,8 @@
  "git fetch origin {name}:{name}（切り替えずに、GitHub の最新にする）": "git fetch origin {name}:{name} (updates it to GitHub's latest without switching)",
  "git fetch origin {name}（GitHub の {name} を読むだけ）": "git fetch origin {name} (only reads {name} from GitHub)",
  "git init しなくても、タスク・ボード・ガント・日誌は使えます": "Without git init, you can still use tasks, the board, the Gantt chart, and the journal",
+ "git init しています": "Running git init",
+ "git init しました": "Ran git init",
  "git init する": "Run git init",
  "git init すると、作品の変更をコミットで残せます（作業・ブランチ・全体図が使えるようになります）": "With git init, you can keep changes to your project as commits (Work, Branches, and Graph become available)",
  "git pull --no-rebase（GitHub の新しいコミットを取り込む）": "git pull --no-rebase (bring in new commits from GitHub)",

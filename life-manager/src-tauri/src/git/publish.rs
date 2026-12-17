@@ -104,6 +104,19 @@ pub fn init_main(path: &Path) -> Result<GitRun, String> {
     };
 }
 
+/// まだ git でない作品のフォルダを git にする（init_main）。ローカルのプロジェクトのデータのフォルダ（.lifemanager）は、
+/// 作品の git に入れない（.git/info/exclude に足す）。もう .git があれば何もしない（7-3 #415）
+pub fn init_folder(path: &Path) -> Result<GitRun, String> {
+    if path.join(".git").exists() {
+        return Ok(GitRun { command: String::new(), output: String::new() });
+    }
+    let r = init_main(path)?;
+    if path.join(crate::local::DATA_DIR).is_dir() {
+        crate::local::record::ensure_exclude(path);
+    }
+    return Ok(r);
+}
+
 /// 記録に入るファイルを数える。.git と、いちばん上のデータのフォルダ（.lifemanager。最初のコミットに入らない）は数えない（6-19 #379）
 fn count_files(dir: &Path, count: &mut u32, top: bool) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
@@ -418,6 +431,27 @@ mod tests {
         std::fs::write(dir.join("README.md"), "# x\n").unwrap();
         // README.md と、いちばん上でない src/.lifemanager/a.txt の 2 つ
         assert_eq!(folder_state(&dir).unwrap().files, 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // UT-104: git init を「あとで」にしたフォルダを、あとから git にする。.lifemanager は作品の git に入れない。もう git なら何もしない（7-3 #415）
+    #[test]
+    fn init_folder_starts_git_and_leaves_the_local_data_folder_out() {
+        super::super::scenario_tests::isolate_git_config();
+        let dir = std::env::temp_dir().join(format!("lm-publish-init-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".lifemanager")).unwrap();
+        std::fs::write(dir.join(".lifemanager").join("lifemanager.yaml"), "version: 1\n").unwrap();
+        std::fs::write(dir.join("main.cpp"), "int main() {}\n").unwrap();
+        let r = init_folder(&dir).unwrap();
+        assert!(r.command.contains("git init"), "{}", r.command);
+        assert_eq!(run(&dir, &["symbolic-ref", "--short", "HEAD"]).unwrap().output.trim(), "main");
+        let exclude = std::fs::read_to_string(dir.join(".git").join("info").join("exclude")).unwrap();
+        assert!(exclude.lines().any(|l| l.trim() == "/.lifemanager/"), "{}", exclude);
+        let untracked = run(&dir, &["status", "--porcelain", "--untracked-files=all"]).unwrap().output;
+        assert!(untracked.contains("main.cpp") && !untracked.contains(".lifemanager"), "{}", untracked);
+        // 2 回目は何もしない
+        assert_eq!(init_folder(&dir).unwrap().command, "");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

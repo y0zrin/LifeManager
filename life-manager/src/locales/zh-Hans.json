@@ -416,6 +416,8 @@
  "git fetch origin {name}:{name}（切り替えずに、GitHub の最新にする）": "git fetch origin {name}:{name}（不切换，更新为 GitHub 上的最新状态）",
  "git fetch origin {name}（GitHub の {name} を読むだけ）": "git fetch origin {name}（只读取 GitHub 上的 {name}）",
  "git init しなくても、タスク・ボード・ガント・日誌は使えます": "不执行 git init 也可以使用任务、看板、甘特图和日志",
+ "git init しています": "正在执行 git init",
+ "git init しました": "已执行 git init",
  "git init する": "执行 git init",
  "git init すると、作品の変更をコミットで残せます（作業・ブランチ・全体図が使えるようになります）": "执行 git init 后，可以用提交保存作品的更改（可以使用开始工作、分支和全局图）",
  "git pull --no-rebase（GitHub の新しいコミットを取り込む）": "git pull --no-rebase（拉取 GitHub 上的新提交）",

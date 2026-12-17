@@ -88,6 +88,8 @@ export const commit = (path: string, messages: string[], amend: boolean, allowEm
   invoke<GitRun>("git_commit", { path, messages, amend, allowEmpty });
 /** まだコミットがないときだけ、今のブランチに空の最初のコミットを作る（ステージしたものは入れない。6-5 #359） */
 export const firstCommit = (path: string, message: string) => invoke<GitRun>("git_first_commit", { path, message });
+/** まだ git でないフォルダを git にする（git init -b main。7-3 #415） */
+export const initRepo = (path: string) => invoke<GitRun>("git_init", { path });
 export const push = (path: string) => invoke<GitRun>("git_push", { path });
 export const pull = (path: string) => invoke<GitRun>("git_pull", { path });
 export const fetch = (path: string) => invoke<GitRun>("git_fetch", { path });
@@ -333,6 +335,11 @@ export function commitArgs(messages: string[], amend: boolean, allowEmpty: boole
  * バックエンドのエラーを「実行したコマンド」と「git のメッセージ」に分ける。
  * git の実行に失敗したときは 1 行目がコマンドになっている
  */
+/** git のエラーが「git のリポジトリでない」か（作品のフォルダが、まだ git init していないとき。7-3 #415） */
+export function isNotRepoError(message: string | null | undefined): boolean {
+  return !!message && /not a git repository/i.test(message);
+}
+
 export function splitGitError(e: unknown): { command?: string; message: string } {
   // 画面の側で投げたエラー（Error）は、頭に「Error: 」を付けずに文だけ見せる
   const text = e instanceof Error ? e.message : String(e);

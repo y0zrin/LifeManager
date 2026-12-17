@@ -4,6 +4,7 @@ import type { GitFileChange, GitHubComment, GitHubIssue, GitHubMilestone, GitLin
 import type { GitState } from "../../hooks/useGit";
 import { OPERATION_NAMES, type GitActions } from "../../hooks/useGitActions";
 import { LocalFolderSetting } from "../common/LocalFolderSetting";
+import { NotGitFolder } from "../common/NotGitFolder";
 import { DiffView } from "../git/DiffView";
 import { MergeTool } from "../git/MergeTool";
 import { withTransition } from "../../lib/motion";
@@ -291,6 +292,15 @@ export function WorkView(props: WorkViewProps) {
             login={currentUser}
           />
         </div>
+      </div>
+    );
+  }
+
+  // ローカルのプロジェクトで、作品のフォルダがまだ git でない（git init を「あとで」にした）: 読めないエラーではなく、git init を出す（7-3 #415）
+  if (g.loadError && isLocalProject(owner) && gitApi.isNotRepoError(g.loadError)) {
+    return (
+      <div className="content">
+        <NotGitFolder folder={folder} git={g} />
       </div>
     );
   }

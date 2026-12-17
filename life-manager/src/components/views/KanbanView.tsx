@@ -334,13 +334,15 @@ function AddHere({ look, open, target, onOpen, onClose, onAdd }: { look: Theme; 
       </div>
       <div className="bd-add-actions">
         {/* 押しても欄から離れない（離れると、空のときは閉じてしまう） */}
-        <button type="button" className="btn-primary btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={submit} disabled={!text.trim()}>
+        <button type="button" className="btn-primary btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={submit} disabled={!text.trim()}
+          title={isPhone ? undefined : tr("Enter で貼って続けて書けます")}>
           {tr("追加")}
         </button>
         <button type="button" className="btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={close}>
           {tr("やめる")}
         </button>
-        <small>{isPhone ? tr("追加したあとも、続けて書けます") : tr("Enter で貼って続けて書けます")}</small>
+        {/* PC は「Enter で貼って続けて書けます」を出さず、「追加」の title にする（7-10 #422） */}
+        {isPhone && <small>{tr("追加したあとも、続けて書けます")}</small>}
       </div>
     </div>
   );

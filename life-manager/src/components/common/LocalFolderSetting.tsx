@@ -4,6 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { checkFolder, cloneRepo, gitVersion } from "../../lib/git";
 import type { GitRun } from "../../lib/types";
 import { tr, trx } from "../../lib/i18n";
+import { projectName } from "../../lib/project";
 
 interface LocalFolderSettingProps {
   owner: string;
@@ -54,7 +55,7 @@ export function LocalFolderSetting({ owner, repo, folder, onSetFolder, onOpenSet
     setMessage(null);
     setLastRun(null);
     try {
-      const picked = await open({ directory: true, title: tr("{owner}/{repo} のフォルダを選ぶ", { owner, repo }), defaultPath: folder });
+      const picked = await open({ directory: true, title: tr("{name} のフォルダを選ぶ", { name: projectName(owner, repo) }), defaultPath: folder });
       if (typeof picked !== "string") return;
       setBusy("pick");
       const check = await checkFolder(picked, owner, repo);
@@ -118,7 +119,7 @@ export function LocalFolderSetting({ owner, repo, folder, onSetFolder, onOpenSet
     <div className="form-card">
       <h3 className="settings-section-title">{tr("作業フォルダ（この PC）")}</h3>
       <p className="settings-hint" style={{ marginBottom: "var(--space-sm)" }}>
-        {trx("{owner}/{repo} を git で操作するときに使う、この PC 上のフォルダです。", { owner, repo })}
+        {trx("{name} を git で操作するときに使う、この PC 上のフォルダです。", { name: projectName(owner, repo) })}
       </p>
 
       <div className="local-folder-row">

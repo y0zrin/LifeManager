@@ -1,6 +1,6 @@
 // UT-51（1.1 単体テスト仕様書）: ローカルのプロジェクトの見分け方（4-2 #157）。UT-50: 出さない画面（4-7 #161）。UT-82: 切り替えたときの自分（6-3 #357）
 import { describe, expect, it } from "vitest";
-import { brokenNotice, followMeAssignees, followMeFilter, hiddenViews, isLocalProject, LOCAL_OWNER, localNameError } from "./project";
+import { brokenNotice, followMeAssignees, followMeFilter, hiddenViews, isLocalProject, LOCAL_OWNER, localNameError, projectName } from "./project";
 
 describe("isLocalProject", () => {
   it("owner が _local のときだけ true", () => {
@@ -55,5 +55,16 @@ describe("brokenNotice（6-4 #358）", () => {
   it("移したファイルを、データのフォルダからのパスで並べる", () => {
     expect(brokenNotice(["tasks/3/task.md"])).toBe("読めなかったファイルを broken に移しました: tasks/3/task.md");
     expect(brokenNotice(["tasks/3/task.md", "labels.yaml"])).toBe("読めなかったファイルを broken に移しました: tasks/3/task.md、labels.yaml");
+  });
+});
+
+// UT-101: 画面に出すプロジェクトの名前（7-5 #417）
+describe("projectName", () => {
+  it("ローカルのプロジェクトは名前だけ（_local/ を付けない）", () => {
+    expect(projectName(LOCAL_OWNER, "ST 作品")).toBe("ST 作品");
+  });
+
+  it("GitHub のプロジェクトは owner/repo", () => {
+    expect(projectName("y0zrin3", "LMTest")).toBe("y0zrin3/LMTest");
   });
 });

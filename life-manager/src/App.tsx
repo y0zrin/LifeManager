@@ -76,7 +76,7 @@ import { useMediaQuery } from "./hooks/useMediaQuery";
 import { adoptLogin, forgetAccount, isSetupPending, listAccounts, markSetupPending, restoreAccount, SIGNED_OUT_STORE, stashAccount, switchAccount, type TokenReport } from "./lib/auth";
 import { TokenBanner } from "./components/common/TokenBanner";
 import { AccountMenu, LocalPerson } from "./components/common/AccountMenu";
-import { brokenNotice, hiddenViews, isLocalProject } from "./lib/project";
+import { brokenNotice, hiddenViews, isLocalProject, projectName } from "./lib/project";
 import { listen } from "@tauri-apps/api/event";
 import { RepoSwitcher } from "./components/common/RepoSwitcher";
 import { RepoPicker } from "./components/common/RepoPicker";
@@ -1710,7 +1710,7 @@ function App() {
       )}
       {/* メモの投入（📝・Ctrl+M。置く角は 設定 → 表示 で選ぶ） */}
       {gh.connected && (
-        <MemoFab position={display.settings.memoButton} labels={gh.visibleLabels} repoName={`${gh.owner}/${gh.repo}`} onCreateMemo={gh.createMemo} />
+        <MemoFab position={display.settings.memoButton} labels={gh.visibleLabels} repoName={projectName(gh.owner, gh.repo)} onCreateMemo={gh.createMemo} />
       )}
       {menu && <ContextMenu spec={menu} onClose={closeMenu} />}
       {addRepoOpen && (

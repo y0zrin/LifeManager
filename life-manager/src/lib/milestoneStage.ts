@@ -41,9 +41,18 @@ function sortKey(ms: GitHubMilestone): string {
  * ステージの一覧（時間の順）。開いているマイルストーンは一覧から、閉じたものは Issue に付いているものから
  * （マイルストーンの一覧は開いているものしか読まないため）
  */
-export function buildStages(milestones: GitHubMilestone[], issues: GitHubIssue[], closedIssues: GitHubIssue[], mode: PaceMode, unit: EstimateUnit): Stage[] {
+export function buildStages(
+  milestones: GitHubMilestone[],
+  issues: GitHubIssue[],
+  closedIssues: GitHubIssue[],
+  mode: PaceMode,
+  unit: EstimateUnit,
+  closedMilestones: GitHubMilestone[] = [],
+): Stage[] {
   const all = new Map<number, GitHubMilestone>();
   for (const m of milestones) all.set(m.number, m);
+  // 閉じたマイルストーンは、タスクのないものも出す（6-23 #381）
+  for (const m of closedMilestones) if (!all.has(m.number)) all.set(m.number, { ...m, state: "closed" });
   for (const i of [...closedIssues, ...issues]) {
     // 開いている一覧にないマイルストーンは、閉じたもの
     if (i.milestone && !all.has(i.milestone.number)) all.set(i.milestone.number, { ...i.milestone, state: "closed" });

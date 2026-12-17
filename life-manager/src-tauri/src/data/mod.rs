@@ -230,6 +230,13 @@ pub async fn list_milestones(app: &AppHandle, b: &Backend, owner: &str, repo: &s
     };
 }
 
+pub async fn list_closed_milestones(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::list_closed_milestones(app, c, owner, repo).await,
+        Backend::Local(p) => Ok(local::meta::list_closed_milestones(p)),
+    };
+}
+
 pub async fn create_milestone(app: &AppHandle, b: &Backend, owner: &str, repo: &str, title: String, description: String, due_on: Option<String>) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::create_milestone(app, c, owner, repo, title, description, due_on).await,

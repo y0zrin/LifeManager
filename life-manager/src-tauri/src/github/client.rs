@@ -267,6 +267,12 @@ impl GitHubClient {
         return self.get_all_pages(&milestones_url(owner, repo)).await;
     }
 
+    /// 閉じたマイルストーン（全部のページ。マイルストーンの画面の段に出す。6-23 #381）
+    pub async fn list_closed_milestones(&self, owner: &str, repo: &str) -> Result<String, String> {
+        let url = format!("{}/repos/{}/{}/milestones?state=closed&per_page=100", BASE_URL, owner, repo);
+        return self.get_all_pages(&url).await;
+    }
+
     pub async fn create_milestone(
         &self,
         owner: &str,

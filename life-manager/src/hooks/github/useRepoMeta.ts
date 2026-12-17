@@ -11,6 +11,8 @@ import { isPending, PENDING_NOTE } from "./shared";
 export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
   const [labels, setLabels] = useState<GitHubLabel[]>([]);
   const [milestones, setMilestones] = useState<GitHubMilestone[]>([]);
+  /** 閉じたマイルストーン（マイルストーンの画面の段だけで使う。6-23 #381） */
+  const [closedMilestones, setClosedMilestones] = useState<GitHubMilestone[]>([]);
   const [collaborators, setCollaborators] = useState<GitHubUser[]>([]);
 
   // --- ロード ---
@@ -31,6 +33,13 @@ export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
     } catch (e) {
       console.error(e);
     }
+    try {
+      const closed = await invoke("list_closed_milestones", { owner, repo });
+      setClosedMilestones(JSON.parse(closed as string));
+    } catch (e) {
+      // 読めなくても、閉じたタスクに付いているものは段に出る
+      console.error(e);
+    }
   }, [owner, repo]);
 
   const loadCollaborators = useCallback(async () => {
@@ -46,6 +55,7 @@ export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
   function clear() {
     setLabels([]);
     setMilestones([]);
+    setClosedMilestones([]);
     setCollaborators([]);
   }
 
@@ -168,7 +178,7 @@ export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
   const shownLabels = useMemo(() => visibleLabels(labels), [labels]);
 
   return {
-    labels, milestones, collaborators, visibleLabels: shownLabels,
+    labels, milestones, closedMilestones, collaborators, visibleLabels: shownLabels,
     loadLabels, loadMilestones, loadCollaborators, clear,
     createMilestone, updateMilestone, closeMilestone, reopenMilestone,
     setupLabels, createLabel, updateLabel, deleteLabel,

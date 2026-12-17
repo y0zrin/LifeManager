@@ -1559,6 +1559,7 @@ function App() {
           {view === "milestones" && gh.connected && (
             <MilestoneView
               milestones={gh.milestones}
+              closedMilestones={gh.closedMilestones}
               issues={gh.issues}
               closedIssues={gh.closedIssues}
               onCreateMilestone={gh.createMilestone}

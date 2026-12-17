@@ -22,6 +22,8 @@ import { isMobile } from "../../lib/platform";
 
 interface MilestoneViewProps {
   milestones: GitHubMilestone[];
+  /** 閉じたマイルストーン（タスクのないものも段に出す。6-23 #381） */
+  closedMilestones?: GitHubMilestone[];
   issues: GitHubIssue[];
   closedIssues: GitHubIssue[];
   onCreateMilestone: (title: string, description: string, dueOn: string | null) => Promise<number | null>;
@@ -82,7 +84,7 @@ function keysBusy(e: KeyboardEvent): boolean {
  * ふと見たときに、前に見たときの量から今の量までバーが動く（HP なら減った分が飛ぶ）
  */
 export function MilestoneView({
-  milestones, issues, closedIssues, onCreateMilestone, onCreateIssue, onUpdateMilestone, onCloseMilestone, onReopenMilestone, onRefresh, onSelectIssue,
+  milestones, closedMilestones, issues, closedIssues, onCreateMilestone, onCreateIssue, onUpdateMilestone, onCloseMilestone, onReopenMilestone, onRefresh, onSelectIssue,
   repoKey, quest, bar, onAddOnBoard,
 }: MilestoneViewProps) {
   const unit = useEstimateUnit();
@@ -128,7 +130,10 @@ export function MilestoneView({
     }
   }
 
-  const stages = useMemo(() => buildStages(milestones, issues, closedIssues, mode, unit), [milestones, issues, closedIssues, mode, unit]);
+  const stages = useMemo(
+    () => buildStages(milestones, issues, closedIssues, mode, unit, closedMilestones),
+    [milestones, issues, closedIssues, mode, unit, closedMilestones],
+  );
   const at = useMemo(() => {
     const i = picked === null ? -1 : stages.findIndex((s) => s.ms.number === picked);
     return i >= 0 ? i : defaultStage(stages);

@@ -122,6 +122,7 @@ export function useGitHub() {
   return {
     // 状態
     issues: issueOps.issues, closedIssues: issueOps.closedIssues, labels: meta.labels, milestones: meta.milestones,
+    closedMilestones: meta.closedMilestones,
     connected, status: session.status, setStatus,
     visibleLabels: meta.visibleLabels,
     // コラボレーター

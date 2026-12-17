@@ -76,12 +76,12 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
   };
 
   // 退避を戻してぶつかったときの、その退避（直し終えたら消す。アプリを開いている間だけ覚える。4-47 #351）
-  const popPending = useRef<{ folder: string; message: string; files: string[]; seen: boolean } | null>(null);
+  const popPending = useRef<({ folder: string; files: string[]; seen: boolean } & git.PoppedStash) | null>(null);
   /** 退避を戻してぶつかったら、直し終えたときにその退避を消すよう覚える（退避してからプル・作業をするの札の切り替え）。ぶつかったら true */
-  function trackPopConflict(folder: string, message: string, why: string): boolean {
+  function trackPopConflict(folder: string, message: string, why: string, date?: string): boolean {
     const files = git.conflictFilesIn(why);
     if (files.length === 0) return false;
-    popPending.current = { folder, message, files, seen: false };
+    popPending.current = { folder, message, date, files, seen: false };
     return true;
   }
   // プルが止まったときのブランチとファイル（作業をするの帯に出す。次にプルするまで覚える。4-46 #350）
@@ -158,7 +158,7 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
     if (!p.seen) return;
     popPending.current = null;
     const remains = st.files.some((f) => p.files.includes(f.path));
-    const entry = g.stashes.find((s) => s.message.endsWith(`: ${p.message}`));
+    const entry = git.findPoppedStash(g.stashes, p);
     if (!remains || !entry) return;
     void g.exec(tr("退避を消しています"), (path) => git.stashDrop(path, entry.index), tr("戻し終えた退避を消しました"));
   }, [st, g.stashes, g.folder]);
@@ -454,8 +454,21 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
     return g.exec(tr("退避しています"), (p) => git.stashPush(p, tr("作業中")), tr("作業中の変更を退避しました（stash@{0}）"));
   }
 
+  /** 「退避中」から手で戻す。ぶつかったら、直し終えたときにその退避を消す（git はぶつかると消さない。6-15 #391） */
   function stashPop(index: number) {
-    return g.exec(tr("戻しています"), (p) => git.stashPop(p, index), tr("stash@{{index}} を戻しました", { index }));
+    const entry = g.stashes.find((s) => s.index === index) ?? null;
+    return g.exec(
+      tr("戻しています"),
+      async (p) => {
+        try {
+          return await git.stashPop(p, index);
+        } catch (e) {
+          if (entry) trackPopConflict(p, entry.message, git.splitGitError(e).message, entry.date);
+          throw e;
+        }
+      },
+      tr("stash@{{index}} を戻しました", { index }),
+    );
   }
 
   function stashDrop(s: GitStash) {

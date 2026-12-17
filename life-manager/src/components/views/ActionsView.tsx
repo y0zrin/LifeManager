@@ -422,20 +422,15 @@ export function ActionsView({ owner, repo, actions, onOpenPull, focus, onFocusHa
         />
       );
     }
+    // PC で何も選んでいないときは、解決する順の山の説明を出さず、右の欄の title にする（7-10 #422。プルリクと同じ）
+    if (!isMobile) return null;
     return (
       <div className="pulls-intro">
         <h3>{tr("解決する順の山")}</h3>
         <ol className="pulls-steps">
           {LEVELS.map((l) => (
             <li key={l.level}>
-              {l.icon} <b>{l.label}</b>:{" "}
-              {l.level === 1
-                ? tr("既定のブランチ・保護されたブランチの失敗、セキュリティ「重大」")
-                : l.level === 2
-                  ? tr("開いているプルリクのブランチの失敗（マージを止める）、セキュリティ「高」")
-                  : l.level === 3
-                    ? tr("ほかのブランチの失敗、セキュリティ「中・低」")
-                    : tr("実行中・順番待ち")}
+              {l.icon} <b>{l.label}</b>: {levelNote(l.level)}
             </li>
           ))}
         </ol>
@@ -691,7 +686,7 @@ export function ActionsView({ owner, repo, actions, onOpenPull, focus, onFocusHa
                 ))}
             </div>
           </div>
-          <div className="ac-detail-pane">
+          <div className="ac-detail-pane" title={!isMobile && detail === null ? levelTip() : undefined}>
             {hasSelection && (
               <button type="button" className="btn-sm pr-back ac-back" onClick={() => pick(null, [])}>
                 {tr("← 一覧")}
@@ -739,4 +734,20 @@ export function ActionsView({ owner, repo, actions, onOpenPull, focus, onFocusHa
       )}
     </div>
   );
+}
+
+/** 解決する順の山の段ごとの説明（スマホの右の欄と、PC の右の欄の title） */
+function levelNote(level: number): string {
+  return level === 1
+    ? tr("既定のブランチ・保護されたブランチの失敗、セキュリティ「重大」")
+    : level === 2
+      ? tr("開いているプルリクのブランチの失敗（マージを止める）、セキュリティ「高」")
+      : level === 3
+        ? tr("ほかのブランチの失敗、セキュリティ「中・低」")
+        : tr("実行中・順番待ち");
+}
+
+/** PC で何も選んでいないときの右の欄の title（7-10 #422） */
+function levelTip(): string {
+  return [tr("解決する順の山"), ...LEVELS.map((l) => `${l.icon} ${l.label}: ${levelNote(l.level)}`)].join("\n");
 }

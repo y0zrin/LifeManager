@@ -6,9 +6,10 @@ use tokio::sync::Mutex;
 
 type ClientState<'a> = tauri::State<'a, Mutex<Option<GitHubClient>>>;
 
+/// 今のクライアント。ローカルのプロジェクトを開いていると今のクライアントはないので、いつものトークンで作る（6-29 #409）
 async fn client_of(state: &ClientState<'_>) -> Result<GitHubClient, String> {
-    let guard = state.lock().await;
-    return Ok(guard.as_ref().ok_or("トークンが未設定です")?.clone());
+    let current = state.lock().await.clone();
+    return crate::account_client_from(current, crate::tokens::default_token);
 }
 
 fn parse(text: &str) -> Result<Value, String> {

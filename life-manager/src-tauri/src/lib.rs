@@ -891,7 +891,7 @@ async fn account_client(state: &tauri::State<'_, Mutex<Option<GitHubClient>>>) -
     return account_client_from(current, tokens::default_token);
 }
 
-fn account_client_from(current: Option<GitHubClient>, default_token: impl FnOnce() -> Option<String>) -> Result<GitHubClient, String> {
+pub(crate) fn account_client_from(current: Option<GitHubClient>, default_token: impl FnOnce() -> Option<String>) -> Result<GitHubClient, String> {
     if let Some(client) = current {
         return Ok(client);
     }

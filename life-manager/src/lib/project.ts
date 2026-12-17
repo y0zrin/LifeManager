@@ -12,6 +12,11 @@ export function isLocalProject(project: string | { owner: string } | null | unde
   return owner === LOCAL_OWNER;
 }
 
+/** 画面に出すプロジェクトの名前。ローカルは名前だけ（owner の _local は出さない）、GitHub は owner/repo（7-5 #417） */
+export function projectName(owner: string, repo: string): string {
+  return isLocalProject(owner) ? repo : `${owner}/${repo}`;
+}
+
 /** ローカルのプロジェクトで出さない画面（GitHub にしかないもの。L-10・UT-50）。サイドバー・スマホのメニュー・画面の切り替えで外す */
 const GITHUB_ONLY_VIEWS: readonly ViewType[] = ["activity", "pulls", "actions", "releases"];
 const NO_VIEWS: readonly ViewType[] = [];

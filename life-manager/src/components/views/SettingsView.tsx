@@ -17,7 +17,7 @@ import { THEMES } from "../../lib/theme";
 import { ThemeMini } from "../common/ThemeMini";
 import { SetupChecklist } from "../common/SetupChecklist";
 import { LocalProjectCard } from "../common/LocalProjectCard";
-import { isLocalProject } from "../../lib/project";
+import { isLocalProject, projectName } from "../../lib/project";
 import { BAR_COLOR_LABELS, DEFAULT_BAR_COLORS, type GanttBarColors } from "../../lib/ganttTypes";
 import { SETUP_ITEMS, loadSetupHidden, saveSetupHidden } from "../../lib/actions";
 import { stepDirection, withTransition } from "../../lib/motion";
@@ -179,6 +179,7 @@ const choiceTip = (t: string) => (LEAN ? slotText(t, 1) ?? undefined : undefined
 
 export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
   const local = isLocalProject(owner);
+  const name = projectName(owner, repo);
   const panes = local ? LOCAL_PANES : PANES;
   const [chosenPane, setActivePane] = useState<SettingsPane>(initialPane ?? "connection");
   // ローカルのプロジェクトに切り替えたときにトークンを開いていたら、接続を出す
@@ -408,13 +409,13 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
         {!LEAN && (
         <span>
           {owner && repo
-            ? trx("リポジトリの追加・切り替え・この PC のフォルダは、左上の <0>{owner}/{repo}</0> から行います。", { owner, repo }, [<b />])
+            ? trx("リポジトリの追加・切り替え・この PC のフォルダは、左上の <0>{name}</0> から行います。", { name }, [<b />])
             : trx("リポジトリの追加・切り替え・この PC のフォルダは、左上の <0>リポジトリ</0> から行います。", undefined, [<b />])}
         </span>
         )}
         <button type="button" className="btn-sm" onClick={onOpenAddRepo}
           title={hintTip(owner && repo
-            ? plainText(tr("リポジトリの追加・切り替え・この PC のフォルダは、左上の <0>{owner}/{repo}</0> から行います。", { owner, repo }))
+            ? plainText(tr("リポジトリの追加・切り替え・この PC のフォルダは、左上の <0>{name}</0> から行います。", { name }))
             : plainText(tr("リポジトリの追加・切り替え・この PC のフォルダは、左上の <0>リポジトリ</0> から行います。")))}>
           {tr("＋ リポジトリを追加…")}
         </button>
@@ -517,9 +518,9 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       <div className="form-card">
         <h3 className="settings-section-title" style={{ marginBottom: "var(--space-xs)" }}>{tr("Discord Webhook通知")}</h3>
         <p style={{ fontSize: "var(--font-sm)", color: "var(--accent-blue)", marginBottom: "10px" }}
-          title={hintTip(unparen(slotText(tr("対象: <0>{owner}/{repo}</0><1>（プロジェクトごとに個別設定）</1>", { owner, repo }), 1) ?? ""))}>
+          title={hintTip(unparen(slotText(tr("対象: <0>{name}</0><1>（プロジェクトごとに個別設定）</1>", { name }), 1) ?? ""))}>
           {/* PC は「（プロジェクトごとに個別設定）」を出さず、title にする（#318） */}
-          {trx("対象: <0>{owner}/{repo}</0><1>（プロジェクトごとに個別設定）</1>", { owner, repo }, [<strong />, LEAN ? <span hidden /> : <span style={{ color: "var(--text-faint)", marginLeft: "6px" }} />])}
+          {trx("対象: <0>{name}</0><1>（プロジェクトごとに個別設定）</1>", { name }, [<strong />, LEAN ? <span hidden /> : <span style={{ color: "var(--text-faint)", marginLeft: "6px" }} />])}
         </p>
 
         {/* ステータス表示 */}

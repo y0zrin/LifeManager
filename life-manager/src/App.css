@@ -14591,6 +14591,8 @@ html.stage-still .desk-buncho::after {
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transform-origin: center top;
   cursor: pointer;
 }

@@ -276,8 +276,11 @@ export function BranchesView(props: BranchesViewProps) {
                   props.onBranchMenu({ x: ev.clientX, y: ev.clientY }, e);
                 }}
                 className={`bv-name${i === index ? " on" : ""}`}
+                title={e.name}
                 style={{
                   left: `calc(50% + ${d * NAME_STEP * 100}%)`,
+                  // 幅は名前の間の 1.2 倍まで（まん中は 1 倍・となりは 0.62 倍の大きさなので、重ならない。入りきらない分は「…」。6-18）
+                  maxWidth: `calc(${NAME_STEP * 120}% - 12px)`,
                   transform: `translateX(-50%) scale(${0.62 + 0.38 * k})`,
                   opacity: fade(d),
                 }}

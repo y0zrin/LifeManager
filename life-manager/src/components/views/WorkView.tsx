@@ -365,6 +365,19 @@ function Workspace({
   const [selected, setSelected] = useState<Selected | null>(null);
   const [summaryError, setSummaryError] = useState(false);
   const summaryRef = useRef<HTMLInputElement>(null);
+  // マージの途中は、git が用意したマージの文（MERGE_MSG の 1 行目）を要約の欄に入れておく。
+  // 入れるのはマージの文が変わったときだけ（消したら、そのマージの間はもう入れない。6-14 #389）
+  const mergeFilled = useRef<string | null>(null);
+  const mergeMessage = st.operation === "merge" ? st.merge_message ?? null : null;
+  useEffect(() => {
+    if (!mergeMessage) {
+      mergeFilled.current = null;
+      return;
+    }
+    if (mergeFilled.current === mergeMessage) return;
+    mergeFilled.current = mergeMessage;
+    if (!draft.summary.trim()) onDraftChange({ ...draft, summary: mergeMessage });
+  }, [mergeMessage, draft, onDraftChange]);
   // 見ている段（null なら今の段）。上の段を押すと、その段の画面を見られる
   const [viewStep, setViewStep] = useState<number | null>(null);
   // PC の作業をする（4-46 #350）: 自分の作業の札・今のタスクの欄・その下に変更とコミット。スマホは段（① 〜 ④）のまま

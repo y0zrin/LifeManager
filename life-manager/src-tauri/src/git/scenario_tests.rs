@@ -391,11 +391,14 @@ fn pull_conflict_names_the_upstream_but_a_branch_merge_does_not() {
     assert!(st.conflicted);
     assert_eq!(st.operation.as_deref(), Some("merge"));
     assert_eq!(st.merge_from.as_deref(), Some("origin/main"));
+    // 6-14 #389: git が用意したマージの文（MERGE_MSG の 1 行目）も入る
+    assert!(st.merge_message.as_deref().is_some_and(|m| m.starts_with("Merge branch 'main'")), "{:?}", st.merge_message);
     // 印の名前は 40 けたの番号のまま（画面が名前に読み替える）
     let marker = read(&t.b, "shared.txt").lines().find(|l| l.starts_with(">>>>>>> ")).unwrap().to_string();
     assert_eq!(marker.trim_start_matches(">>>>>>> ").len(), 40, "{}", marker);
     block(git_abort(s(&t.b), "merge".into())).unwrap();
     assert_eq!(status(&t.b).merge_from, None);
+    assert_eq!(status(&t.b).merge_message, None);
 
     // ブランチを取り込んでぶつかったときは、印にブランチの名前があるので入れない
     diverge_on_line_two(&t.a);
@@ -403,6 +406,7 @@ fn pull_conflict_names_the_upstream_but_a_branch_merge_does_not() {
     let st = status(&t.a);
     assert_eq!(st.operation.as_deref(), Some("merge"));
     assert_eq!(st.merge_from, None);
+    assert_eq!(st.merge_message.as_deref(), Some("Merge branch 'feature'"));
 }
 
 #[test]

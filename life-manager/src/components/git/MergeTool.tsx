@@ -40,7 +40,8 @@ function SideBox({ side, label, lines, state, order, onUse }: {
       <pre className="mt-lines">{lines.length > 0 ? lines.join("\n") : <span className="mt-empty">{tr("（この側では、ここは消されています）")}</span>}</pre>
       {onUse && (
         <button type="button" className={`mt-use mt-use--${side}`} onClick={onUse}>
-          {side === "ours" ? tr("✔ 今のブランチの方を使う") : tr("✔ 取り込む側を使う")}
+          {/* 箱の見出しに側の名前（操作ごとに変わる。退避を戻したときは「今のファイル」など）が出ているので、ボタンは「こちら」と呼ぶ（6-13） */}
+          {tr("✔ こちらを使う")}
         </button>
       )}
     </div>
@@ -97,10 +98,10 @@ export function MergeTool({ folder, file, status, actions, busy }: MergeToolProp
   const wholeSideButtons = (
     <>
       <button type="button" className="btn-sm" disabled={busy} onClick={() => actions.takeConflictSide(file, "ours", names.ours)}>
-        {tr("まるごと今のブランチの方に…")}
+        {tr("まるごと{sideLabel}に…", { sideLabel: names.ours })}
       </button>
       <button type="button" className="btn-sm" disabled={busy} onClick={() => actions.takeConflictSide(file, "theirs", names.theirs)}>
-        {tr("まるごと取り込む側に…")}
+        {tr("まるごと{sideLabel}に…", { sideLabel: names.theirs })}
       </button>
     </>
   );

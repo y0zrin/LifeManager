@@ -105,8 +105,9 @@ export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
         owner, repo, milestoneNumber,
         title: null, description: null, dueOn: null, milestoneState: "closed",
       });
-      setMilestones((prev) => prev.filter((m) => m.number !== milestoneNumber));
       setStatus(tr("マイルストーンを完了しました") + (isPending(result) ? PENDING_NOTE : ""));
+      // 開いている一覧から外し、閉じた一覧にも入れるため、読み直す（開き直すと同じ。7-15 #439）
+      await loadMilestones();
     } catch (e) {
       setStatus(tr("エラー: ") + e);
       throw e;

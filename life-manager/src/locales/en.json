@@ -1187,9 +1187,7 @@
  },
  "✔ チェック": "✔ Checks",
  "✔ 今のバージョンが最新です": "✔ You're on the latest version",
- "✔ 今のブランチの方を使う": "✔ Use the current branch's version",
  "✔ 使えるようになりました: {join}": "✔ Now available: {join}",
- "✔ 取り込む側を使う": "✔ Use the incoming version",
  "✔ 問題なし {length}（最後の結果が成功）": "✔ OK {length} (latest result succeeded)",
  "✔ 承認 {length}": "✔ Approved {length}",
  "✔ 承認: {join}": "✔ Approved: {join}",
@@ -1628,8 +1626,6 @@
  "まとめて変える": "Bulk edit",
  "まとめる": "Group by",
  "まるごと{sideLabel}にする": "Use {sideLabel} for the whole file",
- "まるごと今のブランチの方に…": "Use current branch for whole file…",
- "まるごと取り込む側に…": "Use incoming side for whole file…",
  "もう {0} で使っています": "Already using {0}",
  "もう一度": "Retry",
  "もう一度インストールする": "Install again",
@@ -3901,5 +3897,7 @@
  "変更は一時退避（スタッシュ）し、{from} に戻ったときに戻します": "The changes are stashed and restored when you come back to {from}",
  "切り替えずに、コミットの欄へ": "Don't switch; go to commit",
  "{name} を作って切り替えました（変更は退避しました）": "Created {name} and switched to it (changes stashed)",
- "{path} に保存しました": "Saved to {path}"
+ "{path} に保存しました": "Saved to {path}",
+ "✔ こちらを使う": "✔ Use this side",
+ "まるごと{sideLabel}に…": "Use {sideLabel} for whole file…"
 }

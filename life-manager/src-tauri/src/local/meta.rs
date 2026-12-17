@@ -213,6 +213,12 @@ pub fn list_milestones(p: &LocalProject) -> String {
     return Value::Array(milestones(p).iter().filter(|m| m.state != "closed").map(|m| milestone_json(m, &all)).collect()).to_string();
 }
 
+/// 閉じたマイルストーン（マイルストーンの画面の段に出す。6-23 #381）
+pub fn list_closed_milestones(p: &LocalProject) -> String {
+    let all = tasks::all(p);
+    return Value::Array(milestones(p).iter().filter(|m| m.state == "closed").map(|m| milestone_json(m, &all)).collect()).to_string();
+}
+
 /// 次の番号: `max(next_milestone, いちばん大きい番号 + 1)`（2.4）
 fn next_milestone(next: i64, list: &[Milestone]) -> i64 {
     return next.max(list.iter().map(|m| m.number).max().unwrap_or(0) + 1).max(1);

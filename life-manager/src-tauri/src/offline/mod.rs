@@ -273,6 +273,11 @@ pub async fn list_milestones(app: &AppHandle, client: &GitHubClient, owner: &str
     Ok(Value::Array(store::milestones_view(&store::read_store(app, owner, repo))).to_string())
 }
 
+/// 閉じたマイルストーン。つながらないときは、前に読んだ分（6-23 #381）
+pub async fn list_closed_milestones(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
+    return read_through(app, owner, repo, "closed_milestones", client.list_closed_milestones(owner, repo)).await;
+}
+
 pub async fn create_milestone(
     app: &AppHandle,
     client: &GitHubClient,

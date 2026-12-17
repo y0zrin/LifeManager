@@ -1091,6 +1091,18 @@ async fn list_milestones(
     return data::list_milestones(&app, &b, &owner, &repo).await;
 }
 
+/// 閉じたマイルストーン（マイルストーンの画面の段。6-23 #381）
+#[tauri::command]
+async fn list_closed_milestones(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    owner: String,
+    repo: String,
+) -> Result<String, String> {
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::list_closed_milestones(&app, &b, &owner, &repo).await;
+}
+
 #[tauri::command]
 async fn create_milestone(
     app: tauri::AppHandle,
@@ -1705,6 +1717,7 @@ pub fn run() {
             delete_label,
             setup_labels,
             list_milestones,
+            list_closed_milestones,
             create_milestone,
             update_milestone,
             list_comments,

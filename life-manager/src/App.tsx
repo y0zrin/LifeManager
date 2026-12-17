@@ -1680,7 +1680,7 @@ function App() {
       {/* git の操作の結果、操作のメニュー、操作の前の確認・入力、コミットの内容 */}
       <GitNotices notices={git.notices} onDismiss={git.dismissNotice} />
       {/* おしらせ: 🔔 のりれきと、アプリの中に出す知らせ（おしらせの窓を出さない設定のとき） */}
-      {noticesOpen && <NoticesDrawer notices={notices.history} onOpen={openNotice} onClose={closeNotices} />}
+      {noticesOpen && <NoticesDrawer notices={notices.history} local={gh.isLocal} onOpen={openNotice} onClose={closeNotices} />}
       {notices.toasts.length > 0 && (
         <div className="nt-inapp">
           <NoticeToasts

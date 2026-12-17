@@ -1720,8 +1720,16 @@ function App() {
           projects={gh.projects}
           onAddProject={gh.addProject}
           onSetLocalFolder={localFolders.setFolder}
-          onSwitch={handleSwitchProject}
-          onAddLocal={handleLocalDone}
+          // 足して切り替えたら、リポジトリを選ぶ画面も閉じる（開いたままだと、前のプロジェクトを選んだまま残る。7-4 #416）。
+          // やめたときは閉じない（選ぶ画面に戻る）
+          onSwitch={async (owner, repo) => {
+            await handleSwitchProject(owner, repo);
+            setRepoPickerOpen(false);
+          }}
+          onAddLocal={async (project) => {
+            await handleLocalDone(project);
+            setRepoPickerOpen(false);
+          }}
           onNotify={gh.setStatus}
           onClose={() => setAddRepoOpen(false)}
         />

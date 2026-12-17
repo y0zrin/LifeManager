@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import type { GitHubIssue, GitHubMilestone, GitHubLabel, GitHubUser } from "../../lib/types";
 import type { GanttViewConfig, TimeScale, GanttBarColors, GanttLink } from "../../lib/ganttTypes";
 import { TIME_SCALE_CONFIG } from "../../lib/ganttTypes";
@@ -228,9 +228,11 @@ export function GanttView({
   // 横スクロールの最大値
   const maxScrollX = useMemo(() => Math.max(0, totalWidth - canvasSize.width), [totalWidth, canvasSize.width]);
 
-  // マイルストーンを選んだとき・目盛りを変えたときは、今日が見える所まで送る（仮の帯は今日から置くため）
+  // マイルストーンを選んだとき・目盛りを変えたときは、今日が見える所まで送る（仮の帯は今日から置くため）。
+  // 描く前（useLayoutEffect）に送り終える。後の useEffect で送ると、帯が伸びて出る動きの待ちが解けるこまが先に来ることがあり、
+  // 送る前の位置（左の端）で見えていた帯に「伸ばした」印が付いて、あとで左へ送ったときに伸びずに出ていた（7-8 #420）
   const autoScrolled = useRef("");
-  useEffect(() => {
+  useLayoutEffect(() => {
     const key = `${selectedMilestone}:${timeScale}`;
     if (autoScrolled.current === key || canvasSize.width === 0 || ganttTasks.length === 0) return;
     autoScrolled.current = key;
@@ -699,6 +701,8 @@ export function GanttView({
   const visibleEndRow = Math.min(ganttTasks.length, Math.ceil((scrollY + canvasSize.height) / ROW_HEIGHT) + 1);
 
   function changeMilestone(val: number | null) {
+    // 同じマイルストーンを選び直したときは何もしない（左の端へ戻すと、今日の近くへ送り直す処理が走らないので。7-8 #420）
+    if (val === selectedMilestone) return;
     setSelectedMilestone(val);
     if (val !== null) {
       localStorage.setItem("gantt-selected-milestone", String(val));

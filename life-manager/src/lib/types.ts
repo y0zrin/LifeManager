@@ -336,6 +336,8 @@ export interface GitStatus {
   conflicted: boolean;
   /** 途中で止まっている操作（競合を直して続けるか、中止するのを待っている） */
   operation: GitOperation | null;
+  /** マージで取り込んでいるのが上流のブランチのとき、その名前（origin/main など。git pull でぶつかったとき。6-9 #369） */
+  merge_from?: string | null;
 }
 
 export type GitOperation = "merge" | "rebase" | "cherry-pick" | "revert";

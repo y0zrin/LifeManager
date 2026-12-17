@@ -75,7 +75,7 @@ export function MergeTool({ folder, file, status, actions, busy }: MergeToolProp
   }, [folder, file, reloadSeq]);
 
   const parsed = useMemo(() => (data && !data.binary && !data.missing ? parseConflict(data.text) : null), [data]);
-  const names = sideNames(status.operation, status.branch, parsed?.hunks[0] ?? null);
+  const names = sideNames(status.operation, status.branch, parsed?.hunks[0] ?? null, status.merge_from);
   const hunks = parsed?.hunks ?? [];
   const done = hunks.filter((h) => choices[h.index]).length;
   const resolved = parsed ? buildResolved(parsed, choices) : null;

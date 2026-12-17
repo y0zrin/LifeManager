@@ -376,6 +376,35 @@ fn merge_conflict_is_reported_and_can_be_aborted_or_resolved() {
     assert_eq!(git(&t.a, &["log", "-1", "--format=%P"]).split_whitespace().count(), 2);
 }
 
+// 6-9 #369: git pull でぶつかると、競合の印の名前は 40 けたの番号になる。取り込む側が上流なら、状態に上流の名前を入れる
+#[test]
+fn pull_conflict_names_the_upstream_but_a_branch_merge_does_not() {
+    let t = team("pull-conflict-name");
+    write(&t.a, "shared.txt", "一行目\nA が変えた\n三行目\n");
+    commit_all(&t.a, "A が 2 行目を変える");
+    block(git_push(s(&t.a))).unwrap();
+    write(&t.b, "shared.txt", "一行目\nB が変えた\n三行目\n");
+    commit_all(&t.b, "B が 2 行目を変える");
+
+    assert!(block(git_pull(s(&t.b))).is_err());
+    let st = status(&t.b);
+    assert!(st.conflicted);
+    assert_eq!(st.operation.as_deref(), Some("merge"));
+    assert_eq!(st.merge_from.as_deref(), Some("origin/main"));
+    // 印の名前は 40 けたの番号のまま（画面が名前に読み替える）
+    let marker = read(&t.b, "shared.txt").lines().find(|l| l.starts_with(">>>>>>> ")).unwrap().to_string();
+    assert_eq!(marker.trim_start_matches(">>>>>>> ").len(), 40, "{}", marker);
+    block(git_abort(s(&t.b), "merge".into())).unwrap();
+    assert_eq!(status(&t.b).merge_from, None);
+
+    // ブランチを取り込んでぶつかったときは、印にブランチの名前があるので入れない
+    diverge_on_line_two(&t.a);
+    assert!(block(git_merge(s(&t.a), "feature".into())).is_err());
+    let st = status(&t.a);
+    assert_eq!(st.operation.as_deref(), Some("merge"));
+    assert_eq!(st.merge_from, None);
+}
+
 #[test]
 fn modify_delete_conflict_is_reported() {
     let t = team("modify-delete");

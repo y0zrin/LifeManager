@@ -42,6 +42,8 @@ interface MilestoneViewProps {
   bar: MilestoneBar;
   /** 「📊 ボードでタスクを足す」: そのマイルストーンで絞ったボードを開く（「＋ ここにタスクを追加」で足すと、そのマイルストーンに入る） */
   onAddOnBoard: (milestoneNumber: number) => void;
+  /** ローカルのプロジェクトか（完了の確かめに GitHub のことを書かない。7-6 #418） */
+  local?: boolean;
 }
 
 /** 量の数え方（見積もり／件数）。次に開いたときも同じ */
@@ -85,7 +87,7 @@ function keysBusy(e: KeyboardEvent): boolean {
  */
 export function MilestoneView({
   milestones, closedMilestones, issues, closedIssues, onCreateMilestone, onCreateIssue, onUpdateMilestone, onCloseMilestone, onReopenMilestone, onRefresh, onSelectIssue,
-  repoKey, quest, bar, onAddOnBoard,
+  repoKey, quest, bar, onAddOnBoard, local = false,
 }: MilestoneViewProps) {
   const unit = useEstimateUnit();
   const hp = bar === "hp" || (bar === "auto" && quest);
@@ -343,7 +345,7 @@ export function MilestoneView({
             </div>
             {confirmClose && !stage.closed && (
               <div className="ms-confirm">
-                {trx("「{title}」を完了にします（GitHub のマイルストーンを閉じます）。", { title: stage.ms.title })}
+                {local ? trx("「{title}」を完了にします。", { title: stage.ms.title }) : trx("「{title}」を完了にします（GitHub のマイルストーンを閉じます）。", { title: stage.ms.title })}
                 {stage.open.length > 0 && tr(" まだ {length} 件のタスクが残っています（タスクはそのまま残ります）。", { length: stage.open.length })}
                 <span className="ms-confirm-actions">
                   <button type="button" className="btn-primary" disabled={busy} onClick={() => closeNow(stage)}>{tr("完了にする")}</button>

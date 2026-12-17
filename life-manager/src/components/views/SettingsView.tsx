@@ -433,7 +433,7 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
       {/* 見積もりの単位（ラベル「見積:3pt」などの単位。チームで一つ） */}
       <div className="form-card">
         <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}
-          title={hintTip(plainText(tr("チームで一つの単位を使います（リポジトリの <0>config/estimate.yaml</0> に置き、GitHub に送ります）。 単位を変えても、付けてある見積もりのラベルはそのままです。時間・日・人月どうしは 1 日＝{HOURS_PER_DAY} 時間、1 人月＝{DAYS_PER_PERSON_MONTH} 日で換算して合計し、 ポイントと時間の単位は換算しません。", { HOURS_PER_DAY, DAYS_PER_PERSON_MONTH })))}>
+          title={hintTip(plainText(tr(local ? "チームで一つの単位を使います（データのフォルダの <0>config/estimate.yaml</0> に置きます）。 単位を変えても、付けてある見積もりのラベルはそのままです。時間・日・人月どうしは 1 日＝{HOURS_PER_DAY} 時間、1 人月＝{DAYS_PER_PERSON_MONTH} 日で換算して合計し、 ポイントと時間の単位は換算しません。" : "チームで一つの単位を使います（リポジトリの <0>config/estimate.yaml</0> に置き、GitHub に送ります）。 単位を変えても、付けてある見積もりのラベルはそのままです。時間・日・人月どうしは 1 日＝{HOURS_PER_DAY} 時間、1 人月＝{DAYS_PER_PERSON_MONTH} 日で換算して合計し、 ポイントと時間の単位は換算しません。", { HOURS_PER_DAY, DAYS_PER_PERSON_MONTH })))}>
           {tr("見積もりの単位")}
         </h3>
         <div className="display-opts">
@@ -449,12 +449,12 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
           ))}
         </div>
         {!LEAN && <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
-          {trx("チームで一つの単位を使います（リポジトリの <0>config/estimate.yaml</0> に置き、GitHub に送ります）。 単位を変えても、付けてある見積もりのラベルはそのままです。時間・日・人月どうしは 1 日＝{HOURS_PER_DAY} 時間、1 人月＝{DAYS_PER_PERSON_MONTH} 日で換算して合計し、 ポイントと時間の単位は換算しません。", { HOURS_PER_DAY, DAYS_PER_PERSON_MONTH }, [<code />])}
+          {local ? trx("チームで一つの単位を使います（データのフォルダの <0>config/estimate.yaml</0> に置きます）。 単位を変えても、付けてある見積もりのラベルはそのままです。時間・日・人月どうしは 1 日＝{HOURS_PER_DAY} 時間、1 人月＝{DAYS_PER_PERSON_MONTH} 日で換算して合計し、 ポイントと時間の単位は換算しません。", { HOURS_PER_DAY, DAYS_PER_PERSON_MONTH }, [<code />]) : trx("チームで一つの単位を使います（リポジトリの <0>config/estimate.yaml</0> に置き、GitHub に送ります）。 単位を変えても、付けてある見積もりのラベルはそのままです。時間・日・人月どうしは 1 日＝{HOURS_PER_DAY} 時間、1 人月＝{DAYS_PER_PERSON_MONTH} 日で換算して合計し、 ポイントと時間の単位は換算しません。", { HOURS_PER_DAY, DAYS_PER_PERSON_MONTH }, [<code />])}
         </p>}
       </div>
 
       {/* ボードの区画（config/board.yaml） */}
-      <BoardColumnsSetting boardConfig={boardConfig} labels={labels} onSave={onSaveBoardConfig} lean={LEAN} />
+      <BoardColumnsSetting boardConfig={boardConfig} labels={labels} onSave={onSaveBoardConfig} lean={LEAN} local={local} />
 
       {/* ラベル（区分ごとのタブ。#281） */}
       <LabelSettings labels={labels} onCreate={onCreateLabel} onUpdate={onUpdateLabel} onDelete={onDeleteLabel} onSetup={onSetupLabels} />

@@ -579,13 +579,17 @@ export function GanttView({
 
   // Click handler (ignore if dragged)
   const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (dragRef.current?.moved) return;
+    const d = dragRef.current;
+    if (d?.moved) return;
     const renderer = rendererRef.current;
     if (!renderer) return;
     const rect = canvasRef.current!.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    const issueNum = renderer.hitTest(x, y, ganttTasks, config, scrollX, scrollY);
+    // 帯の上で押して、引きはじめずに離したとき（仮の帯は 10px まで）は、離した所ではなく、押した帯を押したことにする。
+    // 狭い帯（目盛り「月」の 1 日は 5px）では、少しずれただけで、離した所が帯の外になるので（7-14 #437）
+    const pressed = d?.type === "bar" ? (ganttTasks[d.taskIndex]?.issueNumber ?? null) : null;
+    const issueNum = pressed ?? renderer.hitTest(x, y, ganttTasks, config, scrollX, scrollY);
     if (issueNum === null) {
       // 何もない所を押したら、乗せていたのも固定も外す
       setFocusIssue(null);

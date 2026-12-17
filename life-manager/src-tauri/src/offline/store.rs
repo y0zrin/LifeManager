@@ -804,10 +804,12 @@ pub fn pending_items(store: &RepoStore) -> Vec<PendingItem> {
         .collect()
 }
 
-/// マイルストーンの名前（写しと、送信待ちの作る・名前を変えるのうち、いちばん新しいもの。閉じたものも引ける。わからなければ番号）
+/// マイルストーンの名前（写しと、送信待ちの作る・名前を変えるのうち、いちばん新しいもの。わからなければ番号）。
+/// 写しは、開いているものと閉じたものの両方から引く（閉じていたものを開き直す行も名前で出す。7-16 #441）
 fn milestone_title(store: &RepoStore, number: i64) -> String {
-    let mut name = parse_list(store, "milestones")
+    let mut name = ["milestones", "closed_milestones"]
         .iter()
+        .flat_map(|key| parse_list(store, key))
         .find(|m| m["number"].as_i64() == Some(number))
         .and_then(|m| m["title"].as_str().map(String::from));
     for op in &store.outbox {
@@ -1530,6 +1532,18 @@ mod tests {
         let (_, closed) = milestone_views(&store);
         assert_eq!(closed[1]["title"], json!("スプリント3（済）"));
         assert_eq!(closed[1]["state"], json!("closed"));
+    }
+
+    #[test]
+    fn reopening_a_closed_milestone_is_listed_by_its_title() {
+        // UT-107（7-16 #441）: 閉じたマイルストーンの写しにあるものを開き直すと、送信待ちの一覧に名前で出る。どこにもなければ番号
+        let mut store = RepoStore::default();
+        store.reads.insert("milestones".into(), json!([{ "number": 3, "title": "スプリント3", "state": "open" }]).to_string());
+        store.reads.insert("closed_milestones".into(), json!([{ "number": 1, "title": "プロト", "state": "closed" }]).to_string());
+        enqueue_update_milestone(&mut store, 1, None, None, None, Some("open".into()));
+        enqueue_update_milestone(&mut store, 9, None, None, None, Some("open".into()));
+        let items: Vec<(String, String)> = pending_items(&store).into_iter().filter(|i| i.kind == "milestone").map(|i| (i.title, i.action)).collect();
+        assert_eq!(items, vec![("プロト".to_string(), "開き直す".to_string()), ("#9".to_string(), "開き直す".to_string())]);
     }
 
     #[test]

@@ -41,7 +41,9 @@ const HELP: &str = "lifemanager — Life Manager をコマンドで使う（別�
   --help       この説明を表示する
   --version    バージョンを表示する
 
-本文はファイルの字のまま送る（先頭の BOM だけを外す）。PowerShell のパイプは字を変えることがあるので、--body-file にファイルの名前を渡す
+本文はファイルの字のまま送る（先頭の BOM だけを外す）。
+PowerShell のパイプで本文を渡すと、Windows PowerShell 5.1 では日本語などが ? に変わり、どの版でも末尾に改行が 1 つ足される。
+PowerShell では、--body-file にファイルの名前を渡す
 終了コード: 0 成功、1 失敗、2 使い方の誤り
 ";
 

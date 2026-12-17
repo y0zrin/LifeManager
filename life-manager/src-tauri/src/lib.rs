@@ -147,7 +147,8 @@ async fn local_migrate(
         data::Backend::Local(p) => p,
         data::Backend::GitHub(_) => return Err(local::folder_missing(&name)),
     };
-    let client = state.lock().await.clone().ok_or("GitHub でログインしていません。ログインしてから、もう一度移してください")?;
+    // 移すのはローカルのプロジェクトを開いているとき（今のクライアントはない）なので、いつものトークンで作る（6-10 #371）
+    let client = account_client(&state).await.map_err(|_| "GitHub でログインしていません。ログインしてから、もう一度移してください".to_string())?;
     // 担当は、移す人の GitHub のアカウントにする（ローカルの名前は GitHub のアカウントとは限らない）
     let me: serde_json::Value = serde_json::from_str(&client.get_authenticated_user().await?).map_err(|e| e.to_string())?;
     let login = me["login"].as_str().unwrap_or_default().to_string();

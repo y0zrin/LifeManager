@@ -244,6 +244,23 @@ export function conflictFilesIn(message: string): string[] {
   return files;
 }
 
+/** 戻してぶつかった退避の覚え（直し終えたら消す）。message は退避の文。
+ *  date があるとき（「退避中」から手で戻したとき）は、文と日時が同じものを探す。ないときは、文が「: {message}」で終わるもの（6-15 #391） */
+export interface PoppedStash {
+  message: string;
+  date?: string;
+}
+
+/** 戻してぶつかった退避を、今の退避の一覧から探す（6-15 #391） */
+export function findPoppedStash(stashes: GitStash[], popped: PoppedStash): GitStash | null {
+  const date = popped.date;
+  const found =
+    date !== undefined
+      ? stashes.find((s) => s.message === popped.message && s.date === date)
+      : stashes.find((s) => s.message.endsWith(`: ${popped.message}`));
+  return found ?? null;
+}
+
 // --- 途中で止まった操作 ---
 export const abortOperation = (path: string, operation: GitOperation) => invoke<GitRun>("git_abort", { path, operation });
 export const continueOperation = (path: string, operation: GitOperation) =>

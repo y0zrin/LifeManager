@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pullBlockedFiles } from "./git";
+import { findPoppedStash, pullBlockedFiles } from "./git";
 
 // UT-76（4-47 #351）: プルが「この PC の変更が上書きされる」で止まったときのファイル
 describe("pullBlockedFiles", () => {
@@ -51,5 +51,27 @@ describe("pullBlockedFiles", () => {
     expect(pullBlockedFiles("fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com")).toBeNull();
     expect(pullBlockedFiles("CONFLICT (content): Merge conflict in shared.txt\nAutomatic merge failed; fix conflicts and then commit the result.")).toBeNull();
     expect(pullBlockedFiles("")).toBeNull();
+  });
+});
+
+// UT-91: 戻してぶつかった退避を探す（6-15 #391）
+describe("findPoppedStash", () => {
+  const stashes = [
+    { index: 0, message: "On main: 作業中", date: "2026-12-17T10:00:00+09:00", files: 1 },
+    { index: 1, message: "On main: 作業中", date: "2026-12-16T09:00:00+09:00", files: 2 },
+    { index: 2, message: "On feature: プルの前の変更", date: "2026-12-15T08:00:00+09:00", files: 1 },
+  ];
+
+  it("手で戻したもの（日時あり）は、文と日時の両方が同じものを探す", () => {
+    expect(findPoppedStash(stashes, { message: "On main: 作業中", date: "2026-12-16T09:00:00+09:00" })?.index).toBe(1);
+  });
+
+  it("日時が合わなければ見つからない（別の退避を消さない）", () => {
+    expect(findPoppedStash(stashes, { message: "On main: 作業中", date: "2026-12-14T09:00:00+09:00" })).toBeNull();
+  });
+
+  it("プルや札の切り替えで戻したもの（日時なし）は、今までどおり文の終わりで探す", () => {
+    expect(findPoppedStash(stashes, { message: "プルの前の変更" })?.index).toBe(2);
+    expect(findPoppedStash(stashes, { message: "なし" })).toBeNull();
   });
 });

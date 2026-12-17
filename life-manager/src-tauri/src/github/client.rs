@@ -281,7 +281,7 @@ impl GitHubClient {
             "description": description
         });
         if let Some(d) = due_on {
-            payload["due_on"] = serde_json::Value::String(d);
+            payload["due_on"] = serde_json::Value::String(due_on_for_create(&d));
         }
         return self.post(&url, &payload).await;
     }
@@ -1438,6 +1438,31 @@ fn milestones_url(owner: &str, repo: &str) -> String {
 /// Issue のコメントの一覧の最初のページ（100 件ずつ）
 fn comments_url(owner: &str, repo: &str, issue_number: u32) -> String {
     return format!("{}/repos/{}/{}/issues/{}/comments?per_page=100", BASE_URL, owner, repo, issue_number);
+}
+
+/// マイルストーンを作るときに送る期限。GitHub の作る API（POST）は「日付T00:00:00Z」を 1 日前の日付にするので、
+/// 同じ日付の昼（T12:00:00Z）にして送る。GitHub は期限を日付で持つので、返る値は「日付T00:00:00Z」になる（6-11 #373）
+fn due_on_for_create(due_on: &str) -> String {
+    let date = due_on.get(..10).unwrap_or_default();
+    let is_date = date.len() == 10 && date.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
+    if !is_date {
+        return due_on.to_string();
+    }
+    return format!("{}T12:00:00Z", date);
+}
+
+#[cfg(test)]
+mod milestone_due_tests {
+    // UT-87: マイルストーンを作るときは、期限を同じ日付の昼にして送る（6-11 #373）
+    #[test]
+    fn sends_the_due_date_at_noon_when_creating() {
+        assert_eq!(super::due_on_for_create("2026-12-31T00:00:00Z"), "2026-12-31T12:00:00Z");
+        assert_eq!(super::due_on_for_create("2026-12-31"), "2026-12-31T12:00:00Z");
+        assert_eq!(super::due_on_for_create("2026-12-31T08:00:00Z"), "2026-12-31T12:00:00Z");
+        // 日付の形でないものは、そのまま送る（GitHub がエラーを返す）
+        assert_eq!(super::due_on_for_create("12/31"), "12/31");
+        assert_eq!(super::due_on_for_create(""), "");
+    }
 }
 
 #[cfg(test)]

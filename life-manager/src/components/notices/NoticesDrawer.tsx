@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { NOTICE_COLORS, NOTICE_GROUPS, NOTICE_LABELS, dayHead, hhmm, type Notice } from "../../lib/notices";
+import { NOTICE_COLORS, NOTICE_LABELS, dayHead, hhmm, noticeGroups, type Notice } from "../../lib/notices";
 import { parseHelp } from "../../lib/help";
 import { isEscape } from "../../lib/keys";
 import { HelpContextBox } from "./HelpParts";
@@ -8,6 +8,8 @@ import { tr } from "../../lib/i18n";
 interface NoticesDrawerProps {
   /** りれき（新しい順） */
   notices: Notice[];
+  /** ローカルのプロジェクトか（起きない知らせの絞り込みを出さない） */
+  local?: boolean;
   onOpen: (n: Notice) => void;
   onClose: () => void;
 }
@@ -29,7 +31,8 @@ function byDay(list: Notice[]): { day: string; items: Notice[] }[] {
  * 🔔 おしらせ（上のバーの右から出る欄）: 届いた知らせを日ごとに残す（60 日まで。この PC に）。種類で絞れる。
  * 押すと、そのときの詳しい中身（助けてのメッセージ・添えたようす）と「開く ›」。未読の数は出さない
  */
-export function NoticesDrawer({ notices, onOpen, onClose }: NoticesDrawerProps) {
+export function NoticesDrawer({ notices, local = false, onOpen, onClose }: NoticesDrawerProps) {
+  const groups = noticeGroups(local);
   const [group, setGroup] = useState("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [box, setBox] = useState<CSSProperties>({});
@@ -66,7 +69,7 @@ export function NoticesDrawer({ notices, onOpen, onClose }: NoticesDrawerProps) 
     };
   }, [onClose]);
 
-  const kinds = NOTICE_GROUPS.find((g) => g.key === group)?.kinds ?? null;
+  const kinds = groups.find((g) => g.key === group)?.kinds ?? null;
   const shown = useMemo(() => (kinds ? notices.filter((n) => kinds.includes(n.kind)) : notices), [notices, kinds]);
   const days = useMemo(() => byDay(shown), [shown]);
 
@@ -77,7 +80,7 @@ export function NoticesDrawer({ notices, onOpen, onClose }: NoticesDrawerProps) 
         <button type="button" className="nt-drawer-x" onClick={onClose} aria-label={tr("閉じる")} title={tr("閉じる（Esc）")}>×</button>
       </div>
       <div className="nt-chips" role="group" aria-label={tr("表示するおしらせ")}>
-        {NOTICE_GROUPS.map((g) => (
+        {groups.map((g) => (
           <button key={g.key} type="button" className={`nt-chip${group === g.key ? " on" : ""}`} aria-pressed={group === g.key} onClick={() => setGroup(g.key)}>
             {g.label}
           </button>

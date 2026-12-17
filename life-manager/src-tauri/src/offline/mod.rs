@@ -241,6 +241,8 @@ pub async fn update_issue(
     let number = store::real_number(&snapshot, number);
     let mut changes = changes;
     changes.milestone = changes.milestone.map(|m| store::real_milestone(&snapshot, m));
+    // 本文の中の、もう GitHub に作られた仮の番号（関連の印 #-1 など）は、本当の番号にしてから送る（6-20 #395）
+    changes.body = changes.body.map(|b| store::rewrite_known_refs(&snapshot, &b));
     if number > 0 && can_send_directly(app, owner, repo) && !changes.milestone.is_some_and(|m| m < 0) {
         let c = changes.clone();
         let result = client

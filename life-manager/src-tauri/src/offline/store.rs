@@ -1078,6 +1078,15 @@ pub fn rewrite_refs(text: &str, temp: i64, real: i64) -> String {
     out
 }
 
+/// 文章の中の、もう GitHub に作られた仮の番号への参照を、本当の番号に直す（直接送る本文に使う。6-20 #395）
+pub fn rewrite_known_refs(store: &RepoStore, text: &str) -> String {
+    let mut out = text.to_string();
+    for (temp, real) in &store.created {
+        out = rewrite_refs(&out, *temp, *real);
+    }
+    out
+}
+
 /// リマインダーの一覧（JSON）の、仮の番号を本当の番号に直す
 fn rewrite_reminders(json: &str, temp: i64, real: i64) -> String {
     let Ok(mut list) = serde_json::from_str::<Vec<Value>>(json) else { return json.to_string() };
@@ -1176,6 +1185,16 @@ pub fn push_conflict(store: &mut RepoStore, mut conflict: Conflict) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // UT-94（6-20 #395）: もう作られた仮の番号への参照だけを直す（#-10 は -1 と取り違えない・まだのものはそのまま）
+    #[test]
+    fn known_temporary_references_are_rewritten() {
+        let mut store = RepoStore::default();
+        store.created.insert(-1, 41);
+        let body = "本文\n<!-- related:#12,#-1,#-10,#-2 -->";
+        assert_eq!(rewrite_known_refs(&store, body), "本文\n<!-- related:#12,#41,#-10,#-2 -->");
+        assert_eq!(rewrite_known_refs(&RepoStore::default(), body), body);
+    }
 
     // UT-38: 読んだ時刻（read_at）が入る。写しから返すときに、その時刻を返す
     #[test]

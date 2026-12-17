@@ -3901,5 +3901,6 @@
  "✔ こちらを使う": "✔ Use this side",
  "まるごと{sideLabel}に…": "Use {sideLabel} for whole file…",
  "退避していた新しいファイル（{files}）と同じ名前のファイルが、もうフォルダにあるので戻せませんでした。そのファイルを消すか名前を変えてから、「退避中」から戻します": "Couldn't restore: files with the same names as the stashed new files ({files}) already exist in the folder. Delete or rename them, then restore from \"Stashed\".",
- "今の変更（{files}）が退避の中身で上書きされるので、戻せませんでした。先にコミットするか退避してから、「退避中」から戻します": "Couldn't restore: your current changes ({files}) would be overwritten by the stash. Commit or stash them first, then restore from \"Stashed\"."
+ "今の変更（{files}）が退避の中身で上書きされるので、戻せませんでした。先にコミットするか退避してから、「退避中」から戻します": "Couldn't restore: your current changes ({files}) would be overwritten by the stash. Commit or stash them first, then restore from \"Stashed\".",
+ "PDF を保存しました": "Saved the PDF"
 }

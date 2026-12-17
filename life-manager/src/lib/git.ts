@@ -252,6 +252,20 @@ export interface PoppedStash {
   date?: string;
 }
 
+/**
+ * マージの途中は、git が用意したマージの文（MERGE_MSG の 1 行目）を要約の欄に入れておく（6-14 #389）。
+ * 入れた文は mergeFill に覚える。マージが終わった（中止した）とき、要約がその文のままなら消す。
+ * 消したら、そのマージの間はもう入れない（6-26 #403）。変えることがなければ null
+ */
+export function applyMergeFill<T extends { summary: string; mergeFill?: string | null }>(draft: T, mergeMessage: string | null): T | null {
+  const filled = draft.mergeFill ?? null;
+  if (mergeMessage === filled) return null;
+  if (!mergeMessage) return { ...draft, mergeFill: null, summary: draft.summary === filled ? "" : draft.summary };
+  // 要約が空か、前のマージで入れた文のままなら、今のマージの文にする
+  const keep = draft.summary.trim() !== "" && draft.summary !== filled;
+  return { ...draft, mergeFill: mergeMessage, summary: keep ? draft.summary : mergeMessage };
+}
+
 /** 戻してぶつかった退避を、今の退避の一覧から探す（6-15 #391） */
 export function findPoppedStash(stashes: GitStash[], popped: PoppedStash): GitStash | null {
   const date = popped.date;

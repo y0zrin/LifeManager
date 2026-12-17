@@ -432,6 +432,27 @@ async fn send_labels<R: Remote>(p: &LocalProject, r: &R, report: Report<'_>) -> 
     return Ok(());
 }
 
+/// 説明の 1 行が開始日の行（「開始: 2026-10-01」。lib/sprint.ts の START_LINE と同じ形）なら、その日付
+fn start_line_date(line: &str) -> Option<&str> {
+    let rest = line.trim().strip_prefix("開始")?;
+    let rest = rest.strip_prefix(':').or_else(|| rest.strip_prefix('：'))?.trim();
+    return chrono::NaiveDate::parse_from_str(rest, "%Y-%m-%d").ok().map(|_| rest);
+}
+
+/// GitHub に作るマイルストーンの説明。開始日の行がなければ、ローカルで作った日を「開始: 日付」として最後の行に書く（withStartDate と同じ形）。
+/// GitHub では作った日が移した日になり、期間（始まり〜期限）がずれたり逆になったりするので（6-30 #411）
+fn milestone_description(m: &Milestone) -> String {
+    if m.description.lines().any(|l| start_line_date(l).is_some()) {
+        return m.description.clone();
+    }
+    // created_at は、この PC の時刻（+09:00 など）で書いてあるので、頭の 10 字がこの PC の日付
+    let Some(date) = m.created_at.get(..10).filter(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok()) else {
+        return m.description.clone();
+    };
+    let text = m.description.trim();
+    return if text.is_empty() { format!("開始: {date}") } else { format!("{text}\n開始: {date}") };
+}
+
 async fn send_milestones<R: Remote>(p: &LocalProject, r: &R, progress: &mut Progress, report: Report<'_>) -> Result<(), String> {
     let have = r.milestones().await?;
     let mut list = meta::milestones(p);
@@ -442,7 +463,8 @@ async fn send_milestones<R: Remote>(p: &LocalProject, r: &R, progress: &mut Prog
             let number = match have.iter().find(|(_, title)| title == &m.title) {
                 Some((number, _)) => *number,
                 None => {
-                    let number = r.create_milestone(m).await?;
+                    let sent = Milestone { description: milestone_description(m), ..m.clone() };
+                    let number = r.create_milestone(&sent).await?;
                     if m.state == "closed" {
                         r.close_milestone(number).await?;
                     }
@@ -1409,6 +1431,27 @@ mod tests {
         assert_eq!(fake.issue(5).state_reason.as_deref(), Some("not_planned"));
         assert_eq!(fake.issue(7).state_reason.as_deref(), Some("duplicate"));
         assert_eq!(fake.s().subs.get(&3), Some(&vec![6]));
+    }
+
+    // UT-99（6-30 #411）: 開始日の行がなければ、ローカルで作った日を最後の行に書く。もう書いてあれば・作った日が読めなければ、そのまま
+    #[test]
+    fn the_local_creation_day_is_written_as_the_start_date() {
+        let m = |description: &str, created_at: &str| Milestone {
+            number: 1,
+            title: "α版".into(),
+            description: description.into(),
+            due_on: Some("2026-11-01T00:00:00Z".into()),
+            state: "closed".into(),
+            created_at: created_at.into(),
+            closed_at: None,
+            extra: Default::default(),
+        };
+        assert_eq!(milestone_description(&m("", "2026-10-01T09:30:00+09:00")), "開始: 2026-10-01");
+        assert_eq!(milestone_description(&m("遊べる形にする\n", "2026-10-01T09:30:00+09:00")), "遊べる形にする\n開始: 2026-10-01");
+        assert_eq!(milestone_description(&m("遊べる形にする\n開始：2026-09-20", "2026-10-01T09:30:00+09:00")), "遊べる形にする\n開始：2026-09-20");
+        assert_eq!(milestone_description(&m("遊べる形にする", "")), "遊べる形にする");
+        assert_eq!(start_line_date("  開始: 2026-09-20 "), Some("2026-09-20"));
+        assert_eq!(start_line_date("開始: いつか"), None);
     }
 
     // UT-95（6-24 #399）: 元の名前が移す人のログイン名と同じとき（大文字・小文字の違いも）、名前が分からないときは書かない

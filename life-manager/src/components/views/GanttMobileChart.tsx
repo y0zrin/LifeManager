@@ -38,7 +38,7 @@ interface GanttMobileChartProps {
   onOpenIssue: (n: number) => void;
   /** 仮の日程を、本当の日程として書き込む */
   onFixTentative: (task: GanttTask) => void;
-  /** 帯が伸びて出る動き（#215・#304）。key はマイルストーン（変わったら、見えた帯を忘れる）。waiting のあいだは伸ばす前の形で待つ（#301）。動かさないときは null */
+  /** 帯が伸びて出る動き（#215・#304）。key は伸ばし直すたびに変わる数（変わったら、見えた帯を忘れる。7-18）。waiting のあいだは伸ばす前の形で待つ（#301）。動かさないときは null */
   reveal?: { key: number; waiting: boolean } | null;
 }
 

@@ -147,12 +147,15 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
     setStep(1);
   }
 
-  // 続きから: ログインが生きていれば、だれかを出して 2. へ（切れていれば 1. のまま。知らせは出さない）
+  // 続きから: ログインが生きていれば、だれかを出して 2. へ（切れていれば 1. のまま。知らせは出さない）。
+  // 前にこの PC で使っていたアカウントなら、ログインし直したときと同じく、そのまま続きから（7-20）
   useEffect(() => {
     if (!resume) return;
     let alive = true;
     checkToken({ repos: [] })
-      .then((r) => {
+      .then(async (r) => {
+        if (!alive) return;
+        if (onLoggedIn && (await onLoggedIn(r))) return;
         if (alive) signedIn(r);
       })
       .catch(() => {});

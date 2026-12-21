@@ -572,6 +572,17 @@ fn with_local(saved: Option<serde_json::Value>, local: Vec<serde_json::Value>) -
     return Some(serde_json::Value::Array(list));
 }
 
+/// 一覧に GitHub のプロジェクトがあるか（ローカルのプロジェクトは、この PC のものなので数えない。7-20）
+fn has_github_projects(projects: Option<serde_json::Value>) -> bool {
+    split_local(projects).0.and_then(|v| v.as_array().map(|list| !list.is_empty())).unwrap_or(false)
+}
+
+/// 一覧の最初のプロジェクト（持ち主・名前）
+fn first_project(projects: Option<serde_json::Value>) -> Option<(String, String)> {
+    let first = projects?.as_array()?.first()?.clone();
+    Some((first["owner"].as_str()?.to_string(), first["repo"].as_str()?.to_string()))
+}
+
 /// 今の場所の、使うリポジトリの一覧と開いているリポジトリを、login の分としてしまい、今の場所は空にする。
 /// ローカルのプロジェクトは、この PC のものなので、一覧に残す（開いていたのがローカルのプロジェクトなら、開いているリポジトリはしまわない）
 fn put_away_projects_of(login: &str) -> Result<(), String> {
@@ -658,12 +669,19 @@ pub fn adopt(login: &str) -> Result<bool, String> {
     if read(&account_projects_key(login)).is_none() {
         return Ok(false);
     }
-    // 今の場所に一覧があれば（前の版で使っていた PC）、そちらを使う（しまってある一覧は消さずに残す）
-    let active_empty = read(PROJECTS_KEY).is_none_or(|json| serde_json::from_str::<Vec<serde_json::Value>>(&json).map(|v| v.is_empty()).unwrap_or(true));
-    if !active_empty {
+    // 今の場所に GitHub のプロジェクトがあれば（前の版で使っていた PC）、そちらを使う（しまってある一覧は消さずに残す）。
+    // ローカルのプロジェクトは、ログアウトしても今の場所に残るので数えない（数えると、ローカルのプロジェクトがある PC では戻らない。7-20）
+    if has_github_projects(read(PROJECTS_KEY).and_then(|json| serde_json::from_str(&json).ok())) {
         return Ok(false);
     }
     bring_back_projects_of(login)?;
+    // ログアウトのときにローカルのプロジェクトを開いていたら、開くリポジトリはしまっていないので、一覧の最初を開く
+    if read(OWNER_KEY).is_none() {
+        if let Some((owner, repo)) = first_project(read(PROJECTS_KEY).and_then(|json| serde_json::from_str(&json).ok())) {
+            write(OWNER_KEY, &owner)?;
+            write(REPO_KEY, &repo)?;
+        }
+    }
     Ok(read(OWNER_KEY).is_some() && read(REPO_KEY).is_some())
 }
 
@@ -724,6 +742,25 @@ mod tests {
         assert_eq!(with_local(None, local.clone()), Some(serde_json::json!([all[1].clone()])));
         assert_eq!(with_local(github.clone(), Vec::new()), github);
         assert_eq!(with_local(None, Vec::new()), None);
+    }
+
+    // UT-110（1.1 単体テスト仕様書）: ログインし直したときに一覧を戻すかは、GitHub のプロジェクトだけで決める。開くのは一覧の最初（7-20）
+    #[test]
+    fn adopts_even_with_local_projects() {
+        let github = serde_json::json!({ "owner": "y0zrin", "repo": "game", "name": "y0zrin/game" });
+        let local = serde_json::json!({ "owner": "_local", "repo": "note", "name": "note", "kind": "local", "path": "D:/works/note" });
+        // ローカルのプロジェクトだけなら、GitHub のプロジェクトはない（戻してよい）
+        assert!(!has_github_projects(Some(serde_json::json!([local.clone()]))));
+        assert!(!has_github_projects(Some(serde_json::json!([]))));
+        assert!(!has_github_projects(None));
+        // GitHub のプロジェクトが 1 つでもあれば、そちらを使う（戻さない）
+        assert!(has_github_projects(Some(serde_json::json!([local.clone(), github.clone()]))));
+        assert!(has_github_projects(Some(serde_json::json!([github.clone()]))));
+
+        assert_eq!(first_project(Some(serde_json::json!([github.clone(), local.clone()]))), Some(("y0zrin".to_string(), "game".to_string())));
+        assert_eq!(first_project(Some(serde_json::json!([local.clone()]))), Some(("_local".to_string(), "note".to_string())));
+        assert_eq!(first_project(Some(serde_json::json!([]))), None);
+        assert_eq!(first_project(None), None);
     }
 
     #[test]

@@ -350,9 +350,11 @@ export function GanttView({
   }, [ganttTasks, config, scrollX, scrollY, canvasSize, criticalPath, barColors, focus, arrowPlan, arrowsFocusOnly]);
 
   // スマホ: 帯が伸びて出る動き（CSS で。初めて見えた帯から伸ばすのは GanttMobileChart。#304）。
-  // key はマイルストーン（変わったら、見えた帯を忘れる）。画面を切り替える動きのあいだは waiting で、伸ばす前の形で待つ（#301）
+  // key は伸ばし直すたびに 1 つ増やす（マイルストーンの番号にすると、戻ったときに前の「伸び終わった」が使われ、1 コマ全部出る。7-18）。
+  // 画面を切り替える動きのあいだは waiting で、伸ばす前の形で待つ（#301）
   const [mobileReveal, setMobileReveal] = useState<{ key: number; waiting: boolean } | null>(null);
   const mobileRevealedFor = useRef<number | null>(null);
+  const mobileRevealCount = useRef(0);
   const hasTasks = ganttTasks.length > 0;
   useEffect(() => {
     if (!isMobile || selectedMilestone === null || !hasTasks || mobileRevealedFor.current === selectedMilestone) return;
@@ -361,7 +363,8 @@ export function GanttView({
       setMobileReveal(null);
       return;
     }
-    const key = selectedMilestone;
+    mobileRevealCount.current += 1;
+    const key = mobileRevealCount.current;
     setMobileReveal({ key, waiting: true });
     // 待つのをやめるのは、この処理がもう一度走っても取り消さない（取り消すと、伸ばす前の形のまま止まる）
     void afterTransition().then(() => setMobileReveal((cur) => (cur?.key === key ? { key, waiting: false } : cur)));

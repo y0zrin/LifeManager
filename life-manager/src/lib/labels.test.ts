@@ -1,6 +1,6 @@
-// UT-44・UT-45・UT-64（1.1 単体テスト仕様書）: 画面に出すラベルと、付けたラベルが付いたかの見分け（#268）。カードのラベルと状態の選択肢（#311）
+// UT-44・UT-45・UT-64・UT-109（1.1 単体テスト仕様書）: 画面に出すラベルと、付けたラベルが付いたかの見分け（#268）。カードのラベルと状態の選択肢（#311）
 import { describe, expect, it } from "vitest";
-import { CARD_STATUS_TARGETS, GITHUB_DEFAULT_LABELS, cardLabels, labelsApplied, statusChoices, visibleLabels } from "./labels";
+import { CARD_STATUS_TARGETS, GITHUB_DEFAULT_LABELS, cardLabels, labelsApplied, statusChoices, visibleLabels, writeDenied } from "./labels";
 
 const label = (name: string) => ({ name, color: "ededed" });
 
@@ -27,6 +27,21 @@ describe("labelsApplied", () => {
     expect(labelsApplied(["状態:進行中"], [label("状態:未整理")])).toBe(false);
     expect(labelsApplied(["状態:進行中", "優先:高"], [label("状態:進行中")])).toBe(false);
     expect(labelsApplied([], [label("状態:未整理")])).toBe(false);
+  });
+});
+
+describe("writeDenied", () => {
+  it("書き込む権限がなくて断られた 403 は、そうだとする（GitHub App とトークンのどちらも）", () => {
+    expect(writeDenied('HTTP 403 Forbidden: {"message":"Resource not accessible by integration","status":"403"}')).toBe(true);
+    expect(writeDenied(new Error('HTTP 403 Forbidden: {"message":"Resource not accessible by personal access token"}'))).toBe(true);
+  });
+
+  it("レート制限の 403 と、403 でないエラーは、ちがうとする", () => {
+    expect(writeDenied('HTTP 403 Forbidden: {"message":"API rate limit exceeded for user ID 1."}')).toBe(false);
+    expect(writeDenied('HTTP 403 Forbidden: {"message":"You have triggered an abuse detection mechanism."}')).toBe(false);
+    expect(writeDenied("HTTP 404 Not Found")).toBe(false);
+    expect(writeDenied("HTTP 401 Unauthorized")).toBe(false);
+    expect(writeDenied("error sending request")).toBe(false);
   });
 });
 

@@ -10,7 +10,7 @@ import { adjustSummary, isSameRepo, issueApiUrl, parseIssueApiUrl } from "../../
 import type { IssueTemplate } from "../../lib/issueTemplates";
 import { isPending, PENDING_NOTE, type MakeEventNotice, type RepoScope } from "./shared";
 import { isSectionLabel } from "../../lib/section";
-import { labelsApplied } from "../../lib/labels";
+import { labelsApplied, writeDenied } from "../../lib/labels";
 import { tr } from "../../lib/i18n";
 
 /** Issue の操作に要る、ほかのフックのもの */
@@ -453,6 +453,13 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
         await reloadAll();
       }
     } catch (e) {
+      // 書き込む権限がなくて断られたときは、GitHub の英語の文ではなく、わけを出す（L-14・7-19）
+      if (writeDenied(e)) {
+        setStatus(updates.labels
+          ? tr("ラベルを変えられませんでした（このリポジトリに書き込む権限がありません）")
+          : tr("{issueRef} を変えられませんでした（このリポジトリに書き込む権限がありません）", { issueRef: issueRef(n) }));
+        return;
+      }
       setStatus(tr("エラー: ") + e);
     }
   }

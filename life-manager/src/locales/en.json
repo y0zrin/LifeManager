@@ -2215,6 +2215,7 @@
  "ラベルの名前は 50 字までです（今は {length} 字）": "Label names can be up to 50 characters (now {length})",
  "ラベルを付ける…": "Add label…",
  "ラベルを変えられませんでした（このリポジトリに書き込む権限がありません）": "Couldn't change the labels (you don't have write access to this repository)",
+ "{issueRef} を変えられませんでした（このリポジトリに書き込む権限がありません）": "Couldn't change {issueRef} (you don't have write access to this repository)",
  "ラベル一括作成": "Create labels in bulk",
  "ランナーの登録": "register a runner",
  "ランナーを登録する画面を開く": "Open the runner registration page",

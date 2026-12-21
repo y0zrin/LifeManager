@@ -29,6 +29,13 @@ export function labelsApplied(requested: string[], returned: { name: string }[])
   return want.size === got.size && [...want].every((name) => got.has(name));
 }
 
+/** GitHub が、書き込む権限がないので断ったか（HTTP 403。レート制限の 403 は除く。7-19）。
+ *  共同作業者でない人が公開のリポジトリに書いたときなどは、捨てずにこのエラーにする */
+export function writeDenied(error: unknown): boolean {
+  const message = String(error);
+  return message.includes("HTTP 403") && !/rate limit|abuse/i.test(message);
+}
+
 /** カードの状態の選択で、移れる状態（ボードで決めた区画のうち、カードから選ぶもの） */
 export const CARD_STATUS_TARGETS = ["状態:未整理", "状態:進行中", "状態:ブロック", "状態:いつか"] as const;
 

@@ -137,7 +137,7 @@
  "8 日以上": "8 days or more",
  "90 日": "90 days",
  "<!doctype html>\n<meta charset=\"utf-8\">\n<title>Life Manager マニュアル</title>\n<script>location.replace({0});</script>\n": "<!doctype html>\n<meta charset=\"utf-8\">\n<title>Life Manager Manual</title>\n<script>location.replace({0});</script>\n",
- "<0>#</0>番号<1>その Issue を探す</1>": "<0>#</0>number<1>Find that Issue</1>",
+ "<0>#</0>番号<1>その Issue を開く</1>": "<0>#</0>number<1>Open that Issue</1>",
  "<0>1. 見た目</0><1>2. GitHub にログイン</1><2>3. 使い方を選ぶ</2><3>4. 準備する</3>": "<0>1. Look</0><1>2. Sign in to GitHub</1><2>3. Choose how to use it</2><3>4. Set up</3>",
  "<0>1</0><1>GitHub でトークンを作る</1>": "<0>1</0><1>Create a token on GitHub</1>",
  "<0>1</0>作業を選ぶ": "<0>1</0>Choose a task",

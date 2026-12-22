@@ -27,7 +27,8 @@ import {
 import { Avatar } from "../common/Avatar";
 import { groupHeading, inCategory, SECTION_PREFIX } from "../../lib/section";
 import { addedCategories } from "../../lib/labelCategory";
-import { tr, trx, jaOf } from "../../lib/i18n";
+import { tr, trx } from "../../lib/i18n";
+import { isLoadError } from "../../lib/statusLine";
 import { followMeAssignees } from "../../lib/project";
 import { followAssignee, rememberAssignee, startAssignee } from "../../lib/assigneeMemory";
 
@@ -656,7 +657,7 @@ export function DashboardView({
           </Fragment>
         ))
       )}
-      {filteredIssues.length === 0 && status && (jaOf(status).includes("見つかりません") || jaOf(status).includes("認証エラー") || jaOf(status).includes("アクセス拒否")) ? (
+      {filteredIssues.length === 0 && status && isLoadError(status) ? (
         <div className="error-message">
           <p className="error-message__title">⚠️ {status}</p>
           <p className="error-message__detail">{tr("設定画面でリポジトリやトークンを確認してください。")}</p>

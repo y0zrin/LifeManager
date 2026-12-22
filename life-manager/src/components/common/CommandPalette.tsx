@@ -7,11 +7,13 @@ interface CommandPaletteProps {
   issues: GitHubIssue[];
   onCreateMemo: (text: string, theme: string) => Promise<void>;
   onFilterChange: (label: string) => void;
+  /** 「#43」: その番号のタスク（かプルリク）を開く。閉じたものも（7-25） */
+  onOpenNumber: (n: number) => void;
   setStatus: (s: string) => void;
   onClose: () => void;
 }
 
-export function CommandPalette({ issues, onCreateMemo, onFilterChange, setStatus, onClose }: CommandPaletteProps) {
+export function CommandPalette({ issues, onCreateMemo, onFilterChange, onOpenNumber, setStatus, onClose }: CommandPaletteProps) {
   const [input, setInput] = useState("");
 
   async function handleSubmit() {
@@ -29,11 +31,7 @@ export function CommandPalette({ issues, onCreateMemo, onFilterChange, setStatus
       }
     } else if (text.startsWith("#")) {
       const num = parseInt(text.substring(1));
-      if (!isNaN(num)) {
-        const found = issues.find((i) => i.number === num);
-        if (found) setStatus(`#${num}: ${found.title}`);
-        else setStatus(tr("#{num} が見つかりません", { num }));
-      }
+      if (num > 0) onOpenNumber(num);
     } else if (text.startsWith("@")) {
       onFilterChange(text.substring(1));
     } else {
@@ -60,7 +58,7 @@ export function CommandPalette({ issues, onCreateMemo, onFilterChange, setStatus
         {/* 打てるもの（頭の文字で切り替わる） */}
         <ul className="palette-hints">
           <li>{trx("<0>m</0> テキスト<1>メモにする</1>", undefined, [<kbd />, <span />])}</li>
-          <li>{trx("<0>#</0>番号<1>その Issue を探す</1>", undefined, [<kbd />, <span />])}</li>
+          <li>{trx("<0>#</0>番号<1>その Issue を開く</1>", undefined, [<kbd />, <span />])}</li>
           <li>{trx("<0>@</0>ラベル名<1>そのラベルのタスクを表示する</1>", undefined, [<kbd />, <span />])}</li>
           <li>{trx("ことば<0>題名と本文から探す</0>", undefined, [<span />])}</li>
         </ul>

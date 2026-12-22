@@ -301,6 +301,14 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
     setClosedIssues((prev) => mergeIssueList(prev, closed));
   }, [owner, repo]);
 
+  /** 番号のタスクを、閉じたものも含めて探す。手元の一覧になければ、GitHub から読み直して探す（仲間が作ったばかりのもの。7-25） */
+  async function findIssue(n: number): Promise<GitHubIssue | null> {
+    const here = [...issues, ...closedIssues].find((i) => i.number === n);
+    if (here) return here;
+    const { open, closed } = JSON.parse(await invoke<string>("refresh_issues", { owner, repo })) as { open: GitHubIssue[]; closed: GitHubIssue[] };
+    return [...open, ...closed].find((i) => i.number === n) ?? null;
+  }
+
   /**
    * プルリクのマージで GitHub が閉じた Issue の、状態のラベルを外す（7-26）。
    * 閉じるのは GitHub がするので、閉じ終わるのを待ってから外す（10 秒待っても閉じなければ、何もしない）
@@ -649,7 +657,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
 
   return {
     issues, closedIssues,
-    loadIssues, loadClosedIssues, reloadCached, refreshRemote, clear,
+    loadIssues, loadClosedIssues, reloadCached, refreshRemote, findIssue, clear,
     closeIssue, reopenIssue, clearStatusAfterMerge, promoteIssue, changeIssueStatus, assignToMe, createIssue, createMemo, updateIssue, updateIssueBody,
     retrySending, discardSending,
     ensureEstimateLabel, setEstimate,

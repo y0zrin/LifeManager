@@ -28,7 +28,8 @@ import { Avatar } from "../common/Avatar";
 import { groupHeading, inCategory, SECTION_PREFIX } from "../../lib/section";
 import { addedCategories } from "../../lib/labelCategory";
 import { tr, trx, jaOf } from "../../lib/i18n";
-import { followMeAssignees, followMeFilter } from "../../lib/project";
+import { followMeAssignees } from "../../lib/project";
+import { followAssignee, rememberAssignee, startAssignee } from "../../lib/assigneeMemory";
 
 /** 並び・まとめ方・カード／表は、次に開いたときも同じにする */
 const SORT_STORE = "task-list-sort";
@@ -97,6 +98,8 @@ function bulkMessage(action: BulkAction, n: number): string {
 }
 
 interface DashboardViewProps {
+  /** 今のプロジェクト（owner/repo。選んだ担当者を、プロジェクトごとに覚える） */
+  project: string;
   /** この人の担当で開く（オーバービューのメンバーの今から。#246）。使ったら onAssigneeRequestHandled */
   assigneeRequest?: { login: string; at: number } | null;
   onAssigneeRequestHandled?: () => void;
@@ -158,7 +161,7 @@ function loadSplit(): number {
 }
 
 export function DashboardView({
-  issues, closedIssues, labels, milestones, collaborators, currentUser, filters, onFiltersChange,
+  project, issues, closedIssues, labels, milestones, collaborators, currentUser, filters, onFiltersChange,
   onClose, onReopen, onPromote, onStatusChange, onUpdateIssue, onListTemplates, onAddTemplates,
   onCreateIssue, onRefresh, onSelectIssue, onAddReminder, savedViews, onSaveViews, stateOrder, onEnsureEstimateLabel, status,
   splitCapable = false, onSplitChange, selectedIssue = null, detail, assigneeRequest = null, onAssigneeRequestHandled,
@@ -191,14 +194,19 @@ export function DashboardView({
   useEffect(() => {
     setIssueMilestone(undefined);
   }, [milestones]);
-  const [assigneeFilter, setAssigneeFilter] = useState(currentUser || "");
+  const [assigneeFilter, setAssigneeFilter] = useState(() => startAssignee(project, currentUser || ""));
+  // 自分で選んだときは覚えて、ほかの画面から戻ったときもそのままにする（7-24）
+  const chooseAssignee = (login: string) => {
+    rememberAssignee(project, login, currentUser || "");
+    setAssigneeFilter(login);
+  };
   // 自分の名前が変わったら（プロジェクトを切り替えた・名前を読み終えた）、前の自分を指していた絞り込みと作る欄の担当を、今の自分にする（6-3 #357）
   const meBefore = useRef(currentUser);
   useEffect(() => {
     const before = meBefore.current;
     meBefore.current = currentUser;
     if (before === currentUser) return;
-    setAssigneeFilter((f) => followMeFilter(f, before, currentUser));
+    setAssigneeFilter((f) => followAssignee(project, f, before || "", currentUser || ""));
     setIssueAssignees((a) => followMeAssignees(a, before, currentUser));
   }, [currentUser]);
   // オーバービューのメンバーの今で人を押したとき: その人の担当の、開いているタスク（#246）
@@ -511,7 +519,7 @@ export function DashboardView({
   /** 保存した見方を当てる（「自分」は開いた人に読み替える） */
   function applyView(v: SavedView) {
     onFiltersChange(v.filters);
-    setAssigneeFilter(v.assignee === ME ? currentUser : v.assignee);
+    chooseAssignee(v.assignee === ME ? currentUser : v.assignee);
     setMilestoneFilter(v.milestone ?? null);
     setStateFilter(v.state);
     changeSort(v.sort);
@@ -527,7 +535,7 @@ export function DashboardView({
     filters,
     onFiltersChange,
     assignee: assigneeFilter,
-    onAssigneeChange: setAssigneeFilter,
+    onAssigneeChange: chooseAssignee,
     currentUser,
     collaborators,
     milestone: milestoneFilter,

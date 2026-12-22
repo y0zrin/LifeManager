@@ -71,6 +71,7 @@ import { TeamWork } from "./components/views/TeamWork";
 import { closeTopLayer } from "./lib/back";
 import { pullDetail } from "./lib/pulls";
 import { MOVE_GRACE, isMissing, staysOnMove } from "./lib/statusLine";
+import { PhoneStatus } from "./components/common/PhoneStatus";
 import { ThemePicker, markThemeChosen, needsThemeChoice } from "./components/common/ThemePicker";
 import { applyTheme, type Theme } from "./lib/theme";
 import { InsightsView } from "./components/views/InsightsView";
@@ -1850,6 +1851,9 @@ function App() {
           onNotify={git.notify}
         />
       )}
+
+      {/* 操作の結果とエラー（スマホ。PC では上のバーに出る） */}
+      {isMobile && <PhoneStatus status={gh.status} no={gh.statusNo} />}
 
       {/* 戻るボタンをメニューで押したとき（スマホ） */}
       {exitHint && <div className="back-toast" role="status">{tr("もう一度押すと終わります")}</div>}

@@ -7132,6 +7132,13 @@ button:hover {
   font-size: var(--font-xs);
 }
 
+/* 付箋はどのテーマでも明るい色なので、字は暗い色に決める（暗いテーマの字の色だと読めない。7-33） */
+.btn-sm.bd-move {
+  border-color: #3b303f59;
+  background: #ffffff66;
+  color: #3b303f;
+}
+
 /* スマホ: 右上の「移動」に、付箋の題名がかからないように */
 .bd-slot:has(> .bd-move) .bd-nt {
   padding-right: 42px;
@@ -12694,6 +12701,37 @@ html.stage-still .desk-buncho::after {
   font-size: var(--font-sm);
   pointer-events: auto;
   animation: rise-in var(--dur-base) var(--ease-out);
+}
+
+/* スマホ: 操作の結果とエラー（メモのボタンと、完了の知らせの上） */
+.phone-status {
+  position: fixed;
+  right: var(--space-md);
+  bottom: calc(var(--edge-bottom) + var(--fab-gap) + var(--fab-size) + var(--space-md));
+  left: var(--space-md);
+  z-index: 190;
+  max-height: 32vh;
+  overflow-y: auto;
+}
+
+/* メモの窓を開いているあいだは出さない（窓に重なる。メモの結果は、窓の中に出る） */
+.app-shell:has(.memo-pop) .phone-status {
+  display: none;
+}
+
+/* × は指で押すので、大きくする */
+.phone-status .git-notice-close {
+  top: 0;
+  right: 0;
+  width: 40px;
+  height: 100%;
+  min-height: 0;
+  max-height: 44px;
+  line-height: 1;
+}
+
+.phone-status .git-notice-text {
+  padding-right: 14px;
 }
 
 .git-notice--error {

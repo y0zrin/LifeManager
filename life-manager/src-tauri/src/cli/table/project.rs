@@ -321,7 +321,13 @@ async fn migrate(args: Args) -> Result<Reply, Fail> {
     // 移している途中で止まっても、同じコマンドをもう一度実行すると続きから進む
     let done = parse(&crate::local_migrate(Host::headless(on_event), Default::default(), name.clone(), owner.clone(), repo.clone()).await.map_err(explain)?)?;
     let full = format!("{}/{}", owner, repo);
-    Ok(Reply::json(json!({ "repo": full, "from": format!("_local/{}", name), "tasks": done["tasks"] })).text(&full).note(format!("「{}」を {} へ移しました（タスク {} 件）", name, full, done["tasks"])))
+    let mut reply = Reply::json(json!({ "repo": full, "from": format!("_local/{}", name), "tasks": done["tasks"], "kept": done["kept"] })).text(&full);
+    reply = reply.note(format!("「{}」を {} へ移しました（タスク {} 件）", name, full, done["tasks"]));
+    let kept: Vec<&str> = done["kept"].as_array().into_iter().flatten().filter_map(|k| k.as_str()).collect();
+    if !kept.is_empty() {
+        reply = reply.note(format!("移した先にもうあったので、送らなかった設定: {}", kept.join("・")));
+    }
+    Ok(reply)
 }
 
 #[cfg(test)]

@@ -29,9 +29,12 @@ pub fn hold_or(name: &str, busy: &str) -> Result<Option<File>, String> {
 pub fn name_of(kind: &str, path: &Path) -> String {
     let full = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()).display().to_string();
     let full = if cfg!(windows) { full.to_lowercase() } else { full };
-    // FNV-1a（アプリとコマンドのどちらで計算しても同じ値になる）
-    let hash = full.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
-    return format!("{}-{:016x}", kind, hash);
+    return format!("{}-{:016x}", kind, hash(&full));
+}
+
+/// 文から作る短い値（FNV-1a。アプリのバージョンが違っても同じ値になる）
+pub fn hash(text: &str) -> u64 {
+    return text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
 }
 
 #[cfg(test)]

@@ -197,7 +197,7 @@ async fn local_migrate(
             let _ = set_discord_webhook(owner.clone(), repo.clone(), url);
         }
     }
-    return Ok(serde_json::json!({ "owner": owner, "repo": repo, "tasks": progress.tasks.len() }).to_string());
+    return Ok(serde_json::json!({ "owner": owner, "repo": repo, "tasks": progress.tasks.len(), "kept": progress.kept }).to_string());
 }
 
 /// ローカルのプロジェクトを一覧（なければ足す）と、作業フォルダ（_local/名前）に入れる

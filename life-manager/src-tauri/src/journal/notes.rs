@@ -82,6 +82,18 @@ pub fn build(note: &str, plan: &[Item]) -> String {
     format!("{}{}{}\n{}", text, if text.is_empty() { "" } else { "\n\n" }, PLAN_HEAD, list.join("\n"))
 }
 
+/// 同じ人の同じ日の、2 つのノートをつなぐ（GitHub へ移すとき、移した先にもうあったとき）。もう入っていれば None
+pub fn join(first: &str, second: &str) -> Option<String> {
+    let ((note, plan), (more, more_plan)) = (split(first), split(second));
+    let new: Vec<Item> = more_plan.into_iter().filter(|p| !plan.iter().any(|x| x.number == p.number)).collect();
+    let add = if note.contains(&more) { String::new() } else { more };
+    if add.is_empty() && new.is_empty() {
+        return None;
+    }
+    let note = [note, add].into_iter().filter(|n| !n.is_empty()).collect::<Vec<_>>().join("\n\n");
+    Some(build(&note, &[plan, new].concat()))
+}
+
 /// 「2026-10-02（金）」
 fn day_label(date: &str) -> String {
     match NaiveDate::parse_from_str(date, "%Y-%m-%d") {
@@ -207,6 +219,16 @@ mod tests {
             assert_eq!(json!(day.markdown().split('\n').collect::<Vec<_>>()), c["journal"], "{}", c["name"]);
             assert_eq!(json!(day.report().split('\n').collect::<Vec<_>>()), c["report"], "{}", c["name"]);
         }
+    }
+
+    #[test]
+    fn joins_two_notes_of_the_same_day() {
+        let a = "朝\n\n## 明日の予定\n- [#1] 走る";
+        let b = "夜\n\n## 明日の予定\n- [#1] 走る\n- [#2] 跳ぶ\n";
+        let joined = join(a, b).unwrap();
+        assert_eq!(joined, "朝\n\n夜\n\n## 明日の予定\n- [#1] 走る\n- [#2] 跳ぶ");
+        assert_eq!(join(&joined, b), None);
+        assert_eq!(join("", "夜").as_deref(), Some("夜"));
     }
 
     #[test]

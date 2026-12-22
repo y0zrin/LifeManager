@@ -109,7 +109,7 @@ interface DashboardViewProps {
   filters: LabelFilters;
   onFiltersChange: (filters: LabelFilters) => void;
   onClose: (n: number) => Promise<void> | void;
-  onReopen: (n: number) => Promise<void> | void;
+  onReopen: (n: number, undo?: boolean) => Promise<void> | void;
   onPromote: (n: number) => void;
   onStatusChange: (n: number, status: string) => Promise<void> | void;
   /** ラベル・マイルストーン・担当をまとめて変えるときに使う */
@@ -580,7 +580,7 @@ export function DashboardView({
     if (action.kind === "close" && done > 0) {
       celebrateDone(tr("{done} 件", { done }), undefined, undefined, () => {
         void (async () => {
-          for (const n of closedNow) await onReopen(n);
+          for (const n of closedNow) await onReopen(n, true);
         })();
       });
     }

@@ -149,8 +149,11 @@ async fn run(command: Command, json: bool) -> Result<(), String> {
         }
         Command::Close { repo, number, reason } => {
             let (client, login) = client().await?;
+            // 状態のラベルは、アプリで閉じるときと同じく、同じ書き込みで外す（7-26）
+            let current = parse_json(&client.get_issue(&repo.owner, &repo.name, number).await.map_err(|e| payload::describe_error(&e))?)?;
+            let labels = payload::labels_on_close(&current);
             let updated = client
-                .update_issue(&repo.owner, &repo.name, number, None, None, Some("closed".into()), None, None, None, Some(reason.api().into()), None)
+                .update_issue(&repo.owner, &repo.name, number, None, None, Some("closed".into()), labels, None, None, Some(reason.api().into()), None)
                 .await
                 .map_err(|e| payload::describe_error(&e))?;
             let issue = parse_json(&updated)?;

@@ -33,7 +33,8 @@ export function IssueCard({
 }: {
   issue: GitHubIssue;
   onClose: (n: number) => Promise<void> | void;
-  onReopen: (n: number) => Promise<void> | void;
+  /** 開き直す（undo は、閉じた知らせの「元に戻す」。閉じる前の状態に戻す） */
+  onReopen: (n: number, undo?: boolean) => Promise<void> | void;
   onPromote: (n: number) => void;
   onStatusChange: (n: number, status: string) => void;
   onSelect?: (n: number) => void;
@@ -70,7 +71,7 @@ export function IssueCard({
       setLeaving("none");
       const done = closing.current;
       closing.current = null;
-      if (done) void done.then(() => onReopen(issue.number));
+      if (done) void done.then(() => onReopen(issue.number, true));
     };
     celebrateDone(`#${issue.number}`, button, undefined, undo);
     if (!motionOn()) {

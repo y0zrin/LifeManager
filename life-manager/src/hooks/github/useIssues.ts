@@ -10,7 +10,7 @@ import { adjustSummary, isSameRepo, issueApiUrl, parseIssueApiUrl } from "../../
 import type { IssueTemplate } from "../../lib/issueTemplates";
 import { isPending, PENDING_NOTE, type MakeEventNotice, type RepoScope } from "./shared";
 import { isSectionLabel } from "../../lib/section";
-import { hasUnlistedLabel, labelsApplied, writeDenied } from "../../lib/labels";
+import { hasUnlistedLabel, labelsApplied, labelsOnClose, labelsOnReopen, writeDenied } from "../../lib/labels";
 import { tr } from "../../lib/i18n";
 
 /** Issue の操作に要る、ほかのフックのもの */
@@ -36,6 +36,8 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
   const [closedIssues, setClosedIssues] = useState<GitHubIssue[]>([]);
   // いま閉じたもの（完了の知らせの「元に戻す」は、閉じる前の画面から呼ばれるので、閉じたあとの一覧がまだ見えない。#232）
   const justClosed = useRef(new Map<number, GitHubIssue>());
+  // 閉じるときに外した状態（「元に戻す」で付け直す。7-26）
+  const statusBefore = useRef(new Map<number, string[]>());
 
   // --- ロード ---
 
@@ -100,7 +102,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
 
   // --- Issue操作 ---
 
-  /** Issue を閉じる。reason で閉じ方（完了・予定なし・重複）を選べる。重複なら、元の Issue も渡す */
+  /** Issue を閉じる。状態のラベルは、同じ書き込みで外す（7-26）。reason で閉じ方（完了・予定なし・重複）を選べる。重複なら、元の Issue も渡す */
   async function closeIssue(n: number, reason?: CloseReason, duplicateOf?: GitHubIssue) {
     try {
       const closedIssue = issues.find((i) => i.number === n);
@@ -109,9 +111,10 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
         throw new Error(tr("元の Issue がまだ GitHub にないので、重複として閉じられません"));
       }
       const how = reason === "not_planned" ? "を予定なしとして閉じました" : reason === "duplicate" ? `を ${issueRef(duplicateOf!.number)} の重複として閉じました` : "を完了";
+      const { labels: rest, status } = labelsOnClose((closedIssue?.labels ?? []).map((l) => l.name));
       const result = await invokeWrite("update_issue", {
         owner, repo, issueNumber: n,
-        title: null, body: null, issueState: "closed", labels: null, milestone: null, assignees: null,
+        title: null, body: null, issueState: "closed", labels: rest, milestone: null, assignees: null,
         stateReason: reason ?? null,
         duplicateIssueId: reason === "duplicate" ? duplicateOf!.id : null,
         notice: eventNotice("issue_closed", `✅ {issue} ${issueTitle} ${how}`),
@@ -128,7 +131,8 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       // 楽観的更新: openから除去し、closedに追加（副作用をupdater外に分離）
       setIssues((prev) => prev.filter((i) => i.number !== n));
       if (closedIssue) {
-        const nowClosed: GitHubIssue = { ...closedIssue, state: "closed", state_reason: reason ?? "completed", closed_at: new Date().toISOString() };
+        statusBefore.current.set(n, status);
+        const nowClosed: GitHubIssue = { ...closedIssue, labels: rest ? closedIssue.labels.filter((l) => rest.includes(l.name)) : closedIssue.labels, state: "closed", state_reason: reason ?? "completed", closed_at: new Date().toISOString() };
         setClosedIssues((prev) => [nowClosed, ...prev]);
         justClosed.current.set(n, nowClosed);
       }
@@ -139,14 +143,16 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
     }
   }
 
-  async function reopenIssue(n: number) {
+  /** 開き直す。状態は「未整理」になる。undo（閉じた知らせの「元に戻す」）なら、閉じる前の状態に戻す（7-26） */
+  async function reopenIssue(n: number, undo = false) {
     try {
       const reopenedIssue = closedIssues.find((i) => i.number === n) ?? justClosed.current.get(n);
       justClosed.current.delete(n);
       const issueTitle = reopenedIssue?.title || issueRef(n);
+      const names = reopenedIssue ? labelsOnReopen(reopenedIssue.labels.map((l) => l.name), undo ? statusBefore.current.get(n) : undefined) : null;
       const result = await invokeWrite("update_issue", {
         owner, repo, issueNumber: n,
-        title: null, body: null, issueState: "open", labels: null, milestone: null, assignees: null,
+        title: null, body: null, issueState: "open", labels: names, milestone: null, assignees: null,
         notice: eventNotice("issue_reopened", `🔄 {issue} ${issueTitle} を再開`),
       });
       const pending = isPending(result);
@@ -154,8 +160,10 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       // 楽観的更新: closedから除去し、openに追加（副作用をupdater外に分離）
       setClosedIssues((prev) => prev.filter((i) => i.number !== n));
       if (reopenedIssue) {
-        setIssues((prev) => [{ ...reopenedIssue, state: "open", closed_at: null }, ...prev.filter((i) => i.number !== n)]);
+        const shown = names?.map((name) => reopenedIssue.labels.find((l) => l.name === name) ?? labels.find((l) => l.name === name) ?? { name, color: "cccccc" });
+        setIssues((prev) => [{ ...reopenedIssue, labels: shown ?? reopenedIssue.labels, state: "open", closed_at: null }, ...prev.filter((i) => i.number !== n)]);
       }
+      if (names) checkLabelsApplied(result, names);
       adjustParentOf(reopenedIssue, -1);
     } catch (e) {
       setStatus(tr("エラー: ") + e);
@@ -292,6 +300,35 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
     });
     setClosedIssues((prev) => mergeIssueList(prev, closed));
   }, [owner, repo]);
+
+  /**
+   * プルリクのマージで GitHub が閉じた Issue の、状態のラベルを外す（7-26）。
+   * 閉じるのは GitHub がするので、閉じ終わるのを待ってから外す（10 秒待っても閉じなければ、何もしない）
+   */
+  async function clearStatusAfterMerge(numbers: number[]) {
+    const from = `${owner}/${repo}`;
+    let left = numbers;
+    try {
+      for (let k = 0; left.length > 0 && k < 5; k++) {
+        await new Promise((done) => window.setTimeout(done, 2000));
+        if (repoNow.current !== from) return; // 待っているあいだに、ほかのプロジェクトへ切り替えた
+        const { closed } = JSON.parse(await invoke<string>("refresh_issues", { owner, repo })) as { closed: GitHubIssue[] };
+        for (const issue of closed.filter((i) => left.includes(i.number))) {
+          left = left.filter((n) => n !== issue.number);
+          const { labels: rest } = labelsOnClose(issue.labels.map((l) => l.name));
+          if (!rest) continue;
+          await invokeWrite("update_issue", {
+            owner, repo, issueNumber: issue.number,
+            title: null, body: null, issueState: null, labels: rest, milestone: null, assignees: null,
+          });
+        }
+      }
+      await refreshRemote();
+    } catch (e) {
+      // 外せなくても、マージはできている（閉じたタスクは、アプリの中では「完了」と出る）
+      console.error(e);
+    }
+  }
 
   /** 仮の Issue（ラベルの色・マイルストーンは、今わかっているもので） */
   function placeholder(n: number, send: Send): GitHubIssue {
@@ -613,7 +650,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
   return {
     issues, closedIssues,
     loadIssues, loadClosedIssues, reloadCached, refreshRemote, clear,
-    closeIssue, reopenIssue, promoteIssue, changeIssueStatus, assignToMe, createIssue, createMemo, updateIssue, updateIssueBody,
+    closeIssue, reopenIssue, clearStatusAfterMerge, promoteIssue, changeIssueStatus, assignToMe, createIssue, createMemo, updateIssue, updateIssueBody,
     retrySending, discardSending,
     ensureEstimateLabel, setEstimate,
     listComments, createComment,

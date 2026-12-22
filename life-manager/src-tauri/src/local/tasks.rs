@@ -418,6 +418,7 @@ fn what_changed<'a>(before: &'a Task, after: &'a Task) -> Vec<Done<'a>> {
     }
     let (old, new) = (before.labels(), after.labels());
     let status_changed = new.iter().any(|l| l.starts_with(STATUS_PREFIX) && !old.contains(l));
+    let closing = !before.is_closed() && after.is_closed();
     for label in after.list_ref("labels") {
         if !old.iter().any(|o| o == label) {
             match label.strip_prefix(STATUS_PREFIX) {
@@ -427,8 +428,8 @@ fn what_changed<'a>(before: &'a Task, after: &'a Task) -> Vec<Done<'a>> {
         }
     }
     for label in before.list_ref("labels") {
-        // 状態の付け替えは「状態を 〜 に」だけにする
-        if !new.iter().any(|x| x == label) && !(status_changed && label.starts_with(STATUS_PREFIX)) {
+        // 状態の付け替えは「状態を 〜 に」だけにする。閉じるときは状態も外すので、「閉じた」だけにする（7-26）
+        if !new.iter().any(|x| x == label) && !((status_changed || closing) && label.starts_with(STATUS_PREFIX)) {
             done.push(Done::TaskUnlabeled(n, label));
         }
     }
@@ -696,6 +697,21 @@ mod tests {
         assert!(!text.contains('\r'));
         assert!(create(&p, "  ", "", vec![], None, None).is_err());
         assert!(create(&p, "x", "", vec![], Some(9), None).unwrap_err().contains("マイルストーン"));
+    }
+
+    // UT-115: 閉じるときに状態を外しても、記録の題は「閉じた」だけ。ほかのラベルを外したことは書く（7-26）
+    #[test]
+    fn closing_says_only_closed() {
+        let task = |state: &str, labels: &str| {
+            let (fields, body) = front::parse(&format!("---\ntitle: ジャンプ\nstate: {}\nlabels: [{}]\n---\n", state, labels)).unwrap();
+            Task { number: 1, fields, body }
+        };
+        let says = |a: &Task, b: &Task| what_changed(a, b).iter().map(record::says).collect::<Vec<_>>();
+        let doing = task("open", "状態:進行中, 優先:高");
+        assert_eq!(says(&doing, &task("closed", "優先:高")), vec!["#1 を閉じた"]);
+        assert_eq!(says(&doing, &task("closed", "")), vec!["#1 を閉じた", "#1 から 優先:高 を外した"]);
+        assert_eq!(says(&doing, &task("open", "優先:高")), vec!["#1 から 状態:進行中 を外した"]);
+        assert_eq!(says(&task("closed", "優先:高"), &task("open", "優先:高, 状態:未整理")), vec!["#1 を開き直した", "#1 の状態を 未整理 に"]);
     }
 
     // UT-09: 題名・本文・状態・ラベル・担当・マイルストーン・閉じ方・重複の先を変えられる。閉じたら closed_at、開き直したら消える

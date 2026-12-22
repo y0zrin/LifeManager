@@ -36,6 +36,14 @@ pub fn task_labels(kind: Option<&str>, labels: &[String]) -> Vec<String> {
     out
 }
 
+/// タスクを閉じるときに送るラベル: アプリで閉じるときと同じく、状態のラベルを外したもの（7-26）。
+/// 状態が付いていなければ None（ラベルは送らない）
+pub fn labels_on_close(issue: &Value) -> Option<Vec<String>> {
+    let names: Vec<String> = issue["labels"].as_array().into_iter().flatten().filter_map(|l| l["name"].as_str().map(String::from)).collect();
+    let rest: Vec<String> = names.iter().filter(|n| !n.starts_with("状態:")).cloned().collect();
+    (rest.len() < names.len()).then_some(rest)
+}
+
 /// 指定したマイルストーンの番号。名前が一致するもの（閉じたものも）を先に探し、なければ数字を番号として探す
 pub fn find_milestone(milestones: &[Value], wanted: &str) -> Result<u32, String> {
     let number_of = |m: &Value| m["number"].as_u64().map(|n| n as u32);
@@ -102,6 +110,16 @@ pub fn describe_error(err: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    // UT-115（1.1 単体テスト仕様書）: 閉じるときに、状態のラベルだけを外す（7-26）
+    #[test]
+    fn drops_the_status_label_on_close() {
+        let issue = |names: &[&str]| json!({ "labels": names.iter().map(|n| json!({ "name": n })).collect::<Vec<_>>() });
+        assert_eq!(labels_on_close(&issue(&["種別:バグ", "状態:進行中", "優先:高"])), Some(vec!["種別:バグ".to_string(), "優先:高".to_string()]));
+        assert_eq!(labels_on_close(&issue(&["状態:進行中"])), Some(vec![]));
+        assert_eq!(labels_on_close(&issue(&["種別:バグ"])), None);
+        assert_eq!(labels_on_close(&json!({})), None);
+    }
 
     // UT-59（1.1 単体テスト仕様書）: 本文は字を変えずに送る（#308）
     #[test]

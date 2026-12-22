@@ -10991,6 +10991,8 @@ html.stage-still .desk-buncho::after {
 .task-split-list {
   flex: none;
   min-width: 260px;
+  /* 完了にしたカードは、右へずれながら消える。はみ出した分に、横のスクロールバーを付けない（7-35） */
+  overflow-x: hidden;
   overflow-y: auto;
   padding: var(--space-sm) var(--space-sm) var(--space-lg) 0;
 }

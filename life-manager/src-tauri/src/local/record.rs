@@ -23,6 +23,7 @@ const FALLBACK_NAME: &str = "Life Manager";
 const FALLBACK_EMAIL: &str = "lifemanager@localhost";
 
 struct Pending {
+    project: LocalProject,
     messages: Vec<String>,
     due: Instant,
 }
@@ -127,7 +128,7 @@ pub fn note(project: &LocalProject, what: &str) {
         p.due = due;
         return;
     }
-    pending.insert(project.data.clone(), Pending { messages: vec![what.to_string()], due });
+    pending.insert(project.data.clone(), Pending { project: project.clone(), messages: vec![what.to_string()], due });
     let project = project.clone();
     std::thread::spawn(move || wait_and_commit(project));
 }
@@ -145,13 +146,30 @@ fn wait_and_commit(project: LocalProject) {
         }
         std::thread::sleep(left);
     }
+    commit_pending(&project);
+}
+
+/// まだ記録していない分を、待たずに全部コミットする（コマンドが終わるとき。終わると、3 秒待つスレッドも止まるので）
+pub fn flush() {
+    flush_in(|_| true);
+}
+
+fn flush_in(pick: impl Fn(&Path) -> bool) {
+    let waiting: Vec<LocalProject> = PENDING.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(k, _)| pick(k)).map(|(_, p)| p.project.clone()).collect();
+    for project in waiting {
+        ensure_exclude(&project.root);
+        commit_pending(&project);
+    }
+}
+
+fn commit_pending(project: &LocalProject) {
     // 鍵を取ってから「何をしたか」を受け取る（書いている途中のものは、書き終わってからいっしょにコミットする）
     project.locked(|| {
         let messages = PENDING.lock().unwrap_or_else(|e| e.into_inner()).remove(&project.data).map(|p| p.messages).unwrap_or_default();
         if messages.is_empty() {
             return;
         }
-        if let Err(e) = commit(&project, &message(&messages)) {
+        if let Err(e) = commit(project, &message(&messages)) {
             eprintln!("データのフォルダをコミットできませんでした（記録しないで続けます）: {}", e);
         }
     });
@@ -409,5 +427,27 @@ mod tests {
         // 作品の git からは見えない
         assert_eq!(log(&work), strings(&["作品の最初"]));
         assert_eq!(runner::run(&work, &["status", "--porcelain"]).unwrap().output.trim(), "");
+    }
+
+    // UT-143（1.1 単体テスト仕様書）: コマンドは、終わる前にまとめて記録する。コマンドで開いても、アプリが書いたばかりの分を
+    // 「記録していなかった変更」にしない（変更 23）
+    #[test]
+    fn the_command_records_before_it_ends() {
+        let s = Scratch::new("flush");
+        let work = s.root.join("work");
+        LocalProject::create(&work, "game", "y0zrin").unwrap();
+        let data = work.join(DATA_DIR);
+        crate::local::PREPARED.lock().unwrap_or_else(|e| e.into_inner()).remove(&data);
+        fs::create_dir_all(data.join("tasks/1")).unwrap();
+        fs::write(data.join("tasks/1/task.md"), "---\n---\n").unwrap();
+        let project = LocalProject::open_beside_app(&work, "game").unwrap();
+        assert_eq!(log(&data), strings(&[CREATED_PROJECT]));
+
+        for what in ["#2 を作った", "#2 にコメントした"] {
+            project.locked(|| note(&project, what));
+        }
+        flush_in(|p| p == data); // ほかのテストの分は触らない
+        assert_eq!(log(&data), strings(&["#2 を作った、#2 にコメントした", CREATED_PROJECT]));
+        assert!(!PENDING.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&data));
     }
 }

@@ -69,6 +69,7 @@ fn run(spec: &spec::Spec, args: spec::Args, json: bool) -> i32 {
         Err(e) => return finish(Fail::Failed(format!("始められませんでした: {}", e))),
     };
     let result = runtime.block_on((spec.run)(args));
+    crate::local::record::flush();
     // アプリの処理は、つながらないと送信待ちに並べて成功を返す。コマンドは終わると送信待ちが消えるので、失敗にする
     if crate::offline::unsent() {
         return finish(Fail::Failed(
@@ -148,7 +149,7 @@ mod tests {
         assert!(missing.len() <= LEFT, "コマンドの表にない処理: {:?}", missing);
     }
 
-    const LEFT: usize = 124;
+    const LEFT: usize = 111;
 
     // UT-135: 表の中が食い違っていない（名前が重ならない・分野の説明がある・書き込むコマンドが読むだけになっていない）
     #[test]

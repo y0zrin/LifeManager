@@ -16,6 +16,8 @@ pub trait Outside: Send + Sync {
     fn notify_os(&self, title: &str, body: &str) -> Result<(), String>;
     /// アプリのデータフォルダ（写しと送信待ちの置き場）。None なら、写しをファイルに残さない
     fn data_dir(&self) -> Result<Option<PathBuf>, String>;
+    /// アプリの画面から呼んだか（false はコマンド）
+    fn is_app(&self) -> bool;
 }
 
 /// 処理の関数に渡す「外側」
@@ -27,10 +29,14 @@ impl Host {
         return Host(Arc::new(AppOutside(handle)));
     }
 
-    /// 画面なし（コマンド）。知らせは出さず、写しもファイルに残さない。
+    /// 画面なし（コマンド）。画面への知らせは on_event に渡し、写しもファイルに残さない。
     /// アプリと同じファイルを 2 つのプロセスで書くと、送信待ちが消えることがあるので、アプリの置き場には触らない
-    pub fn headless() -> Host {
-        return Host(Arc::new(Headless));
+    pub fn headless(on_event: fn(&str, &Value)) -> Host {
+        return Host(Arc::new(Headless(on_event)));
+    }
+
+    pub fn is_app(&self) -> bool {
+        return self.0.is_app();
     }
 
     pub fn emit(&self, event: &str, payload: Value) {
@@ -61,12 +67,18 @@ impl Outside for AppOutside {
     fn data_dir(&self) -> Result<Option<PathBuf>, String> {
         return self.0.path().app_data_dir().map(Some).map_err(|e| e.to_string());
     }
+
+    fn is_app(&self) -> bool {
+        return true;
+    }
 }
 
-struct Headless;
+struct Headless(fn(&str, &Value));
 
 impl Outside for Headless {
-    fn emit(&self, _event: &str, _payload: Value) {}
+    fn emit(&self, event: &str, payload: Value) {
+        (self.0)(event, &payload);
+    }
 
     fn notify_os(&self, _title: &str, _body: &str) -> Result<(), String> {
         return Ok(());
@@ -74,6 +86,10 @@ impl Outside for Headless {
 
     fn data_dir(&self) -> Result<Option<PathBuf>, String> {
         return Ok(None);
+    }
+
+    fn is_app(&self) -> bool {
+        return false;
     }
 }
 

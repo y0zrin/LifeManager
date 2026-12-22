@@ -162,6 +162,14 @@ impl LocalProject {
         return Ok(project);
     }
 
+    /// コマンド（lifemanager）で開く。片付けと、残っていた変更の記録はしない
+    /// （アプリが書いたばかりで、まだ記録していないものを「記録していなかった変更」にしてしまうため。どちらもアプリが開くときにする）
+    pub fn open_beside_app(root: &Path, name: &str) -> Result<LocalProject, String> {
+        let project = LocalProject::at(root, name);
+        PREPARED.lock().unwrap_or_else(|e| e.into_inner()).insert(project.data.clone());
+        return LocalProject::open(root, name);
+    }
+
     /// 新しく作る（作品のフォルダに .lifemanager/ を作る）。使う人は person（初めは git の user.name。default_person）
     pub fn create(root: &Path, name: &str, person: &str) -> Result<LocalProject, String> {
         std::fs::create_dir_all(root).map_err(|e| format!("{}: {}", root.display(), e))?;
@@ -233,6 +241,8 @@ impl LocalProject {
     pub fn locked<R>(&self, f: impl FnOnce() -> R) -> R {
         let lock = lock_of(&self.data);
         let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        // アプリとコマンドの間でも 1 つずつ
+        let _other = crate::process_lock::hold(&crate::process_lock::name_of("local", &self.root));
         return f();
     }
 

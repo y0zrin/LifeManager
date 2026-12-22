@@ -24,6 +24,22 @@ pub fn account_session() -> Result<Session, Fail> {
     crate::tokens::default_token().map(|t| Session::with(crate::github::client::GitHubClient::following_default(t))).ok_or_else(|| NOT_LOGGED_IN.into())
 }
 
+/// アプリの処理が画面に出す知らせのうち、時間のかかる処理の進みを標準エラー出力に出す
+pub fn on_event(event: &str, payload: &Value) {
+    if event == "migrate-progress" {
+        let step = match payload["step"].as_str().unwrap_or("") {
+            "labels" => "ラベル",
+            "milestones" => "マイルストーン",
+            "tasks" => "タスク",
+            "numbers" => "番号の書き換え",
+            "links" => "親子と閉じ方",
+            "files" => "日誌と設定",
+            other => other,
+        };
+        eprintln!("{} {}/{}", step, payload["done"], payload["total"]);
+    }
+}
+
 pub struct Project {
     pub host: Host,
     pub session: Session,
@@ -40,7 +56,7 @@ impl Project {
             // アプリと同じ選び方（プロジェクト専用のトークン → いつものログイン）
             crate::client_for(&owner, &repo).map(Session::with).ok_or(NOT_LOGGED_IN)?
         };
-        Ok(Project { host: Host::headless(), session, owner, repo })
+        Ok(Project { host: Host::headless(on_event), session, owner, repo })
     }
 
     pub fn full(&self) -> String {

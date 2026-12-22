@@ -6917,9 +6917,26 @@ button:hover {
 
 .bd-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   margin-bottom: 12px;
+}
+
+/* 板が狭いときは、見積もりの合計を次の行に置く。板の名前は縮めない（7-37） */
+.bd-head .bd-title {
+  flex: none;
+  max-width: 100%;
+}
+
+.bd-head .est-sum {
+  min-width: 0;
+  white-space: normal;
+}
+
+/* 板の地の色はテーマの画面の色と違うので、合計と同じ色にする */
+.bd-head .est-sum-missing {
+  color: inherit;
 }
 
 .bd-notes {

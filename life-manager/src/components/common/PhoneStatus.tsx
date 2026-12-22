@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CELEBRATE_EVENT, type CelebrateDetail } from "../../lib/celebrate";
-import { isLoadError, phoneNotice } from "../../lib/statusLine";
+import { isLoadError, phoneNotice, repeatsDone } from "../../lib/statusLine";
 import { tr } from "../../lib/i18n";
 
 /** 終わった操作の結果を出しておく長さ */
@@ -21,6 +21,8 @@ interface PhoneStatusProps {
 export function PhoneStatus({ status, no }: PhoneStatusProps) {
   const [shown, setShown] = useState<{ text: string; kind: "done" | "error" } | null>(null);
   const quietUntil = useRef(0);
+  // 完了の知らせを出したタスク（「#57」）。続けて完了にすると、結果の文は、次のタスクの知らせのあとに来る
+  const celebrated = useRef(new Set<string>());
   const last = useRef("");
 
   useEffect(() => {
@@ -29,7 +31,9 @@ export function PhoneStatus({ status, no }: PhoneStatusProps) {
     // 一覧を読めないあいだは、読み直すたびに同じエラーが来る。閉じたあとに、同じ文をまた出さない
     if (repeated && isLoadError(status)) return;
     const kind = phoneNotice(status);
-    if (!kind || (kind === "done" && Date.now() < quietUntil.current)) {
+    const said = [...celebrated.current].find((label) => repeatsDone(status, label));
+    if (said) celebrated.current.delete(said);
+    if (!kind || said || (kind === "done" && Date.now() < quietUntil.current)) {
       setShown(null);
       return;
     }
@@ -42,7 +46,9 @@ export function PhoneStatus({ status, no }: PhoneStatusProps) {
   // タスクを完了にしたときは、完了の知らせが出るので、結果の文は重ねない
   useEffect(() => {
     function onDone(e: Event) {
-      if ((e as CustomEvent<CelebrateDetail>).detail.kind !== "done") return;
+      const detail = (e as CustomEvent<CelebrateDetail>).detail;
+      if (detail.kind !== "done") return;
+      celebrated.current.add(detail.label);
       quietUntil.current = Date.now() + SAME_OP_MS;
       setShown((prev) => (prev?.kind === "done" ? null : prev));
     }

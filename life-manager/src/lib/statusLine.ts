@@ -31,6 +31,11 @@ export function phoneNotice(status: string): "done" | "error" | null {
   return FAILED.test(own(jaOf(status))) || FAILED.test(own(status)) ? "error" : "done";
 }
 
+/** 完了の知らせ（label のタスク「#57」を完了しました）と、同じことを言うだけの結果の文か。文は GitHub への書き込みのあとに来る（7-36） */
+export function repeatsDone(status: string, label: string): boolean {
+  return status === `${label} ${tr("完了")}`;
+}
+
 /** 番号のタスク・プルリクが、GitHub に見つからなかったエラーか。プルリクを読む処理は、404 を日本語の文にして返す（7-32） */
 export function isMissing(error: unknown): boolean {
   const ja = jaOf(String(error));

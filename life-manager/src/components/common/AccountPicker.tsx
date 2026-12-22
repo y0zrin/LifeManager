@@ -8,7 +8,7 @@ import { THIS_DEVICE, isMobile } from "../../lib/platform";
 import { tr, trx } from "../../lib/i18n";
 
 interface AccountPickerProps {
-  /** 今のアカウント */
+  /** 今のアカウント。ローカルのプロジェクトを開いているときは空（ログインの鍵を確かめて出す。鍵がなければ「今のアカウント」は出さない。7-21） */
   login: string;
   /** 今のアカウントで使うリポジトリの数（一覧にある数） */
   currentProjects: number;
@@ -55,6 +55,8 @@ export function AccountPicker({ login, currentProjects, startup, onSwitch, onAdd
   const [busy, setBusy] = useState<string | null>(null);
   const [forgetting, setForgetting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // ログインの鍵を確かめ終わった
+  const [checked, setChecked] = useState(false);
   const clock = useClock();
   const host = usePortalHost();
   const quest = document.documentElement.dataset.theme === "quest";
@@ -63,29 +65,35 @@ export function AccountPicker({ login, currentProjects, startup, onSwitch, onAdd
     setAccounts(await listAccounts().catch(() => []));
   }, []);
   useEffect(() => {
-    checkToken({ repos: [] }).then(setReport).catch(() => {});
+    checkToken({ repos: [] }).then(setReport).catch(() => {}).finally(() => setChecked(true));
     load();
   }, [load]);
+
+  const currentLogin = report?.login ?? login;
+  // 今のアカウントがあるか、まだ分からない（分かるまでは押せない。並びが変わって、ほかの人を選んでしまわないように）
+  const waiting = !currentLogin && !checked;
+  // 閉じられる: メニューから出したとき・起動したときでもアカウントがないとき（ローカルのプロジェクトをそのまま使う）
+  const closable = !startup || (!currentLogin && checked);
 
   const people = useMemo<Person[]>(() => {
     const expiry = report ? expiryOf(report) : null;
     const date = expiry ? expiry.date.split("/").slice(1).join("/") : "";
     const current: Person = {
       kind: "current",
-      login: report?.login ?? login,
+      login: currentLogin,
       avatar: report?.avatar_url ?? null,
       projects: currentProjects,
       expiry: expiry ? (expiry.days < 0 ? tr("期限 {date}（切れています）", { date }) : tr("期限 {date}", { date })) : null,
     };
     const saved: Person[] = (accounts ?? []).map((a) => ({ kind: "saved", login: a.login, avatar: a.avatar_url, projects: a.projects.length }));
-    return [current, ...saved, { kind: "add" }];
-  }, [report, accounts, login, currentProjects]);
+    return [...(currentLogin ? [current] : []), ...saved, { kind: "add" }];
+  }, [report, accounts, currentLogin, currentProjects]);
 
   const focused = people[Math.min(index, people.length - 1)];
 
   const activate = useCallback(
     async (p: Person) => {
-      if (busy) return;
+      if (busy || waiting) return;
       setError(null);
       if (p.kind === "current") {
         onClose();
@@ -106,7 +114,7 @@ export function AccountPicker({ login, currentProjects, startup, onSwitch, onAdd
         setBusy(null);
       }
     },
-    [busy, onAdd, onClose, onSwitch, report, switchBlocked],
+    [busy, waiting, onAdd, onClose, onSwitch, report, switchBlocked],
   );
 
   // ← → で選ぶ・Enter で決める・Esc で閉じる（起動したときは、今のアカウントで始める）
@@ -158,7 +166,7 @@ export function AccountPicker({ login, currentProjects, startup, onSwitch, onAdd
         <span>Life Manager</span>
         <span className="picker-grow" />
         <span className="picker-clock">{clock}</span>
-        {!startup && (
+        {closable && (
           <button type="button" className="picker-close" onClick={onClose} aria-label={tr("閉じる")} title={tr("閉じる（Esc）")}>×</button>
         )}
       </div>
@@ -170,7 +178,7 @@ export function AccountPicker({ login, currentProjects, startup, onSwitch, onAdd
           return (
             <button key={key} type="button" role="option" aria-selected={on}
               className={`picker-person${on ? " on" : ""}${p.kind === "add" ? " picker-person-add" : ""}`}
-              onMouseEnter={() => setIndex(i)} onFocus={() => setIndex(i)} onClick={() => activate(p)} disabled={!!busy}>
+              onMouseEnter={() => setIndex(i)} onFocus={() => setIndex(i)} onClick={() => activate(p)} disabled={!!busy || waiting}>
               {p.kind === "add" ? (
                 <span className="picker-face" aria-hidden="true">＋</span>
               ) : p.avatar ? (
@@ -199,7 +207,7 @@ export function AccountPicker({ login, currentProjects, startup, onSwitch, onAdd
       {!isMobile && (<div className="picker-hint" aria-hidden="true">
         <span>{trx("<0>← →</0>選ぶ", undefined, [<b />])}</span>
         <span><b>Enter</b>{focused.kind === "current" ? tr("はじめる") : focused.kind === "add" ? tr("追加する") : tr("切り替える")}</span>
-        {!startup && <span>{trx("<0>Esc</0>閉じる", undefined, [<b />])}</span>}
+        {closable && <span>{trx("<0>Esc</0>閉じる", undefined, [<b />])}</span>}
       </div>)}
       {focused.kind === "saved" && (
         forgetting === focused.login ? (

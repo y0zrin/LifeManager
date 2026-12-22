@@ -25,6 +25,9 @@ interface SetupViewProps {
   resume?: boolean;
   /** 別のアカウントを足しているところ（足す前のアカウントの名前）。上に「やめる（…に戻る）」を出す */
   adding?: string | null;
+  /** アカウントがないままローカルのプロジェクトを開いていて、ログインの画面を出した（そのプロジェクトの名前）。上に「…に戻る」を出す */
+  fromLocal?: string | null;
+  onBackToLocal?: () => void;
   /** この PC にしまってあるアカウントに戻る（足すのをやめた・ほかのアカウントで続ける） */
   onRestoreAccount?: (login: string) => Promise<void>;
   /** ログインできた。前にこの PC で使っていたアカウントで、そのまま続けられるなら true（セットアップはここで終わる） */
@@ -71,7 +74,7 @@ type Signup = "none" | "opened" | "login";
  * 招待を受ける: 自分の GitHub の名前を大きく出す。招待はメール（か招待のページ）で受け、使えるようになったらアプリが気づいて
  * 「このリポジトリではじめる」を出す。どの道も、最後のボタンでそのままはじめる
  */
-export function SetupView({ onDone, resume = false, adding = null, onRestoreAccount, onLoggedIn, onLook, onLocalDone }: SetupViewProps) {
+export function SetupView({ onDone, resume = false, adding = null, fromLocal = null, onBackToLocal, onRestoreAccount, onLoggedIn, onLook, onLocalDone }: SetupViewProps) {
   const [step, setStep] = useState(0);
   const [path, setPath] = useState<Path | null>(null);
   const [clientId, setClientId] = useState<string | null>(null);
@@ -111,8 +114,9 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
   const [local, setLocal] = useState(false);
 
   useEffect(() => {
-    // セットアップの途中という印（使うリポジトリを選ぶ前に閉じても、次は続きから）
-    markSetupPending(true);
+    // セットアップの途中という印（使うリポジトリを選ぶ前に閉じても、次は続きから）。
+    // ローカルのプロジェクトから来たときは付けない（閉じたら、次もそのプロジェクトを開く）
+    if (!fromLocal) markSetupPending(true);
     authClientId()
       .then(setClientId)
       .catch(() => setClientId(""));
@@ -443,6 +447,13 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
           </div>
         )}
 
+        {/* ローカルのプロジェクトからログインの画面を出したとき: やめて、そのプロジェクトに戻る */}
+        {fromLocal && onBackToLocal && (
+          <button type="button" className="btn-sm" onClick={onBackToLocal}>
+            {tr("← 「{name}」に戻る", { name: fromLocal })}
+          </button>
+        )}
+
         {/* この PC にしまってあるアカウント（足している途中で閉じた・ログアウトしたあとなど）に戻れる */}
         {step === 0 && !local && !adding && onRestoreAccount && savedAccounts.length > 0 && (
           <div className="setup-saved">
@@ -519,7 +530,7 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
                     </button>
                   </div>
                 </div>
-                {onLocalDone && !adding && !isMobile && (
+                {onLocalDone && !adding && !fromLocal && !isMobile && (
                   <button type="button" className="btn-sm setup-local" onClick={() => setLocal(true)}
                     title={tr("GitHub のアカウントがなくても、タスク・ボード・ガント・日誌と、この PC の git を使えます。あとから GitHub へ移せます")}>
                     {tr("📁 GitHub なしで使う（この PC だけ）")}

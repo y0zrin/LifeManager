@@ -529,6 +529,7 @@
  "{0}ができません。消されたか、見る権限がないため見つかりません": "Error while {0}: not found. It was deleted, or you don't have permission to see it",
  "{0}ができませんでした: {1}": "Error while {0}: {1}",
  "{0}ができません（権限がありません）: {1}": "No permission for {0}: {1}",
+ "{0}のジャーナルが見つかりません。先に生成してください。": "Journal for {0} not found. Generate it first.",
  "{0}の一覧を読めませんでした": "Couldn't read the {0} list",
  "{0}の保存": "the changes to {0}",
  "{0}の日誌が GitHub にありません": "The journal for {0} isn't on GitHub",

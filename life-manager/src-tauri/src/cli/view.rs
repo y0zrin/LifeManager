@@ -52,6 +52,7 @@ pub fn issue(i: &Value) -> Value {
         "start": read["start"],
         "due": if read["due"].is_null() { json!(milestone_due) } else { read["due"].clone() },
         "depends": read["depends"],
+        "related": marks::related(body),
         "progress": read["progress"],
         "parent": number_in_url(i["parent_issue_url"].as_str()),
         "sub_issues": if sub["total"].as_u64().unwrap_or(0) > 0 { json!({ "total": sub["total"], "completed": sub["completed"] }) } else { Value::Null },
@@ -85,13 +86,23 @@ pub fn comment(c: &Value) -> Value {
     json!({ "id": c["id"], "author": c["user"]["login"], "created_at": c["created_at"], "body": c["body"], "url": c["html_url"] })
 }
 
+/// マイルストーンの説明の「開始: YYYY-MM-DD」の行なら、その日付
+pub fn start_line(line: &str) -> Option<&str> {
+    let date = line.trim().strip_prefix("開始")?.trim_start_matches([':', '：']).trim();
+    chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok().filter(|_| date.len() == 10).map(|_| date)
+}
+
 pub fn milestone(m: &Value) -> Value {
+    let description = m["description"].as_str().unwrap_or("");
+    let text: Vec<&str> = description.lines().filter(|l| start_line(l).is_none()).collect();
+    let text = text.join("\n").trim().to_string();
     compact(json!({
         "number": m["number"],
         "title": m["title"],
         "state": m["state"],
         "due": m["due_on"].as_str().map(|d| d.chars().take(10).collect::<String>()),
-        "description": m["description"].as_str().filter(|d| !d.is_empty()),
+        "start": description.lines().find_map(start_line),
+        "description": Some(text).filter(|t| !t.is_empty()),
         "open_issues": m["open_issues"],
         "closed_issues": m["closed_issues"],
         "closed_at": m["closed_at"],

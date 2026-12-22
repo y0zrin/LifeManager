@@ -18,14 +18,12 @@ pub fn read_body(bytes: Vec<u8>) -> Result<String, String> {
     })
 }
 
-/// タスクに付けるラベル。アプリでタスクを作成するときと同じく、種別のラベルがなければ「種別:イシュー」
-/// （kind を指定したら「種別:{kind}」）を、状態のラベルがなければ「状態:未整理」を付ける。同じラベルは 1 つにする
-pub fn task_labels(kind: Option<&str>, labels: &[String]) -> Vec<String> {
+/// タスクに付けるラベル。アプリでタスクを作成するときと同じく、種別のラベルがなければ「種別:イシュー」を、
+/// 状態のラベルがなければ「状態:未整理」を付ける。同じラベルは 1 つにする
+pub fn task_labels(labels: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    match kind {
-        Some(k) => out.push(format!("種別:{}", k)),
-        None if !labels.iter().any(|l| l.starts_with("種別:")) => out.push("種別:イシュー".into()),
-        None => {}
+    if !labels.iter().any(|l| l.starts_with("種別:")) {
+        out.push("種別:イシュー".into());
     }
     out.extend(labels.iter().cloned());
     if !out.iter().any(|l| l.starts_with("状態:")) {
@@ -158,11 +156,11 @@ mod tests {
     #[test]
     fn adds_the_labels_the_app_adds() {
         let s = |v: &[&str]| v.iter().map(|l| l.to_string()).collect::<Vec<_>>();
-        assert_eq!(task_labels(None, &[]), s(&["種別:イシュー", "状態:未整理"]));
-        assert_eq!(task_labels(Some("バグ"), &s(&["優先:高"])), s(&["種別:バグ", "優先:高", "状態:未整理"]));
-        assert_eq!(task_labels(None, &s(&["種別:メモ", "状態:進行中"])), s(&["種別:メモ", "状態:進行中"]));
-        assert_eq!(task_labels(None, &s(&["状態:進行中"])), s(&["種別:イシュー", "状態:進行中"]));
-        assert_eq!(task_labels(None, &s(&["種別:イシュー", "見積:4時間", "見積:4時間"])), s(&["種別:イシュー", "見積:4時間", "状態:未整理"]));
+        assert_eq!(task_labels(&[]), s(&["種別:イシュー", "状態:未整理"]));
+        assert_eq!(task_labels(&s(&["種別:バグ", "優先:高"])), s(&["種別:バグ", "優先:高", "状態:未整理"]));
+        assert_eq!(task_labels(&s(&["種別:メモ", "状態:進行中"])), s(&["種別:メモ", "状態:進行中"]));
+        assert_eq!(task_labels(&s(&["状態:進行中"])), s(&["種別:イシュー", "状態:進行中"]));
+        assert_eq!(task_labels(&s(&["種別:イシュー", "見積:4時間", "見積:4時間"])), s(&["種別:イシュー", "見積:4時間", "状態:未整理"]));
     }
 
     // UT-61: マイルストーンは名前（閉じたものも）か番号で

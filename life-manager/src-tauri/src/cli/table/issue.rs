@@ -1,14 +1,12 @@
 //! タスク（GitHub の Issue。ローカルのみのプロジェクトでは、そのタスク）
+use crate::cli::change::{self, DEPENDS, DUE, ESTIMATE, MILESTONE, PARENT, PRIORITY, PROGRESS, RELATED, SECTION, START, STATUS, TYPE};
 use crate::cli::project::{body_of, list, parse, Project};
 use crate::cli::spec::{flag, many, one, required, usage, Args, Danger, Fail, Opt, Reply, Spec, BODY, BODY_FILE, REPO};
 use crate::cli::{payload, view};
 use crate::marks;
 use serde_json::{json, Value};
 
-const TYPE: Opt = one("--type", "種別", "種別（イシュー・バグ・メモ・ルーチン）");
-const LABEL: Opt = many("--label", "ラベル", "ラベル（lifemanager label list にある名前）");
 const ASSIGNEE: Opt = many("--assignee", "名前", "担当者（@me は自分）");
-const MILESTONE: Opt = one("--milestone", "名前か番号", "マイルストーン");
 
 pub const TABLE: &[Spec] = &[
     Spec {
@@ -19,7 +17,7 @@ pub const TABLE: &[Spec] = &[
             REPO,
             one("--state", "open|closed|all", "開いているもの（省略したとき）・閉じたもの・全部"),
             one("--search", "文字", "題か本文に入っている文字（番号でもよい）"),
-            TYPE,
+            one("--type", "種別", "種別（イシュー・バグ・メモ・ルーチン）"),
             one("--status", "状態", "状態（未整理・未着手・進行中 など）"),
             one("--priority", "高|中|低", "優先度"),
             one("--section", "セクション", "セクション（プログラマー など）"),
@@ -39,7 +37,7 @@ pub const TABLE: &[Spec] = &[
         name: "issue show",
         words: &["番号"],
         about: "タスクの中身（本文・子のタスク）を表示する",
-        opts: &[REPO, flag("--comments", "コメントも表示する")],
+        opts: &[REPO, flag("--comments", "コメントも表示する"), flag("--related", "関連のタスクを、ほかのタスクの側に書いてあるものも探して表示する")],
         danger: Danger::Read,
         covers: &["list_comments", "list_sub_issues"],
         run: |a| Box::pin(show(a)),
@@ -57,7 +55,27 @@ pub const TABLE: &[Spec] = &[
         name: "issue create",
         words: &[],
         about: "タスクを作成する（種別を省略するとイシュー、状態を省略すると未整理になる）",
-        opts: &[REPO, required("--title", "題", "タスクの題"), BODY, BODY_FILE, TYPE, LABEL, ASSIGNEE, MILESTONE],
+        opts: &[
+            REPO,
+            required("--title", "題", "タスクの題"),
+            BODY,
+            BODY_FILE,
+            one("--template", "ファイル名", "テンプレートの題の頭・ラベル・本文を使う（lifemanager template list で表示する）"),
+            TYPE,
+            STATUS,
+            PRIORITY,
+            SECTION,
+            ESTIMATE,
+            many("--label", "ラベル", "ほかのラベル（lifemanager label list にある名前）"),
+            ASSIGNEE,
+            MILESTONE,
+            START,
+            DUE,
+            DEPENDS,
+            RELATED,
+            PROGRESS,
+            PARENT,
+        ],
         danger: Danger::Write,
         covers: &["create_issue"],
         run: |a| Box::pin(create(a)),
@@ -72,13 +90,66 @@ pub const TABLE: &[Spec] = &[
         run: |a| Box::pin(comment(a)),
     },
     Spec {
-        name: "issue close",
-        words: &["番号"],
-        about: "タスクを閉じる",
-        opts: &[REPO, one("--reason", "completed|not-planned", "完了（省略したとき）か、予定なし")],
+        name: "issue edit",
+        words: &["番号…"],
+        about: "タスクを変更する（指定した項目だけが変わる。番号を並べると、全部に同じ変更をする）",
+        opts: &[
+            REPO,
+            one("--title", "題", "タスクの題"),
+            one("--body", "本文", "本文を書き直す（日程・先行などは、そのまま残る）"),
+            BODY_FILE,
+            TYPE,
+            STATUS,
+            PRIORITY,
+            SECTION,
+            ESTIMATE,
+            many("--add-label", "ラベル", "ラベルを追加する（lifemanager label list にある名前）"),
+            many("--remove-label", "ラベル", "ラベルを外す"),
+            many("--assignee", "名前", "担当者を書き直す（@me は自分、none で全員外す）"),
+            many("--add-assignee", "名前", "担当者を追加する"),
+            many("--remove-assignee", "名前", "担当者を外す"),
+            MILESTONE,
+            START,
+            DUE,
+            DEPENDS,
+            RELATED,
+            PROGRESS,
+            PARENT,
+        ],
         danger: Danger::Write,
-        covers: &["update_issue"],
+        covers: &["update_issue", "add_sub_issue", "remove_sub_issue"],
+        run: |a| Box::pin(edit(a)),
+    },
+    Spec {
+        name: "issue check",
+        words: &["番号", "項目…"],
+        about: "本文のチェック（- [ ]）を付ける。項目は、書いてある文の始めの部分で指定する",
+        opts: &[REPO, flag("--off", "チェックを外す")],
+        danger: Danger::Write,
+        covers: &[],
+        run: |a| Box::pin(check(a)),
+    },
+    Spec {
+        name: "issue close",
+        words: &["番号…"],
+        about: "タスクを閉じる",
+        opts: &[
+            REPO,
+            one("--reason", "completed|not-planned|duplicate", "完了（省略したとき）・予定なし・重複"),
+            one("--of", "番号", "重複の元のタスク（--reason duplicate のとき）"),
+        ],
+        danger: Danger::Write,
+        covers: &[],
         run: |a| Box::pin(close(a)),
+    },
+    Spec {
+        name: "issue reopen",
+        words: &["番号…"],
+        about: "閉じたタスクを開き直す（状態は未整理になる）",
+        opts: &[REPO],
+        danger: Danger::Write,
+        covers: &[],
+        run: |a| Box::pin(reopen(a)),
     },
 ];
 
@@ -200,6 +271,18 @@ async fn show(args: Args) -> Result<Reply, Fail> {
         }
         out["children"] = Value::Array(children);
     }
+    if args.has("--related") {
+        let (h, s, o, r) = p.parts();
+        let all = list(&crate::list_issues(h, s, o, r, Some("all".into()), Some(false)).await.map_err(explain)?)?;
+        let mine = marks::related(raw["body"].as_str().unwrap_or(""));
+        let linked = |i: &&Value| i["number"].as_i64().is_some_and(|n| n != number && (mine.contains(&n) || marks::related(i["body"].as_str().unwrap_or("")).contains(&number)));
+        let related: Vec<Value> = all.iter().filter(linked).map(view::issue).collect();
+        text.push_str("\n関連のタスク:\n");
+        for r in &related {
+            text.push_str(&format!("  {}\n", view::issue_line(r)));
+        }
+        out["related_issues"] = Value::Array(related);
+    }
     if args.has("--comments") {
         let (h, s, o, r) = p.parts();
         let comments: Vec<Value> = list(&crate::list_comments(h, s, o, r, number).await.map_err(explain)?)?.iter().map(view::comment).collect();
@@ -219,21 +302,85 @@ async fn history(args: Args) -> Result<Reply, Fail> {
     Ok(Reply::json(Value::Array(got["events"].as_array().into_iter().flatten().filter_map(view::event).collect())))
 }
 
-/// 担当者の @me を、ログインしているアカウントにする
-async fn assignees_of(p: &Project, args: &Args) -> Result<Vec<String>, Fail> {
-    let mut out = Vec::new();
-    for a in args.all("--assignee") {
-        out.push(if a == "@me" { p.login().await.map_err(explain)? } else { a });
-    }
-    Ok(out)
-}
-
 /// マイルストーンの名前か番号から、番号を決める
-async fn milestone_of(p: &Project, wanted: &str) -> Result<i64, Fail> {
+pub async fn milestone_of(p: &Project, wanted: &str) -> Result<i64, Fail> {
     let (h, s, o, r) = p.parts();
     let mut all = list(&crate::list_milestones(h.clone(), s.clone(), o.clone(), r.clone()).await.map_err(explain)?)?;
     all.extend(list(&crate::list_closed_milestones(h, s, o, r).await.map_err(explain)?)?);
     Ok(payload::find_milestone(&all, wanted)? as i64)
+}
+
+/// --milestone の番号（none は 0 ＝ 外す）
+async fn milestone_opt(p: &Project, args: &Args) -> Result<Option<i64>, Fail> {
+    match args.get("--milestone") {
+        None => Ok(None),
+        Some(m) if m == "none" => Ok(Some(0)),
+        Some(m) => milestone_of(p, &m).await.map(Some),
+    }
+}
+
+/// 自分の名前（担当者のオプションに @me があるときだけ読む）
+async fn me_of(p: &Project, args: &Args) -> Result<String, Fail> {
+    let asked = ["--assignee", "--add-assignee", "--remove-assignee"].iter().any(|o| args.all(o).iter().any(|a| a == "@me"));
+    if asked {
+        p.login().await.map_err(|e| explain(e).into())
+    } else {
+        Ok(String::new())
+    }
+}
+
+/// 見積もりに単位がないときの単位（リポジトリの設定。なければポイント）
+async fn unit_of(p: &Project, args: &Args) -> Result<String, Fail> {
+    if args.get("--estimate").is_none_or(|v| v == "none" || marks::estimate_label(&v, "").is_some_and(|l| !l.ends_with("pt"))) {
+        return Ok("pt".into());
+    }
+    let (h, s, o, r) = p.parts();
+    let config = parse(&crate::get_estimate_config(h, s, o, r).await.map_err(explain)?)?;
+    Ok(config["unit"].as_str().unwrap_or("pt").to_string())
+}
+
+/// 付けるラベルが、リポジトリにあるかを確認する。見積もりのラベルは、アプリと同じ色で先に作る
+async fn check_labels(p: &Project, wanted: &[String]) -> Result<(), Fail> {
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    let (h, s, o, r) = p.parts();
+    let existing: Vec<String> = list(&crate::list_labels(h.clone(), s.clone(), o.clone(), r.clone()).await.map_err(explain)?)?.iter().filter_map(|l| view::text(l, "name")).collect();
+    let mut unknown = change::unknown_labels(wanted, &existing, &[]);
+    if unknown.iter().any(|l| l.starts_with("状態:")) {
+        // ボードで追加した状態は、まだだれも使っていないと、ラベルがない
+        let board = parse(&crate::get_board_config(h.clone(), s.clone(), o.clone(), r.clone()).await.map_err(explain)?)?;
+        unknown = change::unknown_labels(&unknown, &existing, &view::names(&board, "columns", "key"));
+    }
+    if !unknown.is_empty() {
+        return Err(format!(
+            "リポジトリにないラベルです: {}（一覧は lifemanager label list、新しく作るときは lifemanager label create）",
+            unknown.join("・")
+        )
+        .into());
+    }
+    for l in wanted.iter().filter(|l| marks::estimate(l).is_some() && !existing.contains(l)) {
+        // 作れなくても、付けるときに GitHub が作る（色が付かないだけ）
+        let _ = crate::create_label(h.clone(), s.clone(), o.clone(), r.clone(), l.clone(), "39C5CF".into(), "見積もり".into()).await;
+    }
+    Ok(())
+}
+
+/// 親を付け替える（none なら外す）。current は今の親
+async fn set_parent(p: &Project, args: &Args, number: i64, current: Option<i64>) -> Result<(), Fail> {
+    let Some(wanted) = args.get("--parent") else { return Ok(()) };
+    let (h, s, o, r) = p.parts();
+    if wanted == "none" {
+        if let Some(parent) = current {
+            crate::remove_sub_issue(h, s, o, r, parent, number).await.map_err(explain)?;
+        }
+        return Ok(());
+    }
+    let parent = crate::cli::spec::number_of(&wanted)?;
+    if Some(parent) != current {
+        crate::add_sub_issue(h, s, o, r, parent, number, Some(true)).await.map_err(explain)?;
+    }
+    Ok(())
 }
 
 /// 書き込みの結果（だれが・どこに・何番）
@@ -246,29 +393,128 @@ async fn written(p: &Project, number: &Value, url: &Value, extra: Value) -> Resu
     Ok(Reply::json(json).text(format!("#{}{}", number, url)))
 }
 
+/// 付かなかったものがあれば、案内を付ける
+fn with_dropped(reply: Reply, dropped: &[String]) -> Reply {
+    if dropped.is_empty() {
+        return reply;
+    }
+    reply.note(format!("注意: GitHub は {} を付けませんでした。リポジトリに書き込む権限と、担当者がリポジトリのメンバーかを確認してください", dropped.join("・")))
+}
+
+/// 番号ごとに実行して、結果をまとめる（1 つならその結果、2 つ以上なら並び）。途中で失敗したら、終わった番号も伝える
+async fn each<F, Fut>(args: &Args, run: F) -> Result<Reply, Fail>
+where
+    F: Fn(i64) -> Fut,
+    Fut: std::future::Future<Output = Result<Reply, Fail>>,
+{
+    let numbers = (0..args.words.len()).map(|i| args.number(i)).collect::<Result<Vec<i64>, Fail>>()?;
+    let mut done: Vec<Reply> = Vec::new();
+    for n in &numbers {
+        match run(*n).await {
+            Ok(r) => done.push(r),
+            Err(Fail::Failed(why)) if !done.is_empty() => {
+                let ok: Vec<String> = numbers[..done.len()].iter().map(|n| format!("#{}", n)).collect();
+                return Err(format!("#{} で失敗しました: {}\n{} は終わっています。残りはまだ実行していません", n, why, ok.join("・")).into());
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    if done.len() == 1 {
+        return Ok(done.remove(0));
+    }
+    let text: Vec<String> = done.iter().map(|r| r.stdout(false)).collect();
+    let notes = done.iter().flat_map(|r| r.notes.clone()).collect();
+    Ok(Reply { json: Value::Array(done.into_iter().map(|r| r.json).collect()), text: Some(text.join("\n")), notes })
+}
+
 async fn create(args: Args) -> Result<Reply, Fail> {
-    let body = body_of(&args)?.unwrap_or_default();
-    let kind = args.get("--type").map(|t| t.strip_prefix("種別:").unwrap_or(&t).to_string());
+    let mut text = body_of(&args)?;
     let p = Project::open(&args)?;
-    let labels = payload::task_labels(kind.as_deref(), &args.all("--label"));
-    let assignees = assignees_of(&p, &args).await?;
-    let milestone = match args.get("--milestone") {
-        Some(m) => Some(milestone_of(&p, &m).await?),
-        None => None,
-    };
+    let mut title = args.need("--title");
+    let mut base = args.all("--label");
+    if let Some(file) = args.get("--template") {
+        let (h, s, o, r) = p.parts();
+        let all = crate::list_issue_templates(h, s, o, r).await.map_err(explain)?;
+        let Some(t) = all.iter().find(|t| t.file == file || t.name == file) else {
+            let names: Vec<&str> = all.iter().map(|t| t.file.as_str()).collect();
+            return Err(format!("テンプレート「{}」がありません（あるもの: {}）", file, if names.is_empty() { "なし".into() } else { names.join("・") }).into());
+        };
+        base.extend(t.labels.iter().cloned());
+        if !title.starts_with(t.title.trim()) {
+            title = format!("{}{}", t.title, title);
+        }
+        text = text.or_else(|| Some(t.body.clone()));
+    }
+    let labels = payload::task_labels(&change::labels(&args, &base, &unit_of(&p, &args).await?)?);
+    let body = change::body(&args, "", text, None)?;
+    let assignees = change::assignees(&args, &[], &me_of(&p, &args).await?).unwrap_or_default();
+    let milestone = milestone_opt(&p, &args).await?.filter(|m| *m != 0);
+    check_labels(&p, &labels).await?;
     let (h, s, o, r) = p.parts();
     let people = if assignees.is_empty() { None } else { Some(assignees.clone()) };
-    let made = parse(&crate::create_issue(h, s, o, r, args.need("--title"), body, labels.clone(), milestone, people, None).await.map_err(explain)?)?;
-    let dropped = payload::dropped_fields(&labels, &assignees, milestone.map(|m| m as u32), &made);
-    let mut reply = written(&p, &made["number"], &made["html_url"], json!({ "dropped": dropped })).await?;
-    reply = reply.note(format!("{} にタスク #{} を作成しました", p.full(), made["number"]));
-    if !dropped.is_empty() {
-        reply = reply.note(format!(
-            "注意: GitHub は {} を付けませんでした。リポジトリに書き込む権限と、担当者がリポジトリのメンバーかを確認してください",
-            dropped.join("・")
-        ));
+    let made = parse(&crate::create_issue(h, s, o, r, title, body, labels.clone(), milestone, people, None).await.map_err(explain)?)?;
+    let number = made["number"].as_i64().unwrap_or(0);
+    if let Err(e) = set_parent(&p, &args, number, None).await {
+        let why = match e {
+            Fail::Usage(m) | Fail::Failed(m) | Fail::Confirm(m) => m,
+        };
+        return Err(format!("タスク #{} は作成しましたが、親を付けられませんでした: {}", number, why).into());
     }
-    Ok(reply)
+    let dropped = payload::dropped_fields(&labels, &assignees, milestone.map(|m| m as u32), &made);
+    let reply = written(&p, &made["number"], &made["html_url"], json!({ "dropped": dropped, "issue": view::issue(&made) })).await?;
+    Ok(with_dropped(reply.note(format!("{} にタスク #{} を作成しました", p.full(), number)), &dropped))
+}
+
+async fn edit(args: Args) -> Result<Reply, Fail> {
+    let text = body_of(&args)?;
+    if args.words.len() > 1 && (text.is_some() || args.get("--title").is_some()) {
+        return usage("題と本文は、番号が 1 つのときだけ変更できます");
+    }
+    if !args.any_value_except(&["--repo"]) {
+        return usage("変更する項目を指定してください（使える項目は lifemanager issue edit --help で表示します）");
+    }
+    let p = Project::open(&args)?;
+    let (unit, me, milestone) = (unit_of(&p, &args).await?, me_of(&p, &args).await?, milestone_opt(&p, &args).await?);
+    let (p, args, text, unit, me) = (&p, &args, &text, &unit, &me);
+    each(args, |n| async move {
+        let raw = p.issue(n).await.map_err(explain)?;
+        let (now_labels, now_body) = (view::names(&raw, "labels", "name"), raw["body"].as_str().unwrap_or(""));
+        let labels = Some(change::labels(args, &now_labels, unit)?).filter(|l| *l != now_labels);
+        let body = Some(change::body(args, now_body, text.clone(), Some(n))?).filter(|b| b != now_body);
+        let assignees = change::assignees(args, &view::names(&raw, "assignees", "login"), me);
+        let added: Vec<String> = labels.iter().flatten().filter(|l| !now_labels.contains(l)).cloned().collect();
+        check_labels(p, &added).await?;
+        let title = args.get("--title");
+        let mut done = raw.clone();
+        if title.is_some() || labels.is_some() || body.is_some() || assignees.is_some() || milestone.is_some() {
+            let (h, s, o, r) = p.parts();
+            done = parse(&crate::update_issue(h, s, o, r, n, title, body, None, labels.clone(), milestone, assignees.clone(), None, None, None).await.map_err(explain)?)?;
+        }
+        let parent = view::number_in_url(raw["parent_issue_url"].as_str());
+        set_parent(p, args, n, parent).await?;
+        let dropped = payload::dropped_fields(&labels.unwrap_or_default(), &assignees.unwrap_or_default(), milestone.filter(|m| *m != 0).map(|m| m as u32), &done);
+        let reply = written(p, &json!(n), &done["html_url"], json!({ "dropped": dropped, "issue": view::issue(&done) })).await?;
+        Ok(with_dropped(reply.note(format!("{} の #{} を変更しました", p.full(), n)), &dropped))
+    })
+    .await
+}
+
+async fn check(args: Args) -> Result<Reply, Fail> {
+    let number = args.number(0)?;
+    let p = Project::open(&args)?;
+    let raw = p.issue(number).await.map_err(explain)?;
+    let now = raw["body"].as_str().unwrap_or("").to_string();
+    let mut body = now.clone();
+    for item in &args.words[1..] {
+        body = marks::check(&body, item, !args.has("--off"))?;
+    }
+    let (h, s, o, r) = p.parts();
+    if body != now {
+        crate::update_issue(h, s, o, r, number, None, Some(body.clone()), None, None, None, None, None, None, None).await.map_err(explain)?;
+    }
+    let (done, left) = (body.matches("- [x]").count(), body.matches("- [ ]").count());
+    let reply = written(&p, &json!(number), &raw["html_url"], json!({ "checked": done, "total": done + left })).await?;
+    Ok(reply.note(format!("{} の #{} のチェック: {}/{}", p.full(), number, done, done + left)))
 }
 
 async fn comment(args: Args) -> Result<Reply, Fail> {
@@ -284,19 +530,54 @@ async fn comment(args: Args) -> Result<Reply, Fail> {
 }
 
 async fn close(args: Args) -> Result<Reply, Fail> {
-    let number = args.number(0)?;
     let (reason, how) = match args.get("--reason").as_deref() {
         None | Some("completed") => ("completed", "完了"),
         Some("not-planned") | Some("not_planned") => ("not_planned", "予定なし"),
-        Some(other) => return usage(format!("--reason は completed か not-planned です（{} は使えません）", other)),
+        Some("duplicate") => ("duplicate", "重複"),
+        Some(other) => return usage(format!("--reason は completed・not-planned・duplicate のどれかです（{} は使えません）", other)),
     };
+    let of = args.number_opt("--of")?;
+    if (reason == "duplicate") != of.is_some() {
+        return usage("重複として閉じるときは、--reason duplicate と --of 番号（元のタスク）の両方を指定してください");
+    }
     let p = Project::open(&args)?;
-    // 状態のラベルは、アプリで閉じるときと同じく、同じ書き込みで外す（7-26）
-    let labels = payload::labels_on_close(&p.issue(number).await.map_err(explain)?);
-    let (h, s, o, r) = p.parts();
-    let done = parse(&crate::update_issue(h, s, o, r, number, None, None, Some("closed".into()), labels, None, None, Some(reason.into()), None, None).await.map_err(explain)?)?;
-    let reply = written(&p, &json!(number), &done["html_url"], json!({ "state": "closed", "state_reason": reason })).await?;
-    Ok(reply.note(format!("{} の #{} を閉じました（{}）", p.full(), number, how)))
+    let original = match of {
+        Some(n) => p.issue(n).await.map_err(explain)?["id"].as_u64(),
+        None => None,
+    };
+    let p = &p;
+    each(&args, |n| async move {
+        if of == Some(n) {
+            return usage("重複の元に、そのタスク自身は指定できません");
+        }
+        // 状態のラベルは、アプリで閉じるときと同じく、同じ書き込みで外す（7-26）
+        let labels = payload::labels_on_close(&p.issue(n).await.map_err(explain)?);
+        let (h, s, o, r) = p.parts();
+        let done = parse(&crate::update_issue(h, s, o, r, n, None, None, Some("closed".into()), labels, None, None, Some(reason.into()), original, None).await.map_err(explain)?)?;
+        let reply = written(p, &json!(n), &done["html_url"], json!({ "state": "closed", "state_reason": reason })).await?;
+        Ok(reply.note(format!("{} の #{} を閉じました（{}）", p.full(), n, how)))
+    })
+    .await
+}
+
+async fn reopen(args: Args) -> Result<Reply, Fail> {
+    let p = Project::open(&args)?;
+    let p = &p;
+    each(&args, |n| async move {
+        // 状態がないと、ボードのどの区画にも入らないので、アプリと同じく「未整理」を付ける
+        let mut names = view::names(&p.issue(n).await.map_err(explain)?, "labels", "name");
+        let labels = if names.iter().any(|l| l.starts_with("状態:")) {
+            None
+        } else {
+            names.push("状態:未整理".into());
+            Some(names)
+        };
+        let (h, s, o, r) = p.parts();
+        let done = parse(&crate::update_issue(h, s, o, r, n, None, None, Some("open".into()), labels, None, None, None, None, None).await.map_err(explain)?)?;
+        let reply = written(p, &json!(n), &done["html_url"], json!({ "state": "open", "issue": view::issue(&done) })).await?;
+        Ok(reply.note(format!("{} の #{} を開き直しました", p.full(), n)))
+    })
+    .await
 }
 
 #[cfg(test)]

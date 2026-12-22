@@ -2,6 +2,7 @@
 //! アプリの処理と同じ関数を、画面なしで呼ぶ。コマンドは表（table）に 1 件ずつ書き、引数の読み取りと使い方の表示は表から作る（spec）。
 //! ログインはアプリのものを使う。結果は標準出力に、案内とエラーは標準エラー出力に出す。
 //! つながらないときは送信待ちにしない（エラーで終わる）
+mod change;
 mod payload;
 mod project;
 mod spec;
@@ -56,12 +57,10 @@ pub fn main() -> i32 {
 
 fn run(spec: &spec::Spec, args: spec::Args, json: bool) -> i32 {
     if spec.danger == Danger::Confirm && !args.has("--yes") {
-        let target = args.get("--repo").map(|r| format!("{} の ", r)).unwrap_or_default();
+        let target = args.words.iter().cloned().chain(args.get("--repo")).collect::<Vec<_>>().join("・");
         return finish(Fail::Confirm(format!(
-            "{}「{}」{} は、元に戻せないか、ほかの人に影響する操作なので、実行していません。実行してよければ、同じコマンドに --yes を付けてください",
-            target,
-            spec.about,
-            args.words.join(" ")
+            "まだ実行していません: {}（{}）\n元に戻せないか、ほかの人に影響する操作です。実行してよいかを使う人に確認してから、同じコマンドに --yes を付けてください",
+            spec.about, target
         )));
     }
     let runtime = match tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() {

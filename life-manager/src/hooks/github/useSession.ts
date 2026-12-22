@@ -6,7 +6,9 @@ import { tr } from "../../lib/i18n";
 
 export function useSession() {
   const [connected, setConnected] = useState(false);
-  const [status, setStatus] = useState("");
+  // 知らせの文と、出すたびに増える番号（同じ文が続けて出たことも、スマホの知らせで見分ける。7-33）
+  const [{ status, statusNo }, putStatus] = useState({ status: "", statusNo: 0 });
+  const setStatus = useCallback((next: string) => putStatus((p) => ({ status: next, statusNo: p.statusNo + 1 })), []);
   const [owner, setOwner] = useState("");
   const [repo, setRepo] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
@@ -112,7 +114,7 @@ export function useSession() {
   }
 
   return {
-    connected, setConnected, status, setStatus, owner, setOwner, repo, setRepo,
+    connected, setConnected, status, statusNo, setStatus, owner, setOwner, repo, setRepo,
     projects, needsReload, setNeedsReload, currentUser, setCurrentUser, reloadNonce, bumpReload,
     friendlyError, loadCurrentUser, loadProjects, addProject, removeProject, setProjectToken,
     setRepoConfig, loadToken,

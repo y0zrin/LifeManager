@@ -28,6 +28,37 @@ fn compact(v: Value) -> Value {
     }
 }
 
+/// アプリの処理の結果を、コマンドの結果に使う形に整える: 人は名前だけにして、空の項目と、画面でだけ使う項目を外す
+pub fn lean(v: Value) -> Value {
+    match v {
+        Value::Object(map) if map.contains_key("login") && map.contains_key("avatar_url") => map["login"].clone(),
+        Value::Object(map) => {
+            let kept = map.into_iter().filter(|(k, x)| !x.is_null() && k != "avatar_url" && k != "node_id").map(|(k, x)| (if k == "html_url" { "url".into() } else { k }, lean(x)));
+            compact(Value::Object(kept.collect()))
+        }
+        Value::Array(all) => Value::Array(all.into_iter().map(lean).collect()),
+        other => other,
+    }
+}
+
+/// 文字の並び（人の名前など）
+pub fn words(v: &Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect()
+}
+
+/// 「2026-12-22T10:00:00Z」を、この PC の時刻の「2026-12-22 19:00」にする
+pub fn time(v: &Value) -> String {
+    let text = v.as_str().unwrap_or("");
+    match chrono::DateTime::parse_from_rfc3339(text) {
+        Ok(t) => t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string(),
+        Err(_) => text.to_string(),
+    }
+}
+
+pub fn first_line(v: &Value) -> &str {
+    v.as_str().unwrap_or("").lines().next().unwrap_or("")
+}
+
 /// タスク 1 件（一覧用）。due は日程の終わり、なければマイルストーンの期限（画面の期限と同じ）
 pub fn issue(i: &Value) -> Value {
     let labels = names(i, "labels", "name");
@@ -159,6 +190,13 @@ mod tests {
         let mut plain = raw.clone();
         plain["body"] = Value::Null;
         assert_eq!(issue(&plain)["due"], "2027-01-31");
+    }
+
+    #[test]
+    fn makes_a_result_lean() {
+        let who = json!({ "login": "a", "avatar_url": "u" });
+        let v = json!({ "user": who, "node_id": "n", "html_url": "h", "merged_by": null, "labels": [], "reviews": [{ "actor": who, "at": "t", "line": null }] });
+        assert_eq!(lean(v), json!({ "user": "a", "url": "h", "reviews": [{ "actor": "a", "at": "t" }] }));
     }
 
     #[test]

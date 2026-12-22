@@ -127,14 +127,26 @@ fn format_show(c: &Value) -> String {
     out.push_str("\n\n");
 
     let files = c["files"].as_array().cloned().unwrap_or_default();
-    if files.is_empty() {
-        return out;
+    if !files.is_empty() {
+        out.push_str(&format_stat(&files));
+        out.push_str(&format_patches(&files));
     }
+    out
+}
+
+/// 変えた行の数（1 つのファイルで足した数と消した数の合計）
+fn changes(f: &Value) -> u64 {
+    f["additions"].as_u64().unwrap_or(0) + f["deletions"].as_u64().unwrap_or(0)
+}
+
+/// GitHub のファイルの一覧を、git diff --stat の形にする
+pub fn format_stat(files: &[Value]) -> String {
+    let mut out = String::new();
     // --stat の一覧（+ と - の棒は、いちばん多いファイルを 40 文字にそろえる）
     let width = files.iter().map(|f| f["filename"].as_str().unwrap_or("").chars().count()).max().unwrap_or(0);
-    let most = files.iter().map(|f| f["changes"].as_u64().unwrap_or(0)).max().unwrap_or(0).max(1);
+    let most = files.iter().map(changes).max().unwrap_or(0).max(1);
     let (mut added, mut deleted) = (0u64, 0u64);
-    for f in &files {
+    for f in files {
         let name = f["filename"].as_str().unwrap_or("");
         let (a, d) = (f["additions"].as_u64().unwrap_or(0), f["deletions"].as_u64().unwrap_or(0));
         added += a;
@@ -151,9 +163,13 @@ fn format_show(c: &Value) -> String {
         summary.push(plural(deleted, "deletion(-)", "deletions(-)"));
     }
     out.push_str(&format!(" {}\n", summary.join(", ")));
+    out
+}
 
-    // ファイルごとの差分（GitHub は見出しを付けないので、git と同じ見出しを付ける）
-    for f in &files {
+/// ファイルごとの差分（GitHub は見出しを付けないので、git と同じ見出しを付ける）
+pub fn format_patches(files: &[Value]) -> String {
+    let mut out = String::new();
+    for f in files {
         let name = f["filename"].as_str().unwrap_or("");
         let old = f["previous_filename"].as_str().unwrap_or(name);
         let status = f["status"].as_str().unwrap_or("");
@@ -166,7 +182,7 @@ fn format_show(c: &Value) -> String {
                 out.push('\n');
             }
             // 画像などのバイナリ、または GitHub が差分を省いたほど大きいもの
-            None if status == "renamed" && f["changes"].as_u64() == Some(0) => out.push_str("（名前だけの変更です）\n"),
+            None if status == "renamed" && changes(f) == 0 => out.push_str("（名前だけの変更です）\n"),
             None => out.push_str("（GitHub が差分を表示しないファイルです。画像などのバイナリか、大きすぎる変更です）\n"),
         }
     }

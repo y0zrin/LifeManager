@@ -148,7 +148,7 @@ mod tests {
         assert!(missing.len() <= LEFT, "コマンドの表にない処理: {:?}", missing);
     }
 
-    const LEFT: usize = 111;
+    const LEFT: usize = 58;
 
     // UT-135: 表の中が食い違っていない（名前が重ならない・分野の説明がある・書き込むコマンドが読むだけになっていない）
     #[test]

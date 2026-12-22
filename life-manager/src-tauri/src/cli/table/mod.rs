@@ -1,6 +1,8 @@
 //! コマンドの表。分野ごとのファイルに TABLE を置き、ここに並べる（並びは --help に出す順）
 pub mod base;
+pub mod config;
 pub mod issue;
+pub mod journal;
 pub mod plan;
 pub mod project;
 
@@ -15,11 +17,16 @@ pub const GROUPS: Groups = &[
     ("label", "ラベル"),
     ("milestone", "マイルストーン"),
     ("template", "タスクのテンプレート"),
+    ("journal", "日誌と日報"),
+    ("routine", "ルーチン（決まった日時にタスクを作る）"),
+    ("reminder", "タスクのリマインダー"),
+    ("notice", "決まった時刻の通知と、Discord の確認"),
+    ("config", "リポジトリの設定（ボード・保存した見方・見積もりの単位・イベント通知など）"),
 ];
 
 /// 全部のコマンド
 pub fn all() -> Vec<&'static Spec> {
-    [base::TABLE, project::TABLE, issue::TABLE, plan::TABLE].into_iter().flatten().collect()
+    [base::TABLE, project::TABLE, issue::TABLE, plan::TABLE, journal::TABLE, config::TABLE].into_iter().flatten().collect()
 }
 
 /// コマンドにしないアプリの処理と、そのわけ
@@ -41,6 +48,8 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("offline_status", "送信待ちはアプリだけが持つ（コマンドは、つながらなければ失敗で終わる）"),
     ("sync_outbox", "送信待ちはアプリだけが持つ"),
     ("resolve_conflict", "送信待ちはアプリだけが持つ"),
+    ("refresh_scheduler", "アプリの中の予定の読み直し。アプリは 1 分ごとに設定を読むので、コマンドで変えた設定も反映される"),
+    ("send_notification", "アプリの画面から OS の通知を出す"),
     // ログインと鍵は、人がアプリで扱う（AI に鍵を渡さない）
     ("set_token", "鍵の入力は、人がアプリで行う"),
     ("set_project_token", "鍵の入力は、人がアプリで行う"),

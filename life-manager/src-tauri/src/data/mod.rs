@@ -346,6 +346,14 @@ pub async fn read_config(app: &Host, b: &Backend, owner: &str, repo: &str, key: 
     };
 }
 
+/// 設定を読む（書き直す前に読むとき）。read_config とちがい、読めなかったら空にせずエラーにする
+pub async fn read_config_strict(b: &Backend, owner: &str, repo: &str, key: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::read_config_strict(c, owner, repo, key).await,
+        Backend::Local(p) => local::config::read(p, key),
+    };
+}
+
 pub async fn save_config(app: &Host, b: &Backend, owner: &str, repo: &str, key: &str, json: String) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::save_config(app, c, owner, repo, key, json).await,

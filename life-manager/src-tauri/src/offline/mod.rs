@@ -597,6 +597,16 @@ pub async fn read_config(app: &Host, client: &GitHubClient, owner: &str, repo: &
     }
 }
 
+/// 設定を GitHub から読む。ファイルがなければ空、読めなければエラー（空だと思って書き直すと、今の設定が消えるため）
+pub async fn read_config_strict(client: &GitHubClient, owner: &str, repo: &str, key: &str) -> Result<String, String> {
+    let kind = config::kind(key)?;
+    match client.get_contents(owner, repo, kind.path).await {
+        Ok((content, _sha)) => config::read_part(kind, Some(&content)),
+        Err(e) if e.starts_with("HTTP 404") => Ok(kind.empty.to_string()),
+        Err(e) => Err(e),
+    }
+}
+
 /// GitHub の設定ファイルの一部を書き換える（ほかの部分は今のファイルのものを残す）。書いたあとの内容を返す
 async fn write_config(client: &GitHubClient, owner: &str, repo: &str, kind: &config::Kind, json: &str) -> Result<String, String> {
     let (content, sha) = match client.get_contents(owner, repo, kind.path).await {

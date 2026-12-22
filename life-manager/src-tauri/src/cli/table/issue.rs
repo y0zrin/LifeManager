@@ -28,6 +28,7 @@ pub const TABLE: &[Spec] = &[
             flag("--overdue", "期限が過ぎたもの"),
             one("--sort", "new|old|updated|priority|due", "並び（省略すると新しい順）"),
             one("--limit", "数", "表示する数（省略すると全部）"),
+            one("--view", "名前", "保存した見方の条件を使う（lifemanager config show views で表示する。ほかの条件は、これに加わる）"),
         ],
         danger: Danger::Read,
         covers: &["list_issues", "refresh_issues"],
@@ -121,6 +122,24 @@ pub const TABLE: &[Spec] = &[
         run: |a| Box::pin(edit(a)),
     },
     Spec {
+        name: "issue ask-help",
+        words: &["番号"],
+        about: "タスクで助けを求める（🆘 のコメントを書く。呼ばれた人のアプリに知らせが出る）",
+        opts: &[REPO, many("--to", "名前", "呼ぶ人（lifemanager project members で表示する）"), one("--body", "本文", "困っていること"), BODY_FILE],
+        danger: Danger::Write,
+        covers: &[],
+        run: |a| Box::pin(help(a, true)),
+    },
+    Spec {
+        name: "issue help-done",
+        words: &["番号"],
+        about: "助けを求めたことが解決したと書く（✅ のコメント）",
+        opts: &[REPO, many("--to", "名前", "知らせる人")],
+        danger: Danger::Write,
+        covers: &[],
+        run: |a| Box::pin(help(a, false)),
+    },
+    Spec {
         name: "issue check",
         words: &["番号", "項目…"],
         about: "本文のチェック（- [ ]）を付ける。項目は、書いてある文の始めの部分で指定する",
@@ -159,22 +178,34 @@ fn explain(e: String) -> String {
 }
 
 async fn issues(args: Args) -> Result<Reply, Fail> {
-    let state = args.get("--state").unwrap_or_else(|| "open".into());
-    if !["open", "closed", "all"].contains(&state.as_str()) {
-        return usage(format!("--state は open・closed・all のどれかです（{} は使えません）", state));
+    let (state, sort) = (args.get("--state"), args.get("--sort"));
+    if let Some(wrong) = state.as_deref().filter(|s| !["open", "closed", "all"].contains(s)) {
+        return usage(format!("--state は open・closed・all のどれかです（{} は使えません）", wrong));
     }
-    let sort = args.get("--sort").unwrap_or_else(|| "new".into());
-    if !["new", "old", "updated", "priority", "due"].contains(&sort.as_str()) {
-        return usage(format!("--sort は new・old・updated・priority・due のどれかです（{} は使えません）", sort));
+    if let Some(wrong) = sort.as_deref().filter(|s| !["new", "old", "updated", "priority", "due"].contains(s)) {
+        return usage(format!("--sort は new・old・updated・priority・due のどれかです（{} は使えません）", wrong));
     }
     let limit = args.number_opt("--limit")?.map(|n| n as usize);
     let p = Project::open(&args)?;
-    let me = if args.get("--assignee").as_deref() == Some("@me") { Some(p.login().await.map_err(explain)?) } else { None };
+    let view = match args.get("--view") {
+        Some(name) => Some(saved_view(&p, &name).await?),
+        None => None,
+    };
+    let from_view = |key: &str| view.as_ref().and_then(|v| v[key].as_str().filter(|x| !x.is_empty()).map(String::from));
+    let state = state.or(from_view("state")).unwrap_or_else(|| "open".into());
+    let sort = sort.or(from_view("sort")).unwrap_or_else(|| "new".into());
+    let asked_me = args.get("--assignee").as_deref() == Some("@me");
+    let me = if asked_me || from_view("assignee").as_deref() == Some("@me") { Some(p.login().await.map_err(explain)?) } else { None };
     let (h, s, o, r) = p.parts();
     let raw = list(&crate::list_issues(h, s, o, r, Some(state.clone()), Some(false)).await.map_err(explain)?)?;
     let truncated = raw.len() >= 1000 && !p.is_local();
-    let filter = Filter { args: &args, me, today: chrono::Local::now().format("%Y-%m-%d").to_string() };
-    let mut found: Vec<Value> = raw.iter().filter(|i| filter.matches_text(i)).map(view::issue).filter(|i| filter.matches(i)).collect();
+    let filter = Filter { args: &args, me: me.clone().filter(|_| asked_me), today: chrono::Local::now().format("%Y-%m-%d").to_string() };
+    let mut found: Vec<Value> = raw
+        .iter()
+        .filter(|i| filter.matches_text(i) && view.as_ref().is_none_or(|v| in_view(i, v, me.as_deref())))
+        .map(view::issue)
+        .filter(|i| filter.matches(i))
+        .collect();
     sort_issues(&mut found, &sort);
     let total = found.len();
     if let Some(n) = limit {
@@ -187,6 +218,34 @@ async fn issues(args: Args) -> Result<Reply, Fail> {
         reply = reply.note("GitHub から読めるのは 1000 件までなので、古いタスクは出ていません");
     }
     Ok(reply)
+}
+
+async fn saved_view(p: &Project, name: &str) -> Result<Value, Fail> {
+    let (h, s, o, r) = p.parts();
+    let all = list(&crate::get_saved_views(h, s, o, r).await.map_err(explain)?)?;
+    let names: Vec<&str> = all.iter().filter_map(|v| v["name"].as_str()).collect();
+    let found = all.iter().find(|v| v["name"].as_str() == Some(name)).cloned();
+    found.ok_or_else(|| format!("保存した見方「{}」がありません（あるもの: {}）", name, if names.is_empty() { "なし".into() } else { names.join("・") }).into())
+}
+
+/// 保存した見方の条件に合うか（画面の taskList.ts の matchesLabelFilters と同じ: 種類ごとに どれか／すべて、種類どうしは両方）
+fn in_view(raw: &Value, view: &Value, me: Option<&str>) -> bool {
+    let labels = view::names(raw, "labels", "name");
+    let by_label = view["filters"].as_object().into_iter().flat_map(|f| f.values()).all(|f| {
+        let values: Vec<&str> = f["values"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
+        let has = |v: &&str| labels.iter().any(|l| l == v);
+        values.is_empty() || if f["mode"] == "all" { values.iter().all(has) } else { values.iter().any(has) }
+    });
+    let assignee = match view["assignee"].as_str().unwrap_or("") {
+        "" => true,
+        who => view::names(raw, "assignees", "login").iter().any(|a| a == if who == "@me" { me.unwrap_or("") } else { who }),
+    };
+    let milestone = match &view["milestone"] {
+        Value::Null => true,
+        m if m == "none" => raw["milestone"].is_null(),
+        m => raw["milestone"]["number"] == *m,
+    };
+    by_label && assignee && milestone
 }
 
 struct Filter<'a> {
@@ -529,6 +588,28 @@ async fn comment(args: Args) -> Result<Reply, Fail> {
     Ok(reply.note(format!("{} の #{} にコメントを追加しました", p.full(), number)))
 }
 
+/// 🆘 のコメントと、その解決（画面の src/lib/help.ts と同じ形。見えない印で、アプリが見分ける）
+fn help_body(to: &[String], message: &str, asking: bool) -> String {
+    let names: String = to.iter().map(|t| format!(" @{}", t.trim_start_matches('@'))).collect();
+    if !asking {
+        return format!("✅ **解決しました**（🆘 助けてください への返事）{}\n\n<!-- lm:help-done -->", names);
+    }
+    format!("🆘 **助けてください**{}\n<!-- lm:help -->\n\n{}", names, message.trim()).trim_end().to_string()
+}
+
+async fn help(args: Args, asking: bool) -> Result<Reply, Fail> {
+    let number = args.number(0)?;
+    let message = if asking { body_of(&args)?.unwrap_or_default() } else { String::new() };
+    if asking && message.trim().is_empty() {
+        return usage("--body か --body-file で、困っていることを書いてください");
+    }
+    let p = Project::open(&args)?;
+    let (h, s, o, r) = p.parts();
+    let made = parse(&crate::create_comment(h, s, o, r, number, help_body(&args.all("--to"), &message, asking), None).await.map_err(explain)?)?;
+    let reply = written(&p, &json!(number), &made["html_url"], json!({ "comment_id": made["id"] })).await?;
+    Ok(reply.note(format!("{} の #{} に{}を書きました", p.full(), number, if asking { "助けを求めるコメント" } else { "解決したこと" })))
+}
+
 async fn close(args: Args) -> Result<Reply, Fail> {
     let (reason, how) = match args.get("--reason").as_deref() {
         None | Some("completed") => ("completed", "完了"),
@@ -632,5 +713,24 @@ mod tests {
         assert_eq!(find("--due-by 2026-12-30", "new", None), [2, 1]);
         assert_eq!(find("--search 走", "new", None), [2]);
         assert_eq!(find("--search #3", "new", None), [3]);
+    }
+
+    #[test]
+    fn applies_a_saved_view() {
+        let mut a = sample(1, "a", &["種別:バグ", "優先:高"], &["me"], None);
+        a["milestone"] = json!({ "number": 3, "title": "α" });
+        let view = |filters: Value, assignee: &str, milestone: Value| json!({ "filters": filters, "assignee": assignee, "milestone": milestone });
+        let bug = |mode: &str| json!({ "種別:": { "values": ["種別:バグ", "種別:メモ"], "mode": mode } });
+        assert!(in_view(&a, &view(bug("any"), "@me", json!(3)), Some("me")));
+        assert!(!in_view(&a, &view(bug("all"), "", Value::Null), None));
+        assert!(!in_view(&a, &view(json!({}), "other", Value::Null), None));
+        assert!(!in_view(&a, &view(json!({}), "", json!("none")), None));
+        assert!(in_view(&a, &json!({ "name": "全部" }), None));
+    }
+
+    #[test]
+    fn writes_the_help_comment_the_app_reads() {
+        assert_eq!(help_body(&["a".into(), "@b".into()], "起動しない\n", true), "🆘 **助けてください** @a @b\n<!-- lm:help -->\n\n起動しない");
+        assert_eq!(help_body(&[], "", false), "✅ **解決しました**（🆘 助けてください への返事）\n\n<!-- lm:help-done -->");
     }
 }

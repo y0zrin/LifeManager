@@ -1,6 +1,6 @@
-// UT-44・UT-45・UT-64・UT-109・UT-114（1.1 単体テスト仕様書）: 画面に出すラベルと、付けたラベルが付いたかの見分け（#268）。カードのラベルと状態の選択肢（#311）
+// UT-44・UT-45・UT-64・UT-109・UT-114・UT-115（1.1 単体テスト仕様書）: 画面に出すラベルと、付けたラベルが付いたかの見分け（#268）。カードのラベルと状態の選択肢（#311）
 import { describe, expect, it } from "vitest";
-import { CARD_STATUS_TARGETS, GITHUB_DEFAULT_LABELS, cardLabels, hasUnlistedLabel, labelsApplied, statusChoices, visibleLabels, writeDenied } from "./labels";
+import { CARD_STATUS_TARGETS, GITHUB_DEFAULT_LABELS, cardLabels, hasUnlistedLabel, labelsApplied, labelsOnClose, labelsOnReopen, statusChoices, visibleLabels, writeDenied } from "./labels";
 
 const label = (name: string) => ({ name, color: "ededed" });
 
@@ -68,6 +68,24 @@ describe("hasUnlistedLabel", () => {
     expect(hasUnlistedLabel(listed, [label("種別:メモ"), label("状態:未整理")])).toBe(true);
     expect(hasUnlistedLabel(listed, [])).toBe(false);
     expect(hasUnlistedLabel([], [label("状態:未整理")])).toBe(true);
+  });
+});
+
+describe("labelsOnClose・labelsOnReopen", () => {
+  it("閉じるときは、状態だけを外す。状態がなければラベルは送らない", () => {
+    expect(labelsOnClose(["種別:バグ", "状態:進行中", "優先:高"])).toEqual({ labels: ["種別:バグ", "優先:高"], status: ["状態:進行中"] });
+    expect(labelsOnClose(["状態:進行中"])).toEqual({ labels: [], status: ["状態:進行中"] });
+    expect(labelsOnClose(["種別:バグ"])).toEqual({ labels: null, status: [] });
+  });
+
+  it("開き直すと未整理。前に閉じて状態が残っているものは、そのまま", () => {
+    expect(labelsOnReopen(["種別:バグ"])).toEqual(["種別:バグ", "状態:未整理"]);
+    expect(labelsOnReopen(["種別:バグ", "状態:進行中"])).toBeNull();
+  });
+
+  it("元に戻すと、閉じる前の状態。はじめから状態がなければ、付けない", () => {
+    expect(labelsOnReopen(["種別:バグ"], ["状態:進行中"])).toEqual(["種別:バグ", "状態:進行中"]);
+    expect(labelsOnReopen(["種別:バグ"], [])).toBeNull();
   });
 });
 

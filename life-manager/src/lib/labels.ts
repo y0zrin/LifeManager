@@ -35,6 +35,28 @@ export function labelsApplied(requested: string[], returned: { name: string }[])
   return want.size === got.size && [...want].every((name) => got.has(name));
 }
 
+/** 状態のラベルの頭 */
+const STATUS_PREFIX = "状態:";
+
+/**
+ * 閉じるときに送るラベル: 状態を外したもの（GitHub で見たときに、閉じたのに「進行中」が残って見えないように。7-26）。
+ * 状態が付いていなければ null（ラベルは送らない）。status は外した状態（元に戻すときに使う）
+ */
+export function labelsOnClose(names: string[]): { labels: string[] | null; status: string[] } {
+  const status = names.filter((n) => n.startsWith(STATUS_PREFIX));
+  return { labels: status.length > 0 ? names.filter((n) => !n.startsWith(STATUS_PREFIX)) : null, status };
+}
+
+/**
+ * 開き直すときに送るラベル。状態がないとボードのどの区画にも入らないので「未整理」を付ける。
+ * 閉じてすぐ「元に戻す」ときは、閉じる前の状態（before）に戻す。状態がもう付いていれば null（ラベルは送らない）
+ */
+export function labelsOnReopen(names: string[], before?: string[]): string[] | null {
+  if (names.some((n) => n.startsWith(STATUS_PREFIX))) return null;
+  const status = before ?? ["状態:未整理"];
+  return status.length > 0 ? [...names, ...status] : null;
+}
+
 /** GitHub が、書き込む権限がないので断ったか（HTTP 403。レート制限の 403 は除く。7-19）。
  *  共同作業者でない人が公開のリポジトリに書いたときなどは、捨てずにこのエラーにする */
 export function writeDenied(error: unknown): boolean {

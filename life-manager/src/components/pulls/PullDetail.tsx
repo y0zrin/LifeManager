@@ -51,7 +51,7 @@ interface PullDetailProps {
   /** 一覧を読み直す */
   onChanged: () => void;
   /** マージした（Issue を読み直す） */
-  onMerged: () => void;
+  onMerged: (closes: number[]) => void;
   onFixLocally?: (pull: Detail) => void;
   /** Actions のその実行を開く（チェックの「ログを見る」） */
   onOpenRun: (runId: number, jobId?: number | null) => void;

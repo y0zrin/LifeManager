@@ -56,7 +56,7 @@ interface IssueDetailModalProps {
   updateIssue: (n: number, updates: { title?: string; body?: string; labels?: string[]; assignees?: string[]; milestone?: number | null }) => Promise<void>;
   /** 閉じる（reason で閉じ方。重複なら元の Issue も） */
   onCloseIssue: (issueNumber: number, reason?: CloseReason, duplicateOf?: GitHubIssue) => Promise<void>;
-  onReopenIssue: (issueNumber: number) => Promise<void>;
+  onReopenIssue: (issueNumber: number, undo?: boolean) => Promise<void>;
   onToggleTodo: (issueNumber: number, newBody: string) => Promise<void>;
   reminders: Reminder[];
   onAddReminder: (issueNumber: number, title: string, datetime: string, channels: string[]) => Promise<void>;
@@ -746,7 +746,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
                     {tr("🆘 助けを求める")}
                   </button>
                 )}
-                <CloseMenu issue={issue} allIssues={allIssues} onClose={(reason, original) => onCloseIssue(issue.number, reason, original)} onReopen={() => void onReopenIssue(issue.number)} />
+                <CloseMenu issue={issue} allIssues={allIssues} onClose={(reason, original) => onCloseIssue(issue.number, reason, original)} onReopen={() => void onReopenIssue(issue.number, true)} />
               </span>
             ) : (
               <button

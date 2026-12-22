@@ -51,7 +51,7 @@ interface PullsViewProps {
   createRequest: { head: string | null; issue: number | null } | null;
   onCreateRequestHandled: () => void;
   /** マージした（Closes で閉じた Issue を読み直す） */
-  onMerged: () => void;
+  onMerged: (closes: number[]) => void;
   /** プルリクを作った（つないだ Issue を「チェック待ち」にする） */
   onPullCreatedForIssue?: (issue: number) => void;
   /** 競合を、この PC の作業フォルダで直す（作業フォルダがあるときだけ） */

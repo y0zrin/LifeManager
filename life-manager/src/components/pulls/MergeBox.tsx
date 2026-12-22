@@ -29,8 +29,8 @@ interface MergeBoxProps {
   closes: number[];
   /** 読み直す（詳細と一覧） */
   onChanged: () => void;
-  /** マージした（Closes で閉じた Issue を読み直す） */
-  onMerged?: () => void;
+  /** マージした（Closes で閉じる Issue の番号。読み直して、状態のラベルを外す） */
+  onMerged?: (closes: number[]) => void;
   /** 競合を、この PC の作業フォルダで直す（作業フォルダがあるときだけ） */
   onFixLocally?: () => void;
   /** ブランチの先頭のコミットのチェック（読めないときは null） */
@@ -106,7 +106,7 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
       celebrateDone(`#${pull.number}`, button, tr("#{number} をマージしました{also}", { number: pull.number, also }));
       if (result.branch_error) setNote(tr("マージしました。{branch_error}", { branch_error: result.branch_error }));
       onChanged();
-      onMerged?.();
+      onMerged?.(closes);
     });
 
   // --- マージしたあと・閉じたあと ---

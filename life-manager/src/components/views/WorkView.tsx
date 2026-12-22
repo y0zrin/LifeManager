@@ -61,7 +61,7 @@ interface WorkViewProps {
   onStartIssue: (n: number) => Promise<void>;
   onCloseIssue: (n: number) => Promise<void>;
   /** 完了の知らせの「元に戻す」（#232） */
-  onReopenIssue: (n: number) => Promise<void>;
+  onReopenIssue: (n: number, undo?: boolean) => Promise<void>;
   /** 閉じた Issue（マージで閉じた Issue を、完了の段で見せる） */
   closedIssues: GitHubIssue[];
   /** プルリクを作る（プルリクの画面で、作るダイアログを開く） */
@@ -576,7 +576,7 @@ function Workspace({
     await onCloseIssue(n);
     // 「元に戻す」: 開き直して、また同じ作業に戻る
     celebrateDone(`#${n}`, undefined, undefined, () => {
-      void onReopenIssue(n);
+      void onReopenIssue(n, true);
       setChoice(n);
     });
     clearReports(n);

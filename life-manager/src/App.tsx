@@ -1393,7 +1393,10 @@ function App() {
               onSelect={setPullSelected}
               createRequest={pullCreate}
               onCreateRequestHandled={clearPullCreate}
-              onMerged={gh.loadAll}
+              onMerged={(closes) => {
+                void gh.loadAll();
+                void gh.clearStatusAfterMerge(closes);
+              }}
               onPullCreatedForIssue={(n) => gh.changeIssueStatus(n, "状態:チェック待ち")}
               onFixLocally={folder && git.status ? fixPullLocally : undefined}
               localBranch={git.status?.branch ?? null}

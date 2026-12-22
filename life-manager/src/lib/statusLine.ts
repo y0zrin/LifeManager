@@ -13,5 +13,11 @@ export function staysOnMove(status: string): boolean {
   return ja === "" || ja === "接続済み" || /(\.\.\.|…)$/.test(ja) || isLoadError(status);
 }
 
+/** 番号のタスク・プルリクが、GitHub に見つからなかったエラーか。プルリクを読む処理は、404 を日本語の文にして返す（7-32） */
+export function isMissing(error: unknown): boolean {
+  const ja = jaOf(String(error));
+  return ja.startsWith("HTTP 404") || ja.includes("見る権限がないため見つかりません");
+}
+
 /** 画面を移る操作そのものの知らせ（移る直前に出したもの）は残す。その間（ミリ秒） */
 export const MOVE_GRACE = 500;

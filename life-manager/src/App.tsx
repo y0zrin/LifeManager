@@ -70,7 +70,7 @@ import { MobileMenu, MenuTodos, type MenuTile } from "./components/views/MobileM
 import { TeamWork } from "./components/views/TeamWork";
 import { closeTopLayer } from "./lib/back";
 import { pullDetail } from "./lib/pulls";
-import { MOVE_GRACE, staysOnMove } from "./lib/statusLine";
+import { MOVE_GRACE, isMissing, staysOnMove } from "./lib/statusLine";
 import { ThemePicker, markThemeChosen, needsThemeChoice } from "./components/common/ThemePicker";
 import { applyTheme, type Theme } from "./lib/theme";
 import { InsightsView } from "./components/views/InsightsView";
@@ -782,7 +782,7 @@ function App() {
           openPull(n);
           return;
         } catch (e) {
-          if (!String(e).includes("404")) throw e;
+          if (!isMissing(e)) throw e;
         }
       }
       gh.setStatus(tr("#{num} が見つかりません", { num: n }));

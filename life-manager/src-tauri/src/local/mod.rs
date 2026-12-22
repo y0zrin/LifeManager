@@ -158,7 +158,7 @@ impl LocalProject {
         if manifest.version > FORMAT_VERSION {
             return Err("このプロジェクトは新しい版の Life Manager で作られています。Life Manager を新しくしてから開いてください".to_string());
         }
-        project.prepare();
+        project.prepare(true);
         return Ok(project);
     }
 
@@ -188,7 +188,7 @@ impl LocalProject {
             project.write_yaml(MANIFEST, &manifest)?;
             return Ok(());
         })?;
-        project.prepare();
+        project.prepare(false);
         record::commit_now(&project, record::CREATED_PROJECT);
         return Ok(project);
     }
@@ -207,8 +207,8 @@ impl LocalProject {
     }
 
     /// 開くときの片付け。アプリを起動してから最初の 1 回だけ、書き込みの鍵を取ってする
-    /// （コマンドのたびに開くので、2 回目からは何もしない）
-    fn prepare(&self) {
+    /// （コマンドのたびに開くので、2 回目からは何もしない）。existing は、前に作ったプロジェクトを開くとき
+    fn prepare(&self, existing: bool) {
         let prepared = || PREPARED.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.data);
         if prepared() {
             return;
@@ -222,6 +222,9 @@ impl LocalProject {
                 eprintln!("前に書きかけで残った一時ファイルを {} 個消しました（{}）", removed, self.data.display());
             }
             record::ensure(self);
+            if existing {
+                record::keep_leftover(self);
+            }
             PREPARED.lock().unwrap_or_else(|e| e.into_inner()).insert(self.data.clone());
         });
     }

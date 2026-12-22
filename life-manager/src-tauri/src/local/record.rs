@@ -15,6 +15,8 @@ const QUIET: Duration = Duration::from_secs(3);
 const EXCLUDE_LINE: &str = "/.lifemanager/";
 /// コミットの題（データのフォルダの記録に書く文なので、訳さない。題の文はこのファイルに集める）
 pub const CREATED_PROJECT: &str = "プロジェクトを作った";
+/// 前の記録のあとに変わって、記録していなかった分（記録する前にアプリが止まった・アプリの外でファイルを変えた。7-30）
+pub const LEFTOVER: &str = "記録していなかった変更";
 
 /// 自動のコミットに使う名前とメールアドレス（この PC の git に決まっていないとき）
 const FALLBACK_NAME: &str = "Life Manager";
@@ -38,6 +40,18 @@ pub fn ensure(project: &LocalProject) {
         }
     }
     clear_stale_lock(&project.data);
+}
+
+/// 前に作ったプロジェクトを開くとき（起動してから最初の 1 回・鍵を取った中で呼ぶ）: 記録していない変更が残っていれば、
+/// それだけを先に 1 つのコミットにする。次の操作の記録（「#13 を作った」など）に混ざらないようにする（7-30）
+pub fn keep_leftover(project: &LocalProject) {
+    // まだ 1 つもコミットがないとき（あとから git を入れた）は、次の操作の記録に任せる
+    if !project.data.join(".git").exists() || git(&project.data, &["rev-parse", "--quiet", "--verify", "HEAD"]).is_err() {
+        return;
+    }
+    if let Err(e) = commit(project, LEFTOVER) {
+        eprintln!("残っていた変更をコミットできませんでした（記録しないで続けます）: {}", e);
+    }
 }
 
 fn init(data: &Path) -> Result<(), String> {
@@ -332,6 +346,33 @@ mod tests {
         ensure_exclude(&work);
         ensure_exclude(&work);
         assert_eq!(fs::read_to_string(&exclude).unwrap(), "# 前からある行\n*.log\n/.lifemanager/\n");
+    }
+
+    // UT-120: 記録しそこねた変更は、次に開いたときに別のコミットになる。残っていなければ、何も足さない（7-30）
+    #[test]
+    fn leftover_becomes_its_own_commit() {
+        let s = Scratch::new("leftover");
+        let work = s.root.join("work");
+        let project = LocalProject::create(&work, "game", "y0zrin").unwrap();
+        let data = work.join(DATA_DIR);
+        // アプリを起動し直したのと同じにして開く
+        let reopen = || {
+            crate::local::PREPARED.lock().unwrap_or_else(|e| e.into_inner()).remove(&data);
+            LocalProject::open(&work, "game").unwrap()
+        };
+        reopen();
+        assert_eq!(log(&data), strings(&[CREATED_PROJECT]));
+
+        // 書いたが、記録する前に止まった
+        project.locked(|| project.write_text("tasks/1/task.md", "---\n---\n")).unwrap();
+        let project = reopen();
+        assert_eq!(log(&data), strings(&[LEFTOVER, CREATED_PROJECT]));
+
+        // 次の操作の記録には、その操作の分だけが入る
+        project.locked(|| project.write_text("tasks/2/task.md", "---\n---\n")).unwrap();
+        commit_now(&project, "#2 を作った");
+        let files = runner::run(&data, &["show", "--name-only", "--format=%s", "HEAD"]).unwrap().output;
+        assert_eq!(files.split_whitespace().collect::<Vec<_>>(), vec!["#2", "を作った", "tasks/2/task.md"]);
     }
 
     // UT-23: 続けて 3 回書くと、3 秒のあとにデータのフォルダにコミットが 1 つ。作品の git log には出ない

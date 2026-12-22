@@ -918,10 +918,16 @@ pub fn enqueue_comment(store: &mut RepoStore, number: i64, body: String, user: &
 
 /// 設定の書き換えを並べる。同じ設定の前の書き換えは外し（最後のものだけを送る）、変える前の内容は最初のものを使う。
 /// 前のものを外して後ろに並べるのは、リマインダーが、先に並んでいる Issue の作成より後に送られるようにするため
-pub fn enqueue_config(store: &mut RepoStore, key: &str, json: String) {
-    let mut base = store.reads.get(&format!("config:{}", key)).cloned();
+pub fn enqueue_config(store: &mut RepoStore, key: &str, json: String, base: Option<String>) {
+    let seen = base.clone();
+    let mut json = json;
+    let mut base = base.or_else(|| store.reads.get(&format!("config:{}", key)).cloned());
     store.outbox.retain(|op| match op {
-        Op::SaveConfig { kind, base: earlier, .. } if kind == key => {
+        Op::SaveConfig { kind, base: earlier, json: waiting, .. } if kind == key => {
+            // 並んでいる変更を知らずに変えたとき（コマンドとアプリの両方で変えた）は、その分も残す（7-40）
+            if let Some(seen) = seen.as_deref().filter(|s| !config::same_json(s, waiting)) {
+                json = config::merge_lists(seen, &json, waiting).unwrap_or_else(|| json.clone());
+            }
             base = earlier.clone();
             false
         }
@@ -1383,7 +1389,7 @@ mod tests {
         let mut store = store_with(json!([]));
         enqueue_create(&mut store, "設計".into(), "".into(), vec![], None, None, None);
         enqueue_create(&mut store, "実装".into(), "#-1 のあと\n<!-- depends:#-1,#-10 -->".into(), vec![], None, None, None);
-        enqueue_config(&mut store, "reminders", r#"[{"issue_number":-1,"title":"設計","datetime":"2026-10-01T09:00","channels":["os"]}]"#.into());
+        enqueue_config(&mut store, "reminders", r#"[{"issue_number":-1,"title":"設計","datetime":"2026-10-01T09:00","channels":["os"]}]"#.into(), None);
         store.outbox.remove(0);
         remap(&mut store, -1, 66);
         match &store.outbox[0] {
@@ -1397,9 +1403,9 @@ mod tests {
     fn only_the_latest_setting_is_sent_and_it_goes_to_the_end() {
         let mut store = store_with(json!([]));
         store.reads.insert("config:routines".into(), "[]".into());
-        enqueue_config(&mut store, "routines", r#"[{"name":"A"}]"#.into());
+        enqueue_config(&mut store, "routines", r#"[{"name":"A"}]"#.into(), None);
         enqueue_create(&mut store, "パン".into(), "".into(), vec![], None, None, None);
-        enqueue_config(&mut store, "routines", r#"[{"name":"B"}]"#.into());
+        enqueue_config(&mut store, "routines", r#"[{"name":"B"}]"#.into(), None);
         assert_eq!(store.outbox.len(), 2);
         match &store.outbox[1] {
             // 変える前の内容は、最初に変えたときのもの
@@ -1407,6 +1413,25 @@ mod tests {
                 assert_eq!(json, r#"[{"name":"B"}]"#);
                 assert_eq!(base.as_deref(), Some("[]"));
             }
+            other => panic!("{:?}", other),
+        }
+    }
+
+    // UT-162: 送信待ちに並んだ変更を知らずに、もう一方が変えても、どちらの分も残る（7-40）
+    #[test]
+    fn a_waiting_setting_keeps_what_the_other_side_changed() {
+        let mut store = store_with(json!([]));
+        store.reads.insert("config:routines".into(), r#"[{"name":"A"}]"#.into());
+        let a = Some(r#"[{"name":"A"}]"#.to_string());
+        enqueue_config(&mut store, "routines", r#"[{"name":"A"},{"name":"app"}]"#.into(), a.clone());
+        enqueue_config(&mut store, "routines", r#"[{"name":"A"},{"name":"cli"}]"#.into(), a.clone());
+        // 並んでいる一覧を見て変えたときは、そのまま（外したものは戻らない）
+        assert_eq!(pending_config(&store, "routines").unwrap(), r#"[{"name":"A"},{"name":"app"},{"name":"cli"}]"#);
+        let seen = pending_config(&store, "routines");
+        enqueue_config(&mut store, "routines", r#"[{"name":"cli"}]"#.into(), seen);
+        assert_eq!(pending_config(&store, "routines").unwrap(), r#"[{"name":"cli"}]"#);
+        match store.outbox.last() {
+            Some(Op::SaveConfig { base, .. }) => assert_eq!(base, &a),
             other => panic!("{:?}", other),
         }
     }

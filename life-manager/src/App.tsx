@@ -15,6 +15,7 @@ import { useOverlayScrollGuard } from "./hooks/useOverlayScrollGuard";
 import { useHistory } from "./hooks/useHistory";
 import { useOffline } from "./hooks/useOffline";
 import { useRemoteRefresh } from "./hooks/useRemoteRefresh";
+import { useOutsideChanges } from "./hooks/useOutsideChanges";
 import { isMobile, THIS_DEVICE } from "./lib/platform";
 import { isSending, isTemporary, issueRef } from "./lib/issueRef";
 import { ancestors, homeBranches, listBranchEntries, type BranchEntry } from "./lib/history";
@@ -351,6 +352,16 @@ function App() {
       void gh.loadLabels();
       void gh.loadMilestones();
     },
+  });
+  // コマンド（lifemanager）が変えることのある、この PC のプロジェクトの一覧と作業フォルダ・開いた画面の設定（7-40）
+  const reloadPlaces = () => {
+    if (isMobile) return;
+    void gh.loadProjects();
+    void localFolders.reload();
+  };
+  useOutsideChanges(view, (why) => {
+    reloadPlaces();
+    if (why === "moved" || view === "routines") void gh.loadSettingsFor(view);
   });
   const [showConflicts, setShowConflicts] = useState(false);
   const openConflicts = useCallback(() => setShowConflicts(true), []);
@@ -1088,7 +1099,10 @@ function App() {
       onRemove={gh.removeProject}
       onSetFolder={localFolders.setFolder}
       onAdd={() => setAddRepoOpen(true)}
-      onOpenPicker={isMobile ? undefined : () => setRepoPickerOpen(true)}
+      onOpenPicker={isMobile ? undefined : () => {
+        reloadPlaces();
+        setRepoPickerOpen(true);
+      }}
     />
   );
 

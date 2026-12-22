@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "../lib/invoke";
+import { keepSame } from "../lib/keepSame";
 import { isMobile } from "../lib/platform";
 
 /**
@@ -9,12 +10,19 @@ import { isMobile } from "../lib/platform";
 export function useLocalFolders() {
   const [folders, setFolders] = useState<Record<string, string>>({});
 
-  useEffect(() => {
+  /** 読み直す（コマンドが変えることがある。7-40） */
+  const reload = useCallback(async () => {
     if (isMobile) return;
-    invoke<string>("load_local_folders")
-      .then((json) => setFolders(JSON.parse(json)))
-      .catch((e) => console.error("作業フォルダの読み込みに失敗しました:", e));
+    try {
+      setFolders(keepSame(JSON.parse(await invoke<string>("load_local_folders")) as Record<string, string>));
+    } catch (e) {
+      console.error("作業フォルダの読み込みに失敗しました:", e);
+    }
   }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
 
   /** path が null なら設定を外す */
   const setFolder = useCallback(async (owner: string, repo: string, path: string | null) => {
@@ -22,5 +30,5 @@ export function useLocalFolders() {
     setFolders(JSON.parse(json));
   }, []);
 
-  return { folders, setFolder };
+  return { folders, setFolder, reload };
 }

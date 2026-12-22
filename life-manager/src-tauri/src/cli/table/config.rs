@@ -156,9 +156,10 @@ async fn load(p: &Project, key: &str) -> Result<Value, Fail> {
     Ok(parse(&data::read_config_strict(&b, &p.owner, &p.repo, key).await.map_err(explain)?)?)
 }
 
-async fn save(p: &Project, key: &str, value: &Value) -> Result<Reply, Fail> {
+/// base は、変える前に読んだ一覧（同じころに、ほかのコマンドやアプリが変えた分も残す）。設定の全部を書き直すときは None
+async fn save(p: &Project, key: &str, value: &Value, base: Option<&[Value]>) -> Result<Reply, Fail> {
     let b = p.backend().await.map_err(explain)?;
-    let message = data::save_config(&p.host, &b, &p.owner, &p.repo, key, value.to_string()).await.map_err(explain)?;
+    let message = data::save_config(&p.host, &b, &p.owner, &p.repo, key, value.to_string(), base.map(|b| json!(b).to_string())).await.map_err(explain)?;
     Ok(Reply::json(value.clone()).note(format!("{}: {}", p.full(), message)))
 }
 
@@ -223,7 +224,7 @@ async fn config_save(args: Args) -> Result<Reply, Fail> {
     let value: Value = serde_json::from_str(&text).map_err(|e| Fail::Usage(format!("JSON として読めませんでした: {}", e)))?;
     check_shape(&key, &value)?;
     let p = Project::open(&args)?;
-    save(&p, &key, &value).await
+    save(&p, &key, &value, None).await
 }
 
 /// 形を確認する（ルーチン・リマインダー・通知・見方は、保存の処理が型で確認する。ボードと見積もりは、ここで見る）
@@ -258,14 +259,15 @@ fn items(v: Value) -> Vec<Value> {
 
 async fn remove(args: Args, key: &'static str) -> Result<Reply, Fail> {
     let p = Project::open(&args)?;
-    let mut all = items(load(&p, key).await?);
+    let was = items(load(&p, key).await?);
+    let mut all = was.clone();
     let before = all.len();
     all.retain(|x| x["name"].as_str() != Some(&args.words[0]));
     if all.len() == before {
         let names: Vec<&str> = all.iter().filter_map(|x| x["name"].as_str()).collect();
         return Err(format!("「{}」がありません（あるもの: {}）", args.words[0], if names.is_empty() { "なし".into() } else { names.join("・") }).into());
     }
-    save(&p, key, &Value::Array(all)).await
+    save(&p, key, &Value::Array(all), Some(&was)).await
 }
 
 fn time(name: &str, value: &str) -> Result<String, Fail> {
@@ -344,9 +346,10 @@ fn routine(args: &Args) -> Result<Value, Fail> {
 async fn routine_add(args: Args) -> Result<Reply, Fail> {
     let new = routine(&args)?;
     let p = Project::open(&args)?;
-    let mut all = items(load(&p, "routines").await?);
+    let was = items(load(&p, "routines").await?);
+    let mut all = was.clone();
     put(&mut all, new);
-    save(&p, "routines", &Value::Array(all)).await
+    save(&p, "routines", &Value::Array(all), Some(&was)).await
 }
 
 fn notice(args: &Args) -> Result<Value, Fail> {
@@ -368,9 +371,10 @@ fn notice(args: &Args) -> Result<Value, Fail> {
 async fn notice_add(args: Args) -> Result<Reply, Fail> {
     let new = notice(&args)?;
     let p = Project::open(&args)?;
-    let mut all = items(load(&p, "notifications").await?);
+    let was = items(load(&p, "notifications").await?);
+    let mut all = was.clone();
     put(&mut all, new);
-    save(&p, "notifications", &Value::Array(all)).await
+    save(&p, "notifications", &Value::Array(all), Some(&was)).await
 }
 
 async fn notice_test(args: Args) -> Result<Reply, Fail> {
@@ -397,23 +401,25 @@ async fn reminder_add(args: Args) -> Result<Reply, Fail> {
     }
     let p = Project::open(&args)?;
     let title = p.issue(number).await.map_err(explain)?["title"].clone();
-    let mut all = items(load(&p, "reminders").await?);
+    let was = items(load(&p, "reminders").await?);
+    let mut all = was.clone();
     all.retain(|r| !(r["issue_number"] == number && r["datetime"] == at.as_str()));
     all.push(json!({ "issue_number": number, "title": title, "datetime": at, "channels": channels }));
-    save(&p, "reminders", &Value::Array(all)).await
+    save(&p, "reminders", &Value::Array(all), Some(&was)).await
 }
 
 async fn reminder_remove(args: Args) -> Result<Reply, Fail> {
     let number = args.number(0)?;
     let at = args.get("--at").map(|v| date_time(&v)).transpose()?;
     let p = Project::open(&args)?;
-    let mut all = items(load(&p, "reminders").await?);
+    let was = items(load(&p, "reminders").await?);
+    let mut all = was.clone();
     let before = all.len();
     all.retain(|r| !(r["issue_number"] == number && at.as_ref().is_none_or(|a| r["datetime"] == a.as_str())));
     if all.len() == before {
         return Err(format!("#{} のリマインダーはありません", number).into());
     }
-    save(&p, "reminders", &Value::Array(all)).await
+    save(&p, "reminders", &Value::Array(all), Some(&was)).await
 }
 
 #[cfg(test)]

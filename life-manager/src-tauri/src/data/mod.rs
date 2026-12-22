@@ -361,10 +361,11 @@ pub async fn read_config_strict(b: &Backend, owner: &str, repo: &str, key: &str)
     };
 }
 
-pub async fn save_config(app: &Host, b: &Backend, owner: &str, repo: &str, key: &str, json: String) -> Result<String, String> {
+/// base は、画面が読んだときの内容（一覧の設定だけ）。渡すと、そのあとでコマンドやほかの人が変えた分も残す（7-40 #508）
+pub async fn save_config(app: &Host, b: &Backend, owner: &str, repo: &str, key: &str, json: String, base: Option<String>) -> Result<String, String> {
     return match b {
-        Backend::GitHub(c) => offline::save_config(app, c, owner, repo, key, json).await,
-        Backend::Local(p) => local::config::save(p, key, &json),
+        Backend::GitHub(c) => offline::save_config(app, c, owner, repo, key, json, base).await,
+        Backend::Local(p) => local::config::save(p, key, &json, base.as_deref()),
     };
 }
 

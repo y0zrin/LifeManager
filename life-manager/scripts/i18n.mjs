@@ -162,11 +162,11 @@ if (fs.existsSync(EXTRA)) {
 }
 
 // --- Rust: 画面に届く日本語の文（エラー・結果） ---
-// 除くもの: テスト・コメント・eprintln!/println!・GitHub やチームに送る文（日誌・ルーチン・Discord）・ローカルのプロジェクトの記録の題・ラベルの定義・
+// 除くもの: テスト・コメント・eprintln!/println!・GitHub やチームに送る文（日誌・ルーチン・Discord）・ローカルのプロジェクトの記録の題・ラベルの定義と見積もりの単位・
 // コマンド（lifemanager。#308）の文（ターミナルに出し、画面には届かない。日本語のまま）
 const RUST_SKIP = new Set([
   "src-tauri/src/journal/generator.rs", "src-tauri/src/scheduler/routine.rs", "src-tauri/src/notify/discord.rs", "src-tauri/src/git/scenario_tests.rs", "src-tauri/src/local/record.rs",
-  "src-tauri/src/cli/mod.rs", "src-tauri/src/cli/args.rs", "src-tauri/src/cli/payload.rs",
+  "src-tauri/src/marks.rs",
 ]);
 function stripRust(src) {
   const i = src.indexOf("#[cfg(test)]");
@@ -203,7 +203,7 @@ function stripRust(src) {
 const rustKeys = new Map();
 for (const file of walk(path.join(ROOT, "src-tauri", "src"), [".rs"])) {
   const r = rel(file);
-  if (RUST_SKIP.has(r)) continue;
+  if (RUST_SKIP.has(r) || r.startsWith("src-tauri/src/cli/")) continue;
   // 作業コピーの改行が CRLF でも、鍵は LF で比べる（Rust はソースの CRLF を LF にしてから読むので、複数行の文の鍵は LF になる。7-13 #435）
   const src = stripRust(fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n"));
   for (const m of src.matchAll(/"((?:[^"\\]|\\.)*)"/gs)) {

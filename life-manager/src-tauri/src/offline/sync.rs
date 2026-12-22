@@ -9,7 +9,7 @@ use crate::journal::generator;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
-use tauri::AppHandle;
+use crate::host::Host;
 
 /// 同時に 2 回送らないようにする
 static SYNC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -488,14 +488,14 @@ fn failure(number: i64, title: String, message: String) -> Conflict {
 }
 
 /// 裏で送る（ほかの送信の途中なら、それが終わってから）
-pub fn spawn_flush(app: AppHandle, client: GitHubClient, owner: String, repo: String) {
+pub fn spawn_flush(app: Host, client: GitHubClient, owner: String, repo: String) {
     tauri::async_runtime::spawn(async move {
         let _ = flush(&app, &client, &owner, &repo).await;
     });
 }
 
 /// 送信待ちを前から順に送る。つながらない・GitHub が受け付けないときは、そこで止めて残りは待たせる
-pub async fn flush(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<SyncResult, String> {
+pub async fn flush(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -> Result<SyncResult, String> {
     let _guard = SYNC_LOCK.lock().await;
     let mut result = SyncResult::default();
     loop {

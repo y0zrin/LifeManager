@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter};
+use crate::host::Host;
 
 /// 読めないファイルを退避したことを知らせる先（元のパス・移した先）
 type BrokenNotice = Arc<dyn Fn(&str, &str) + Send + Sync>;
@@ -199,9 +199,9 @@ impl LocalProject {
     }
 
     /// 読めないファイルを退避したことを、画面に知らせるようにする
-    pub fn with_app(mut self, app: AppHandle) -> LocalProject {
+    pub fn with_app(mut self, app: Host) -> LocalProject {
         self.notice = Some(Arc::new(move |file: &str, moved: &str| {
-            let _ = app.emit("local-broken", serde_json::json!({ "file": file, "moved": moved }));
+            app.emit("local-broken", serde_json::json!({ "file": file, "moved": moved }));
         }));
         return self;
     }

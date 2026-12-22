@@ -1,15 +1,13 @@
 //! プルリク（一覧・詳細・作る・マージ・レビュー）。GitHub の返す大きな JSON を、画面で使う小さな形にして返す。
 //! 失敗したときは、何ができなかったかと直し方を日本語で返す（権限が足りない・競合がある など）
+use crate::host::Session;
 use super::client::GitHubClient;
 use super::errors::{self, Permission};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use tokio::sync::Mutex;
-
-type ClientState<'a> = tauri::State<'a, Mutex<Option<GitHubClient>>>;
 
 /// 今のトークンの GitHub クライアント。通信のあいだほかの操作を待たせないよう、複製してすぐにロックを離す
-async fn client_of(state: &ClientState<'_>) -> Result<GitHubClient, String> {
+async fn client_of(state: &Session) -> Result<GitHubClient, String> {
     let guard = state.lock().await;
     return Ok(guard.as_ref().ok_or("トークンが未設定です")?.clone());
 }
@@ -287,7 +285,7 @@ fn verdicts_of_conversation(items: &[Value]) -> Value {
 
 /// プルリクの一覧（すべての状態。更新の新しい順）
 #[tauri::command]
-pub async fn list_pulls(state: ClientState<'_>, owner: String, repo: String) -> Result<Vec<Value>, String> {
+pub async fn list_pulls(state: Session, owner: String, repo: String) -> Result<Vec<Value>, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let text = client.list_pulls(&owner, &repo).await.map_err(|e| explain(&e, "プルリクを読むこと"))?;
@@ -296,7 +294,7 @@ pub async fn list_pulls(state: ClientState<'_>, owner: String, repo: String) -> 
 
 /// プルリクごとの、承認した人・修正を依頼した人（一覧の印。開いているものだけ、多くても 30 件）
 #[tauri::command]
-pub async fn pull_verdicts(state: ClientState<'_>, owner: String, repo: String, numbers: Vec<u64>) -> Result<HashMap<String, Value>, String> {
+pub async fn pull_verdicts(state: Session, owner: String, repo: String, numbers: Vec<u64>) -> Result<HashMap<String, Value>, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let mut tasks = tokio::task::JoinSet::new();
@@ -317,7 +315,7 @@ pub async fn pull_verdicts(state: ClientState<'_>, owner: String, repo: String, 
 
 /// 1 つのプルリクの詳しいこと（マージできるか・会話・レビューの判断・ブランチが残っているか）
 #[tauri::command]
-pub async fn pull_detail(state: ClientState<'_>, owner: String, repo: String, number: u64) -> Result<Value, String> {
+pub async fn pull_detail(state: Session, owner: String, repo: String, number: u64) -> Result<Value, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let pull = parse(&client.get_pull(&owner, &repo, number).await.map_err(|e| explain(&e, "プルリクを読むこと"))?)?;
@@ -349,7 +347,7 @@ pub async fn pull_detail(state: ClientState<'_>, owner: String, repo: String, nu
 
 /// 変更したファイル（ファイルごとの差分つき）
 #[tauri::command]
-pub async fn pull_files(state: ClientState<'_>, owner: String, repo: String, number: u64) -> Result<Vec<Value>, String> {
+pub async fn pull_files(state: Session, owner: String, repo: String, number: u64) -> Result<Vec<Value>, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let text = client.list_pull_files(&owner, &repo, number).await.map_err(|e| explain(&e, "変更したファイルを読むこと"))?;
@@ -357,7 +355,7 @@ pub async fn pull_files(state: ClientState<'_>, owner: String, repo: String, num
 }
 
 #[tauri::command]
-pub async fn pull_commits(state: ClientState<'_>, owner: String, repo: String, number: u64) -> Result<Vec<Value>, String> {
+pub async fn pull_commits(state: Session, owner: String, repo: String, number: u64) -> Result<Vec<Value>, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let text = client.list_pull_commits(&owner, &repo, number).await.map_err(|e| explain(&e, "コミットを読むこと"))?;
@@ -366,7 +364,7 @@ pub async fn pull_commits(state: ClientState<'_>, owner: String, repo: String, n
 
 /// プルリクを作る・マージするときに使う、リポジトリのこと（既定のブランチ・ブランチの一覧・使えるマージの仕方・書き込めるか）
 #[tauri::command]
-pub async fn pull_repo_info(state: ClientState<'_>, owner: String, repo: String) -> Result<Value, String> {
+pub async fn pull_repo_info(state: Session, owner: String, repo: String) -> Result<Value, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let (info, branches) = tokio::join!(client.get_repository(&owner, &repo), client.list_branches(&owner, &repo));
@@ -389,7 +387,7 @@ pub async fn pull_repo_info(state: ClientState<'_>, owner: String, repo: String)
 
 /// 2 つのブランチの違い（プルリクを作る前に、入るコミットと変更を見る）
 #[tauri::command]
-pub async fn compare_branches(state: ClientState<'_>, owner: String, repo: String, base: String, head: String) -> Result<Value, String> {
+pub async fn compare_branches(state: Session, owner: String, repo: String, base: String, head: String) -> Result<Value, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let c = parse(&client.compare(&owner, &repo, &base, &head).await.map_err(|e| explain(&e, "ブランチの違いを読むこと"))?)?;
@@ -408,7 +406,7 @@ pub async fn compare_branches(state: ClientState<'_>, owner: String, repo: Strin
 /// プルリクを作る。reviewers があれば、続けてレビューをお願いする（お願いできなくても、プルリクはできている）
 #[tauri::command]
 pub async fn create_pull(
-    state: ClientState<'_>,
+    state: Session,
     owner: String,
     repo: String,
     title: String,
@@ -442,7 +440,7 @@ pub async fn create_pull(
 /// 題名・本文を直す、閉じる（pull_state = closed）、開き直す（open）
 #[tauri::command]
 pub async fn update_pull(
-    state: ClientState<'_>,
+    state: Session,
     owner: String,
     repo: String,
     number: u64,
@@ -477,7 +475,7 @@ pub async fn update_pull(
 /// マージする。delete_branch があれば、続けて GitHub のそのブランチを消す（消せなくても、マージはできている）
 #[tauri::command]
 pub async fn merge_pull(
-    state: ClientState<'_>,
+    state: Session,
     owner: String,
     repo: String,
     number: u64,
@@ -510,7 +508,7 @@ pub async fn merge_pull(
 
 /// レビューを送る（承認する・修正を依頼する・コメント）
 #[tauri::command]
-pub async fn review_pull(state: ClientState<'_>, owner: String, repo: String, number: u64, event: String, body: String) -> Result<(), String> {
+pub async fn review_pull(state: Session, owner: String, repo: String, number: u64, event: String, body: String) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     let what = match event.as_str() {
         "APPROVE" => "承認すること",
@@ -528,7 +526,7 @@ pub async fn review_pull(state: ClientState<'_>, owner: String, repo: String, nu
 
 /// 会話にコメントを書く（プルリクも Issue と同じコメント）
 #[tauri::command]
-pub async fn comment_pull(state: ClientState<'_>, owner: String, repo: String, number: u64, body: String) -> Result<(), String> {
+pub async fn comment_pull(state: Session, owner: String, repo: String, number: u64, body: String) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     if body.trim().is_empty() {
         return Err("コメントを入力してください".into());
@@ -541,7 +539,7 @@ pub async fn comment_pull(state: ClientState<'_>, owner: String, repo: String, n
 /// 差分の 1 行にコメントを付ける（その場でレビューとして送られる）
 #[tauri::command]
 pub async fn comment_pull_line(
-    state: ClientState<'_>,
+    state: Session,
     owner: String,
     repo: String,
     number: u64,
@@ -567,7 +565,7 @@ pub async fn comment_pull_line(
 /// レビューをお願いする人を足す・外す
 #[tauri::command]
 pub async fn set_pull_reviewers(
-    state: ClientState<'_>,
+    state: Session,
     owner: String,
     repo: String,
     number: u64,
@@ -587,7 +585,7 @@ pub async fn set_pull_reviewers(
 
 /// 入れる先の新しいコミットを、プルリクのブランチに取り込む
 #[tauri::command]
-pub async fn update_pull_branch(state: ClientState<'_>, owner: String, repo: String, number: u64, head_sha: String) -> Result<(), String> {
+pub async fn update_pull_branch(state: Session, owner: String, repo: String, number: u64, head_sha: String) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     client.update_pull_branch(&owner, &repo, number, &head_sha).await.map_err(|e| explain(&e, "ブランチを更新すること"))?;
@@ -596,7 +594,7 @@ pub async fn update_pull_branch(state: ClientState<'_>, owner: String, repo: Str
 
 /// 下書きにする（draft = true）・レビューをお願いできる状態にする（false）。REST にないので GraphQL で
 #[tauri::command]
-pub async fn set_pull_draft(state: ClientState<'_>, node_id: String, draft: bool) -> Result<(), String> {
+pub async fn set_pull_draft(state: Session, node_id: String, draft: bool) -> Result<(), String> {
     let client = client_of(&state).await?;
     let (query, what) = if draft {
         (
@@ -615,7 +613,7 @@ pub async fn set_pull_draft(state: ClientState<'_>, node_id: String, draft: bool
 
 /// マージしたあとの片づけ: GitHub のブランチを消す
 #[tauri::command]
-pub async fn delete_pull_branch(state: ClientState<'_>, owner: String, repo: String, branch: String) -> Result<(), String> {
+pub async fn delete_pull_branch(state: Session, owner: String, repo: String, branch: String) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     client
@@ -627,7 +625,7 @@ pub async fn delete_pull_branch(state: ClientState<'_>, owner: String, repo: Str
 
 /// 消したブランチを戻す（最後のコミットから作り直す）
 #[tauri::command]
-pub async fn restore_pull_branch(state: ClientState<'_>, owner: String, repo: String, branch: String, sha: String) -> Result<(), String> {
+pub async fn restore_pull_branch(state: Session, owner: String, repo: String, branch: String, sha: String) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     client
@@ -640,7 +638,7 @@ pub async fn restore_pull_branch(state: ClientState<'_>, owner: String, repo: St
 /// このブランチから出したプルリク（作業の流れで使う）。開いているものがあればそれ、なければいちばん新しいもの。
 /// 開いているものには、承認・修正の依頼をした人を付ける
 #[tauri::command]
-pub async fn branch_pull(state: ClientState<'_>, owner: String, repo: String, branch: String) -> Result<Option<Value>, String> {
+pub async fn branch_pull(state: Session, owner: String, repo: String, branch: String) -> Result<Option<Value>, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let list = parse(&client.list_pulls_from(&owner, &repo, &branch).await.map_err(|e| explain(&e, "プルリクを読むこと"))?)?;

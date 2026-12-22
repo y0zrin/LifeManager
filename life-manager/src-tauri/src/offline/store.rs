@@ -3,10 +3,10 @@
 use super::config;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager};
+use crate::host::Host;
 
 /// ファイルの読み書きを 1 つずつにする
 static STORE_LOCK: Mutex<()> = Mutex::new(());
@@ -181,7 +181,7 @@ pub struct Conflict {
     pub retry: Option<Op>,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RepoStore {
     /// 最後に GitHub から読んだ内容（キー → JSON の文字列）
     #[serde(default)]
@@ -213,25 +213,44 @@ pub fn now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
-fn offline_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("offline");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir)
+/// 写しの置き場。アプリはデータフォルダの offline のファイル、コマンドはプロセスの中だけ（終わると消える）
+enum Place {
+    File(PathBuf),
+    Memory(String),
 }
 
-fn store_path(app: &AppHandle, owner: &str, repo: &str) -> Result<PathBuf, String> {
+/// コマンドの写し（同じコマンドの中で、読んだあとに書くときの比べる元になる）
+static MEMORY: Mutex<BTreeMap<String, RepoStore>> = Mutex::new(BTreeMap::new());
+
+/// プロセスの中だけの写しに、送信待ちがあるか
+pub fn has_memory_outbox() -> bool {
+    MEMORY.lock().unwrap_or_else(|e| e.into_inner()).values().any(|s| !s.outbox.is_empty())
+}
+
+fn place(app: &Host, name: String) -> Result<Place, String> {
+    let Some(data) = app.data_dir()? else { return Ok(Place::Memory(name)) };
+    let dir = data.join("offline");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(Place::File(dir.join(name)))
+}
+
+fn store_path(app: &Host, owner: &str, repo: &str) -> Result<Place, String> {
     let safe = |s: &str| -> String {
         s.chars().map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) { c } else { '_' }).collect()
     };
-    Ok(offline_dir(app)?.join(format!("{}__{}.json", safe(owner), safe(repo))))
+    place(app, format!("{}__{}.json", safe(owner), safe(repo)))
 }
 
 /// リポジトリによらない写し（ログインしている人）
-fn global_path(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(offline_dir(app)?.join("_global.json"))
+fn global_path(app: &Host) -> Result<Place, String> {
+    place(app, "_global.json".to_string())
 }
 
-fn load(path: &PathBuf) -> RepoStore {
+fn load(place: &Place) -> RepoStore {
+    let path = match place {
+        Place::File(path) => path,
+        Place::Memory(name) => return MEMORY.lock().unwrap_or_else(|e| e.into_inner()).get(name).cloned().unwrap_or_default(),
+    };
     let Ok(text) = std::fs::read_to_string(path) else { return RepoStore::default() };
     match serde_json::from_str(&text) {
         Ok(store) => store,
@@ -244,7 +263,14 @@ fn load(path: &PathBuf) -> RepoStore {
     }
 }
 
-fn save(path: &PathBuf, store: &RepoStore) -> Result<(), String> {
+fn save(place: &Place, store: &RepoStore) -> Result<(), String> {
+    let path = match place {
+        Place::File(path) => path,
+        Place::Memory(name) => {
+            MEMORY.lock().unwrap_or_else(|e| e.into_inner()).insert(name.clone(), store.clone());
+            return Ok(());
+        }
+    };
     let json = serde_json::to_string(store).map_err(|e| e.to_string())?;
     // 書いている途中で止まっても壊れないよう、別の名前で書いてから置き換える
     let tmp = path.with_extension("json.tmp");
@@ -253,13 +279,13 @@ fn save(path: &PathBuf, store: &RepoStore) -> Result<(), String> {
 }
 
 /// 読むだけ
-pub fn read_store(app: &AppHandle, owner: &str, repo: &str) -> RepoStore {
+pub fn read_store(app: &Host, owner: &str, repo: &str) -> RepoStore {
     let _lock = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     store_path(app, owner, repo).map(|p| load(&p)).unwrap_or_default()
 }
 
 /// 読んで、書き換えて、保存する
-pub fn with_store<R>(app: &AppHandle, owner: &str, repo: &str, f: impl FnOnce(&mut RepoStore) -> R) -> Result<R, String> {
+pub fn with_store<R>(app: &Host, owner: &str, repo: &str, f: impl FnOnce(&mut RepoStore) -> R) -> Result<R, String> {
     let _lock = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let path = store_path(app, owner, repo)?;
     let mut store = load(&path);
@@ -269,7 +295,7 @@ pub fn with_store<R>(app: &AppHandle, owner: &str, repo: &str, f: impl FnOnce(&m
 }
 
 /// 読めた内容を写す（前と同じなら書かない。大きな一覧を何度も書かないように）
-pub fn remember(app: &AppHandle, owner: &str, repo: &str, key: &str, value: &str) {
+pub fn remember(app: &Host, owner: &str, repo: &str, key: &str, value: &str) {
     if read_store(app, owner, repo).reads.get(key).map(|v| v.as_str()) == Some(value) {
         return;
     }
@@ -279,7 +305,7 @@ pub fn remember(app: &AppHandle, owner: &str, repo: &str, key: &str, value: &str
 }
 
 /// 読めた内容と、読んだ時刻を写す（#274）。中身が同じで、前に読んだのが 5 分以内なら書かない（大きな写しを何度も書かないように）
-pub fn remember_at(app: &AppHandle, owner: &str, repo: &str, key: &str, value: &str) {
+pub fn remember_at(app: &Host, owner: &str, repo: &str, key: &str, value: &str) {
     let now = chrono::Utc::now();
     if !needs_note(&read_store(app, owner, repo), key, value, now) {
         return;
@@ -310,12 +336,12 @@ pub fn cached_read(store: &RepoStore, key: &str) -> Option<(String, String)> {
     Some((value, store.read_at.get(key).cloned().unwrap_or_default()))
 }
 
-pub fn read_global(app: &AppHandle, key: &str) -> Option<String> {
+pub fn read_global(app: &Host, key: &str) -> Option<String> {
     let _lock = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     load(&global_path(app).ok()?).reads.remove(key)
 }
 
-pub fn write_global(app: &AppHandle, key: &str, value: &str) -> Result<(), String> {
+pub fn write_global(app: &Host, key: &str, value: &str) -> Result<(), String> {
     let _lock = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let path = global_path(app)?;
     let mut store = load(&path);
@@ -327,13 +353,13 @@ pub fn write_global(app: &AppHandle, key: &str, value: &str) -> Result<(), Strin
 }
 
 /// 画面に「送信待ちが変わった」と知らせる
-pub fn notify_changed(app: &AppHandle, owner: &str, repo: &str) {
-    let _ = app.emit("offline-changed", json!({ "owner": owner, "repo": repo }));
+pub fn notify_changed(app: &Host, owner: &str, repo: &str) {
+    app.emit("offline-changed", json!({ "owner": owner, "repo": repo }));
 }
 
 /// 仮の番号の Issue が GitHub に作られたと知らせる（開いている詳細の番号を直すため）
-pub fn notify_created(app: &AppHandle, owner: &str, repo: &str, temp: i64, real: i64) {
-    let _ = app.emit("offline-changed", json!({ "owner": owner, "repo": repo, "created": { "temp": temp, "real": real } }));
+pub fn notify_created(app: &Host, owner: &str, repo: &str, temp: i64, real: i64) {
+    app.emit("offline-changed", json!({ "owner": owner, "repo": repo, "created": { "temp": temp, "real": real } }));
 }
 
 // --- 手元の写しに重ねる ---

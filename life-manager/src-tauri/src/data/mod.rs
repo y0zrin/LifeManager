@@ -10,8 +10,7 @@ use crate::local::{self, LocalProject};
 use crate::offline::{self, store::Changes, store::Notice};
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use tauri::AppHandle;
-use tokio::sync::Mutex;
+use crate::host::{Host, Session};
 
 pub enum Backend {
     GitHub(GitHubClient),
@@ -20,8 +19,8 @@ pub enum Backend {
 
 /// コマンドの入口で、プロジェクトの置き場を選ぶ
 pub async fn backend_for(
-    app: &AppHandle,
-    state: &tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: &Host,
+    state: &Session,
     owner: &str,
     repo: &str,
 ) -> Result<Backend, String> {
@@ -38,7 +37,7 @@ fn projects_json() -> String {
 }
 
 /// ローカルのプロジェクトの置き場（コマンドの外から使う。スケジューラ。4-5 #160）
-pub fn local_backend(app: &AppHandle, name: &str) -> Result<Backend, String> {
+pub fn local_backend(app: &Host, name: &str) -> Result<Backend, String> {
     return Ok(match choose(local::LOCAL_OWNER, name, projects_json, None)? {
         Backend::Local(project) => Backend::Local(project.with_app(app.clone())),
         github => github,
@@ -86,14 +85,22 @@ fn person_json(login: &str) -> Value {
     return json!({ "login": login, "avatar_url": "" });
 }
 
-pub async fn list_issues(app: &AppHandle, b: &Backend, owner: &str, repo: &str, state: &str, cached: bool) -> Result<String, String> {
+pub async fn list_issues(app: &Host, b: &Backend, owner: &str, repo: &str, state: &str, cached: bool) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::list_issues(app, c, owner, repo, state, cached).await,
         Backend::Local(p) => Ok(local::tasks::list(p, state)),
     };
 }
 
-pub async fn refresh_issues(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
+/// タスク 1 件（手元の写しは使わない）
+pub async fn get_issue(b: &Backend, owner: &str, repo: &str, number: i64) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => c.get_issue(owner, repo, number as u32).await,
+        Backend::Local(p) => local::tasks::one(p, number),
+    };
+}
+
+pub async fn refresh_issues(app: &Host, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::refresh_issues(app, c, owner, repo).await,
         Backend::Local(p) => Ok(local::tasks::refresh(p)),
@@ -102,7 +109,7 @@ pub async fn refresh_issues(app: &AppHandle, b: &Backend, owner: &str, repo: &st
 
 #[allow(clippy::too_many_arguments)]
 pub async fn create_issue(
-    app: &AppHandle,
+    app: &Host,
     b: &Backend,
     owner: &str,
     repo: &str,
@@ -125,7 +132,7 @@ pub async fn create_issue(
     };
 }
 
-pub async fn update_issue(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: i64, c: Changes, notice: Option<Notice>) -> Result<String, String> {
+pub async fn update_issue(app: &Host, b: &Backend, owner: &str, repo: &str, number: i64, c: Changes, notice: Option<Notice>) -> Result<String, String> {
     return match b {
         Backend::GitHub(client) => offline::update_issue(app, client, owner, repo, number, c, notice).await,
         Backend::Local(p) => {
@@ -151,7 +158,7 @@ pub async fn update_issue(app: &AppHandle, b: &Backend, owner: &str, repo: &str,
 }
 
 /// 使う人。ローカルのプロジェクトでは lifemanager.yaml の 1 人目（詳細設計 2.5）
-pub async fn get_current_user(app: &AppHandle, b: &Backend, owner: Option<&str>, repo: Option<&str>) -> Result<String, String> {
+pub async fn get_current_user(app: &Host, b: &Backend, owner: Option<&str>, repo: Option<&str>) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::get_current_user(app, c, owner, repo).await,
         Backend::Local(p) => {
@@ -161,7 +168,7 @@ pub async fn get_current_user(app: &AppHandle, b: &Backend, owner: Option<&str>,
     };
 }
 
-pub async fn list_collaborators(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
+pub async fn list_collaborators(app: &Host, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::read_through(app, owner, repo, "collaborators", c.list_collaborators(owner, repo)).await,
         Backend::Local(p) => Ok(Value::Array(vec![person_json(&local::tasks::person(p))]).to_string()),
@@ -170,7 +177,7 @@ pub async fn list_collaborators(app: &AppHandle, b: &Backend, owner: &str, repo:
 
 // --- ラベル ---
 
-pub async fn list_labels(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
+pub async fn list_labels(app: &Host, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::read_through(app, owner, repo, "labels", c.list_labels(owner, repo)).await,
         Backend::Local(p) => Ok(local::meta::list_labels(p)),
@@ -223,21 +230,21 @@ pub async fn setup_labels(b: &Backend, owner: &str, repo: &str) -> Result<String
 
 // --- マイルストーン ---
 
-pub async fn list_milestones(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
+pub async fn list_milestones(app: &Host, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::list_milestones(app, c, owner, repo).await,
         Backend::Local(p) => Ok(local::meta::list_milestones(p)),
     };
 }
 
-pub async fn list_closed_milestones(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
+pub async fn list_closed_milestones(app: &Host, b: &Backend, owner: &str, repo: &str) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::list_closed_milestones(app, c, owner, repo).await,
         Backend::Local(p) => Ok(local::meta::list_closed_milestones(p)),
     };
 }
 
-pub async fn create_milestone(app: &AppHandle, b: &Backend, owner: &str, repo: &str, title: String, description: String, due_on: Option<String>) -> Result<String, String> {
+pub async fn create_milestone(app: &Host, b: &Backend, owner: &str, repo: &str, title: String, description: String, due_on: Option<String>) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::create_milestone(app, c, owner, repo, title, description, due_on).await,
         Backend::Local(p) => local::meta::create_milestone(p, &title, &description, due_on),
@@ -246,7 +253,7 @@ pub async fn create_milestone(app: &AppHandle, b: &Backend, owner: &str, repo: &
 
 #[allow(clippy::too_many_arguments)]
 pub async fn update_milestone(
-    app: &AppHandle,
+    app: &Host,
     b: &Backend,
     owner: &str,
     repo: &str,
@@ -264,14 +271,14 @@ pub async fn update_milestone(
 
 // --- コメント・変更の履歴 ---
 
-pub async fn list_comments(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: i64) -> Result<String, String> {
+pub async fn list_comments(app: &Host, b: &Backend, owner: &str, repo: &str, number: i64) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::list_comments(app, c, owner, repo, number).await,
         Backend::Local(p) => local::comments::list(p, number),
     };
 }
 
-pub async fn create_comment(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: i64, body: String, notice: Option<Notice>) -> Result<String, String> {
+pub async fn create_comment(app: &Host, b: &Backend, owner: &str, repo: &str, number: i64, body: String, notice: Option<Notice>) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::create_comment(app, c, owner, repo, number, body, notice).await,
         Backend::Local(p) => {
@@ -282,7 +289,7 @@ pub async fn create_comment(app: &AppHandle, b: &Backend, owner: &str, repo: &st
     };
 }
 
-pub async fn list_timeline(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: u32) -> Result<String, String> {
+pub async fn list_timeline(app: &Host, b: &Backend, owner: &str, repo: &str, number: u32) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::list_timeline(app, c, owner, repo, number).await,
         Backend::Local(p) => Ok(offline::timeline_payload(&local::history::list(p, number as i64)?, None)),
@@ -291,14 +298,14 @@ pub async fn list_timeline(app: &AppHandle, b: &Backend, owner: &str, repo: &str
 
 // --- テンプレート ---
 
-pub async fn list_issue_templates(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<Vec<IssueTemplate>, String> {
+pub async fn list_issue_templates(app: &Host, b: &Backend, owner: &str, repo: &str) -> Result<Vec<IssueTemplate>, String> {
     return match b {
         Backend::GitHub(c) => offline::list_issue_templates(app, c, owner, repo).await,
         Backend::Local(p) => Ok(local::templates::list(p)),
     };
 }
 
-pub async fn add_issue_templates(app: &AppHandle, b: &Backend, owner: &str, repo: &str, added: Vec<IssueTemplate>, message: &str) -> Result<Vec<IssueTemplate>, String> {
+pub async fn add_issue_templates(app: &Host, b: &Backend, owner: &str, repo: &str, added: Vec<IssueTemplate>, message: &str) -> Result<Vec<IssueTemplate>, String> {
     return match b {
         Backend::GitHub(c) => offline::add_issue_templates(app, c, owner, repo, added, message).await,
         // 作品の git に入るファイルなので、コミットは使う人がする（message は使わない）
@@ -308,7 +315,7 @@ pub async fn add_issue_templates(app: &AppHandle, b: &Backend, owner: &str, repo
 
 // --- サブイシュー ---
 
-pub async fn list_sub_issues(app: &AppHandle, b: &Backend, owner: &str, repo: &str, number: i64) -> Result<String, String> {
+pub async fn list_sub_issues(app: &Host, b: &Backend, owner: &str, repo: &str, number: i64) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::list_sub_issues(app, c, owner, repo, number).await,
         Backend::Local(p) => local::tasks::sub_issues(p, number),
@@ -316,14 +323,14 @@ pub async fn list_sub_issues(app: &AppHandle, b: &Backend, owner: &str, repo: &s
 }
 
 #[allow(clippy::too_many_arguments)]
-pub async fn add_sub_issue(app: &AppHandle, b: &Backend, owner: &str, repo: &str, parent: i64, child: i64, replace_parent: bool) -> Result<String, String> {
+pub async fn add_sub_issue(app: &Host, b: &Backend, owner: &str, repo: &str, parent: i64, child: i64, replace_parent: bool) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::add_sub_issue(app, c, owner, repo, parent, child, replace_parent).await,
         Backend::Local(p) => local::tasks::link(p, parent, child, true, replace_parent),
     };
 }
 
-pub async fn remove_sub_issue(app: &AppHandle, b: &Backend, owner: &str, repo: &str, parent: i64, child: i64) -> Result<String, String> {
+pub async fn remove_sub_issue(app: &Host, b: &Backend, owner: &str, repo: &str, parent: i64, child: i64) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::remove_sub_issue(app, c, owner, repo, parent, child).await,
         Backend::Local(p) => local::tasks::link(p, parent, child, false, false),
@@ -332,14 +339,14 @@ pub async fn remove_sub_issue(app: &AppHandle, b: &Backend, owner: &str, repo: &
 
 // --- 設定ファイル（config/*.yaml） ---
 
-pub async fn read_config(app: &AppHandle, b: &Backend, owner: &str, repo: &str, key: &str) -> Result<String, String> {
+pub async fn read_config(app: &Host, b: &Backend, owner: &str, repo: &str, key: &str) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::read_config(app, c, owner, repo, key).await,
         Backend::Local(p) => local::config::read(p, key),
     };
 }
 
-pub async fn save_config(app: &AppHandle, b: &Backend, owner: &str, repo: &str, key: &str, json: String) -> Result<String, String> {
+pub async fn save_config(app: &Host, b: &Backend, owner: &str, repo: &str, key: &str, json: String) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::save_config(app, c, owner, repo, key, json).await,
         Backend::Local(p) => local::config::save(p, key, &json),
@@ -349,7 +356,7 @@ pub async fn save_config(app: &AppHandle, b: &Backend, owner: &str, repo: &str, 
 // --- 日誌（4-5 #160。ローカルは local::journal。日誌は人ごとのノートのファイルだけ。4-45 #345） ---
 
 /// 日誌を書いた日と人（日誌のカレンダーの 📓。4-45 #345）
-pub async fn list_journal_days(app: &AppHandle, b: &Backend, owner: &str, repo: &str) -> Result<Vec<JournalDay>, String> {
+pub async fn list_journal_days(app: &Host, b: &Backend, owner: &str, repo: &str) -> Result<Vec<JournalDay>, String> {
     return match b {
         Backend::GitHub(c) => offline::list_journal_days(app, c, owner, repo).await,
         Backend::Local(p) => Ok(local::journal::days(p)),
@@ -357,7 +364,7 @@ pub async fn list_journal_days(app: &AppHandle, b: &Backend, owner: &str, repo: 
 }
 
 /// その日の、人のノート（4-43 #340）
-pub async fn get_journal_notes(app: &AppHandle, b: &Backend, owner: &str, repo: &str, date: &str) -> Result<Vec<PersonNotes>, String> {
+pub async fn get_journal_notes(app: &Host, b: &Backend, owner: &str, repo: &str, date: &str) -> Result<Vec<PersonNotes>, String> {
     return match b {
         Backend::GitHub(c) => offline::get_journal_notes(app, c, owner, repo, date).await,
         Backend::Local(p) => local::journal::list_notes(p, date),
@@ -365,7 +372,7 @@ pub async fn get_journal_notes(app: &AppHandle, b: &Backend, owner: &str, repo: 
 }
 
 /// 自分のノートを保存する。返す content は保存したノート
-pub async fn save_journal_notes(app: &AppHandle, b: &Backend, owner: &str, repo: &str, date: &str, notes: String) -> Result<offline::JournalResult, String> {
+pub async fn save_journal_notes(app: &Host, b: &Backend, owner: &str, repo: &str, date: &str, notes: String) -> Result<offline::JournalResult, String> {
     return match b {
         Backend::GitHub(c) => offline::save_journal_notes(app, c, owner, repo, date, notes).await,
         Backend::Local(p) => Ok(offline::JournalResult { content: local::journal::save_notes(p, date, &notes)?, pending: false }),
@@ -375,7 +382,7 @@ pub async fn save_journal_notes(app: &AppHandle, b: &Backend, owner: &str, repo:
 // --- 送信待ち（ローカルのプロジェクトにはない） ---
 
 /// 送信待ちの一覧（ローカルのプロジェクトは、いつも空）
-pub fn offline_status(app: &AppHandle, owner: &str, repo: &str) -> offline::OfflineStatus {
+pub fn offline_status(app: &Host, owner: &str, repo: &str) -> offline::OfflineStatus {
     if local::is_local(owner) {
         return offline::OfflineStatus { offline: false, pending: Vec::new(), conflicts: Vec::new() };
     }

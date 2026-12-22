@@ -290,7 +290,7 @@ fn comment_count(p: &LocalProject, number: i64) -> usize {
     };
 }
 
-fn one(p: &LocalProject, number: i64) -> Result<String, String> {
+pub fn one(p: &LocalProject, number: i64) -> Result<String, String> {
     let view = View::load(p);
     let task = view.all.iter().find(|t| t.number == number).ok_or_else(|| format!("#{} のタスクが見つかりません", number))?;
     return Ok(view.issue(p, task).to_string());
@@ -312,6 +312,7 @@ pub fn list(p: &LocalProject, state: &str) -> String {
         .collect();
     return Json::Array(items).to_string();
 }
+
 
 /// 読み直し（`{ open, closed }`。写しはないので、全部を読む）
 pub fn refresh(p: &LocalProject) -> String {

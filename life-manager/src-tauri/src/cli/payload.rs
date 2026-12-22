@@ -86,7 +86,7 @@ pub fn dropped_fields(labels: &[String], assignees: &[String], milestone: Option
 /// 鍵の期限の横に出す文。期限が過ぎていても、更新の鍵が使えるあいだは、次に使ったときに更新される（7-28）
 pub fn expiry_note(now: i64, expires_at: Option<i64>, refresh_expires_at: Option<i64>) -> &'static str {
     if refresh_expires_at.is_some_and(|r| now >= r) {
-        return "更新の鍵の期限が過ぎています。lifemanager login でログインし直してください";
+        return "更新の鍵の期限が過ぎています。Life Manager を開いて、ログインし直してください";
     }
     if expires_at.is_some_and(|at| now >= at) {
         return "過ぎています。次に使ったときに自動で更新します";
@@ -102,7 +102,7 @@ pub fn describe_error(err: &str) -> String {
     let status = err.strip_prefix("HTTP ").and_then(|rest| rest.get(..3));
     let detail = github_message(err);
     match status {
-        Some("401") => "ログインの期限が切れたか、GitHub で取り消されました。lifemanager login でログインし直してください".into(),
+        Some("401") => "ログインの期限が切れたか、GitHub で取り消されました。Life Manager を開いて、ログインし直してください".into(),
         Some("403") => format!(
             "このリポジトリに書き込む権限がありません（{}）。リポジトリの権限と、Life Manager App に許可したリポジトリを確認してください",
             detail
@@ -138,7 +138,7 @@ mod tests {
         assert_eq!(expiry_note(100, Some(200), Some(900)), "期限の前に自動で更新します");
         assert_eq!(expiry_note(200, Some(200), Some(900)), "過ぎています。次に使ったときに自動で更新します");
         assert_eq!(expiry_note(200, Some(200), None), "過ぎています。次に使ったときに自動で更新します");
-        assert!(expiry_note(900, Some(200), Some(900)).contains("lifemanager login"));
+        assert!(expiry_note(900, Some(200), Some(900)).contains("ログインし直してください"));
     }
 
     // UT-59（1.1 単体テスト仕様書）: 本文は字を変えずに送る（#308）
@@ -203,7 +203,7 @@ mod tests {
     #[test]
     fn explains_github_errors() {
         assert!(describe_error("HTTP 404 Not Found: {\"message\":\"Not Found\"}").contains("Life Manager App"));
-        assert!(describe_error("HTTP 401 Unauthorized: {}").contains("lifemanager login"));
+        assert!(describe_error("HTTP 401 Unauthorized: {}").contains("ログインし直してください"));
         let e = describe_error("HTTP 422 Unprocessable Entity: {\"message\":\"Validation Failed\",\"errors\":[{\"field\":\"assignees\",\"code\":\"invalid\"}]}");
         assert!(e.contains("422") && e.contains("assignees invalid"), "{}", e);
         assert!(describe_error("通信できませんでした: timeout").starts_with("通信できませんでした"));

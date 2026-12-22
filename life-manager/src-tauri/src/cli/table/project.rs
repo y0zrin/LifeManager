@@ -158,12 +158,16 @@ fn folder_of(folders: &HashMap<String, String>, full: &str) -> Option<String> {
 
 /// プロジェクトの作業フォルダ（この PC だけのプロジェクトは、作品のフォルダ）。決まっていなければ None
 pub fn folder_for(p: &Project) -> Result<Option<String>, Fail> {
-    if p.is_local() {
+    folder_by(&p.owner, &p.repo)
+}
+
+pub fn folder_by(owner: &str, repo: &str) -> Result<Option<String>, Fail> {
+    if local::is_local(owner) {
         let all = crate::read_projects();
-        let found = all.iter().find(|x| x["owner"].as_str() == Some(&p.owner) && x["repo"].as_str() == Some(&p.repo));
+        let found = all.iter().find(|x| x["owner"].as_str() == Some(owner) && x["repo"].as_str() == Some(repo));
         return Ok(found.and_then(|x| x["path"].as_str()).map(String::from));
     }
-    Ok(folder_of(&folders()?, &p.full()))
+    Ok(folder_of(&folders()?, &format!("{}/{}", owner, repo)))
 }
 
 /// 一覧の中の、このプロジェクト（名前の大文字・小文字は、GitHub と同じく区別しない）
@@ -216,7 +220,7 @@ async fn available() -> Result<Reply, Fail> {
 }
 
 /// 作業フォルダの書き方をそろえる（ないフォルダは断る）
-fn existing_folder(path: &str) -> Result<String, Fail> {
+pub fn existing_folder(path: &str) -> Result<String, Fail> {
     let full = std::path::absolute(path.trim()).map_err(|e| format!("{} を読めませんでした: {}", path, e))?;
     if !full.is_dir() {
         return Err(format!("フォルダ {} がありません", full.display()).into());
@@ -230,9 +234,16 @@ async fn add(args: Args) -> Result<Reply, Fail> {
         return usage("この PC だけのプロジェクトは、project open-local --folder で追加してください");
     }
     let folder = args.get("--folder").map(|f| existing_folder(&f)).transpose()?;
+    let (full, already) = register(&owner, &repo, folder.clone()).await?;
+    let reply = Reply::json(json!({ "repo": full, "folder": folder, "already": already }));
+    Ok(reply.text(&full).note(if already { format!("{} は、もう一覧にあります", full) } else { format!("{} を一覧に追加しました", full) }))
+}
+
+/// プロジェクトの一覧に追加して、作業フォルダを決める。GitHub での名前と、もう一覧にあったかを返す
+pub async fn register(owner: &str, repo: &str, folder: Option<String>) -> Result<(String, bool), Fail> {
     // 読めるリポジトリかを確認し、名前の大文字・小文字を GitHub のものにそろえる
     let Some(client) = account_session()?.lock().await.clone() else { return Err("ログインの鍵を読めませんでした".into()) };
-    let found = parse(&client.get_repo(&owner, &repo).await.map_err(explain)?)?;
+    let found = parse(&client.get_repo(owner, repo).await.map_err(explain)?)?;
     let Some((owner, repo)) = found["full_name"].as_str().and_then(|f| f.split_once('/')).map(|(o, r)| (o.to_string(), r.to_string())) else {
         return Err(format!("{}/{} を読めませんでした", owner, repo).into());
     };
@@ -241,11 +252,10 @@ async fn add(args: Args) -> Result<Reply, Fail> {
     if !already {
         crate::add_project(owner.clone(), repo.clone(), full.clone(), None)?;
     }
-    if let Some(f) = &folder {
-        crate::set_local_folder(owner, repo, Some(f.clone()))?;
+    if folder.is_some() {
+        crate::set_local_folder(owner, repo, folder)?;
     }
-    let reply = Reply::json(json!({ "repo": full, "folder": folder, "already": already }));
-    Ok(reply.text(&full).note(if already { format!("{} は、もう一覧にあります", full) } else { format!("{} を一覧に追加しました", full) }))
+    Ok((full, already))
 }
 
 async fn folder(args: Args) -> Result<Reply, Fail> {

@@ -2,6 +2,7 @@
 pub mod actions;
 pub mod base;
 pub mod config;
+pub mod git;
 pub mod issue;
 pub mod journal;
 pub mod plan;
@@ -9,6 +10,7 @@ pub mod project;
 pub mod pull;
 pub mod release;
 pub mod team;
+pub mod work;
 
 use super::spec::{Groups, Spec};
 
@@ -25,6 +27,8 @@ pub const GROUPS: Groups = &[
     ("routine", "ルーチン（決まった日時にタスクを作る）"),
     ("reminder", "タスクのリマインダー"),
     ("notice", "決まった時刻の通知と、Discord の確認"),
+    ("work", "タスクの作業（ブランチを作って始める・止める・引き継ぐ・片付ける）"),
+    ("git", "この PC の git（コミット・プッシュ・ブランチ・競合など）"),
     ("pull", "プルリク"),
     ("actions", "Actions（自動で動くビルドやテスト）と、GitHub のセキュリティのお知らせ"),
     ("release", "リリース"),
@@ -36,7 +40,7 @@ pub const GROUPS: Groups = &[
 
 /// 全部のコマンド
 pub fn all() -> Vec<&'static Spec> {
-    [base::TABLE, project::TABLE, issue::TABLE, plan::TABLE, journal::TABLE, pull::TABLE, actions::TABLE, release::TABLE, team::TABLE, config::TABLE].into_iter().flatten().collect()
+    [base::TABLE, project::TABLE, issue::TABLE, plan::TABLE, journal::TABLE, work::TABLE, git::TABLE, pull::TABLE, actions::TABLE, release::TABLE, team::TABLE, config::TABLE].into_iter().flatten().collect()
 }
 
 /// コマンドにしないアプリの処理と、そのわけ
@@ -62,6 +66,11 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("send_notification", "アプリの画面から OS の通知を出す"),
     ("repo_root_files", "ワークフローのひな形を選ぶ画面で使う。コマンドでは、作業フォルダに YAML のファイルを直接書く"),
     ("media_read_local", "作業フォルダのファイルは、ターミナルからそのまま読める"),
+    ("git_open_file", "この PC のアプリでファイルを開く"),
+    ("git_open_terminal", "ターミナルを開く（コマンドは、もうターミナルで使っている）"),
+    ("git_add_new_file", "ワークフローのひな形を置く画面で使う。コマンドでは、作業フォルダにファイルを直接書く"),
+    ("git_gitignore_read", "作業フォルダの .gitignore は、ターミナルからそのまま読める"),
+    ("git_gitignore_write", "作業フォルダの .gitignore は、そのまま書き換えられる（1 行足すときは git ignore）"),
     // ログインと鍵は、人がアプリで扱う（AI に鍵を渡さない）
     ("set_token", "鍵の入力は、人がアプリで行う"),
     ("set_project_token", "鍵の入力は、人がアプリで行う"),

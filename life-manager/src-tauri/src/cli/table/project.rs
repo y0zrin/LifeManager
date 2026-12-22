@@ -156,6 +156,16 @@ fn folder_of(folders: &HashMap<String, String>, full: &str) -> Option<String> {
     folders.iter().find(|(k, _)| k.eq_ignore_ascii_case(full)).map(|(_, v)| v.clone())
 }
 
+/// プロジェクトの作業フォルダ（この PC だけのプロジェクトは、作品のフォルダ）。決まっていなければ None
+pub fn folder_for(p: &Project) -> Result<Option<String>, Fail> {
+    if p.is_local() {
+        let all = crate::read_projects();
+        let found = all.iter().find(|x| x["owner"].as_str() == Some(&p.owner) && x["repo"].as_str() == Some(&p.repo));
+        return Ok(found.and_then(|x| x["path"].as_str()).map(String::from));
+    }
+    Ok(folder_of(&folders()?, &p.full()))
+}
+
 /// 一覧の中の、このプロジェクト（名前の大文字・小文字は、GitHub と同じく区別しない）
 fn listed(owner: &str, repo: &str) -> Option<(String, String)> {
     let all = crate::read_projects();

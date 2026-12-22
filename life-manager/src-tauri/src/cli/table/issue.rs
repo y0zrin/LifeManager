@@ -173,7 +173,7 @@ pub const TABLE: &[Spec] = &[
 ];
 
 /// GitHub のエラーを、直し方の分かる文にする
-fn explain(e: String) -> String {
+pub fn explain(e: String) -> String {
     payload::describe_error(&e)
 }
 
@@ -443,7 +443,7 @@ async fn set_parent(p: &Project, args: &Args, number: i64, current: Option<i64>)
 }
 
 /// 書き込みの結果（だれが・どこに・何番）
-async fn written(p: &Project, number: &Value, url: &Value, extra: Value) -> Result<Reply, Fail> {
+pub async fn written(p: &Project, number: &Value, url: &Value, extra: Value) -> Result<Reply, Fail> {
     let mut json = json!({ "login": p.login().await.unwrap_or_default(), "repo": p.full(), "number": number, "url": url });
     if let (Some(to), Value::Object(more)) = (json.as_object_mut(), extra) {
         to.extend(more);

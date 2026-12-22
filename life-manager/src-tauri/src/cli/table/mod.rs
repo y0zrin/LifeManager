@@ -1,10 +1,14 @@
 //! コマンドの表。分野ごとのファイルに TABLE を置き、ここに並べる（並びは --help に出す順）
+pub mod actions;
 pub mod base;
 pub mod config;
 pub mod issue;
 pub mod journal;
 pub mod plan;
 pub mod project;
+pub mod pull;
+pub mod release;
+pub mod team;
 
 use super::spec::{Groups, Spec};
 
@@ -21,12 +25,18 @@ pub const GROUPS: Groups = &[
     ("routine", "ルーチン（決まった日時にタスクを作る）"),
     ("reminder", "タスクのリマインダー"),
     ("notice", "決まった時刻の通知と、Discord の確認"),
+    ("pull", "プルリク"),
+    ("actions", "Actions（自動で動くビルドやテスト）と、GitHub のセキュリティのお知らせ"),
+    ("release", "リリース"),
+    ("team", "チームの権限と招待"),
+    ("activity", "リポジトリで起きたことと、自分がすること"),
+    ("history", "GitHub のコミットの履歴"),
     ("config", "リポジトリの設定（ボード・保存した見方・見積もりの単位・イベント通知など）"),
 ];
 
 /// 全部のコマンド
 pub fn all() -> Vec<&'static Spec> {
-    [base::TABLE, project::TABLE, issue::TABLE, plan::TABLE, journal::TABLE, config::TABLE].into_iter().flatten().collect()
+    [base::TABLE, project::TABLE, issue::TABLE, plan::TABLE, journal::TABLE, pull::TABLE, actions::TABLE, release::TABLE, team::TABLE, config::TABLE].into_iter().flatten().collect()
 }
 
 /// コマンドにしないアプリの処理と、そのわけ
@@ -50,6 +60,8 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("resolve_conflict", "送信待ちはアプリだけが持つ"),
     ("refresh_scheduler", "アプリの中の予定の読み直し。アプリは 1 分ごとに設定を読むので、コマンドで変えた設定も反映される"),
     ("send_notification", "アプリの画面から OS の通知を出す"),
+    ("repo_root_files", "ワークフローのひな形を選ぶ画面で使う。コマンドでは、作業フォルダに YAML のファイルを直接書く"),
+    ("media_read_local", "作業フォルダのファイルは、ターミナルからそのまま読める"),
     // ログインと鍵は、人がアプリで扱う（AI に鍵を渡さない）
     ("set_token", "鍵の入力は、人がアプリで行う"),
     ("set_project_token", "鍵の入力は、人がアプリで行う"),

@@ -509,7 +509,7 @@
     <li><b>バージョン管理</b>: ファイルの変更を git で記録し、GitHub に送ります。どの操作でも、実際に実行される git のコマンドが画面に表示されるので、使いながら git を覚えられます。</li>
     <li><b>チームで作る</b>: プルリク（レビュー・マージ）、Actions（テストやビルドの失敗）、リリースを扱います。<a href="#notices">おしらせ</a>（名前を呼ばれた・レビューを頼まれた など）と <a href="#help">🆘 助けを求める</a> で、仲間とやりとりできます。</li>
   </ul>
-  <p>データはすべて GitHub のリポジトリに保存されます（Issue・マイルストーン・ラベル・設定ファイル）。アプリを消しても、データは GitHub に残ります。見た目は 9 つのテーマから選べます。はじめて起動したときに選び、あとから 設定 → 表示 で変えられます。</p>
+  <p>データはすべて GitHub のリポジトリに保存されます（Issue・マイルストーン・ラベル・設定ファイル）。アプリを消しても、データは GitHub に残ります。GitHub のアカウントを持っていないときは、この PC だけで使うこともできます（「<a href="#local">GitHub なしで使う</a>」）。見た目は 9 つのテーマから選べます。はじめて起動したときに選び、あとから 設定 → 表示 で変えられます。</p>
   <div class="box learn">
     <span class="label">学ぶためのしかけ</span>
     <p>「作業をする」では、作業を選ぶ → 作業報告 → コミット・プッシュ をくり返し、完了まで進みます。今どの段階にいるのかと、次に何をすればよいかを案内します。ステージやコミットなどの意味の解説も表示されます。設定 → 表示 で消すこともできます。</p>
@@ -521,7 +521,7 @@
   <div class="table-wrap">
   <table>
     <tr><th>もの</th><th>説明</th></tr>
-    <tr><td>GitHub のアカウント</td><td><a href="https://github.com">https://github.com</a> の「Sign up」から作れます（無料）。</td></tr>
+    <tr><td>GitHub のアカウント</td><td><a href="https://github.com">https://github.com</a> の「Sign up」から作れます（無料）。アカウントなしでも、この PC だけで使えます（「<a href="#local">GitHub なしで使う</a>」）。</td></tr>
     <tr><td>（トークンは不要）</td><td>アプリの <span class="ui">GitHub でログイン</span> で、自分の GitHub アカウントで入ります。トークンを作る必要はありません（「<a href="#setup">初期セットアップ</a>」）。</td></tr>
     <tr><td>リポジトリ</td><td>タスクやファイルを置く場所です。自分で作ったものでも、招待されたものでも使えます。</td></tr>
     <tr><td>Git（PC のみ）</td><td>「作業をする」「ブランチ」「全体図」で使います。入っていなければ、インストールのときやアプリを起動したときに案内が出て、そのまま入れられます。</td></tr>
@@ -553,7 +553,7 @@
   <h3>はじめに: 見た目を選ぶ</h3>
   <p>はじめて起動すると、まず<b>見た目（テーマ）を選ぶ画面</b>が出ます。まん中のカードに、そのテーマのミニの画面（ボードと机）が出ます。付箋が運ばれ、後ろの粒が動きます。画面ぜんたいもそのテーマになります。<kbd>←</kbd> <kbd>→</kbd>（マウスでも）で選び、<span class="ui">このテーマではじめる</span>（<kbd>Enter</kbd>）でログインへ進みます。あとから 設定 → 表示 でいつでも変えられます。セットアップのあいだは上の手順の「1. 見た目」を押すと選び直せます。</p>
   <h3>ステップ 1: GitHub にログイン</h3>
-  <p>起動すると、まず GitHub へのログインです。「アカウントを持っている」と「持っていない」の 2 つが並びます。</p>
+  <p>起動すると、まず GitHub へのログインです。「アカウントを持っている」と「持っていない」の 2 つが並びます。GitHub を使わないときは、下の <span class="ui">📁 GitHub なしで使う（この PC だけ）</span> を押します（「<a href="#local">GitHub なしで使う</a>」）。</p>
   <ol>
     <li><b>持っている</b>: <span class="ui">この PC で使う期限</span>（30 日・90 日・半年）を選んで <span class="ui">GitHub でログイン</span> を押します。アプリに 8 文字のコード（例 <code>WDJB-MJHT</code>）が出て、<b>コピーされた状態で</b>ブラウザに GitHub が開きます。</li>
     <li>ブラウザで貼り付け（<kbd>Ctrl</kbd>+<kbd>V</kbd>）、<span class="ui">Continue</span> → <span class="ui">Authorize</span> を押します。GitHub にログインしていなければ、先にログインします。</li>
@@ -780,6 +780,92 @@ git commit -m "最初のコミット"
 git remote add origin https://github.com/持ち主/名前.git
 git push -u origin main</div>
   <p>ほかのリポジトリの中にあるフォルダは上げられません。GitHub は 100MB を超えるファイルを受け付けないので、そういうファイルがあるときはコミットする前に知らせます。記録しないなら <code>.gitignore</code> に書き、記録するなら Git LFS を使います。</p>
+</section>
+
+<section id="local">
+  <h2>GitHub なしで使う（この PC だけ）</h2>
+  <p>GitHub のアカウントがなくても、Life Manager を使えます。タスクや日誌は GitHub に送らず、作品のフォルダの中に保存します。ひとりで作るときや、チームで使い始める前の準備に使います。タスクと日誌は、あとから GitHub へ移せます。スマホ版では使えません。</p>
+
+  <h3>始める</h3>
+  <ol>
+    <li>はじめて起動したときは、ログインの画面で <span class="ui">📁 GitHub なしで使う（この PC だけ）</span> を押します。もうログインして使っているときは、左上のリポジトリを押して、<span class="ui">＋ リポジトリを追加…</span> → <span class="ui">GitHub なしで使う</span> を選びます。</li>
+    <li><span class="ui">参照…</span> で、作品のフォルダを選びます。まだフォルダがないときは、<span class="ui">新しいフォルダ…</span> で作る場所を選ぶと、プロジェクトと同じ名前のフォルダができます。</li>
+    <li>プロジェクトの名前を確認して、<span class="ui">はじめる</span>（または <span class="ui">次へ</span>）を押します。</li>
+    <li>フォルダがまだ git で記録されていないときは、<span class="ui">git init する</span> か <span class="ui">あとで</span> を選びます。<code>git init</code> すると、「作業をする」「ブランチ」「全体図」も使えます。<span class="ui">あとで</span> を選んでも、タスク、ボード、ガント、日誌は使えます。</li>
+  </ol>
+  <p>git のリポジトリの中にあるフォルダは選べません。そのときは、リポジトリのいちばん上のフォルダを選んでください。</p>
+
+  <h3>使える画面</h3>
+  <div class="table-wrap">
+  <table>
+    <tr><th>画面・機能</th><th>この PC だけのプロジェクトでは</th></tr>
+    <tr><td>オーバービュー・マイルストーン・ボード・ガント・日誌・ルーチン・タスク一覧</td><td>使えます。使い方は GitHub のプロジェクトと同じです。</td></tr>
+    <tr><td>作業をする・ブランチ・全体図</td><td>使えます。GitHub に送るものがないので、フェッチ・プル・プッシュのボタンは出ません。</td></tr>
+    <tr><td>通知</td><td>ルーチン、リマインダー、通知スケジュール、イベント通知は、OS の通知と Discord に出ます。おしらせには、担当のタスクの期限とマイルストーンの達成が出ます。</td></tr>
+    <tr><td>ヒストリー・プルリク・Actions・リリース</td><td>GitHub の機能なので、サイドバーに出ません。</td></tr>
+    <tr><td>メンバーの招待・引き継ぎ・🆘 助けを求める</td><td>ほかの人とつながっていないので、使えません。</td></tr>
+  </table>
+  </div>
+
+  <h3>作業をする</h3>
+  <p>タスクを選んで始めると、GitHub のプロジェクトと同じように、そのタスクのブランチができます（「<a href="#work">作業をする</a>」）。プルリクがないので、変更をコミットしたら、この PC の中で <code>main</code> にマージします。<span class="ui">完了にする…</span> → <span class="ui">main にマージして完了</span> を押すと、マージしてからタスクを閉じます。</p>
+  <div class="cmd"><span class="c"># 「main にマージして完了」で実行されるコマンド</span>
+git switch main
+git merge --no-edit ブランチ</div>
+
+  <h3 id="local-data">データの保存場所</h3>
+  <p>タスク、コメント、マイルストーン、日誌、設定は、作品のフォルダの中の <code>.lifemanager</code> フォルダに保存します。どれも文字のファイルなので、エディタで開いて読めます。作品のコミットには入りません。</p>
+  <p>Git が入っている PC では、タスクを変えるたびに、アプリが <code>.lifemanager</code> の中だけの履歴を git で残します。フォルダの場所と、最後に記録した時刻は、設定 → 接続 で確認できます。</p>
+  <div class="box warn">
+    <span class="label">データは、この PC にしかありません</span>
+    <p>作品のフォルダを削除したり、PC が壊れたりすると、タスクも日誌もなくなります。大事な作品は、フォルダごと USB メモリなどにもコピーしておいてください。</p>
+  </div>
+  <ul>
+    <li><b>別の PC で続ける</b>: 作品のフォルダを、<code>.lifemanager</code> も一緒にコピーします。コピーした先で「始める」と同じ手順でそのフォルダを選ぶと、続きから使えます。</li>
+    <li><b>一覧から外す</b>: 左上のリポジトリを押し、カードの <span class="ui">⋯</span> → <span class="ui">一覧から外す</span> を選びます。フォルダとデータは残るので、同じフォルダをもう一度選ぶと元に戻ります。</li>
+    <li><b>GitHub にログイン・ログアウトする</b>: どちらのときも、この PC だけのプロジェクトは一覧に残ります。</li>
+  </ul>
+
+  <h3>日報を送る・ファイルに出す</h3>
+  <p>日誌の画面に、2 つのボタンが追加されます。日報には、その日のノート、終えたタスク、作ったメモ、進行中のタスクの数、明日の予定が入ります。</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>ボタン</th><th>選べるもの</th></tr>
+    <tr><td><span class="ui">📤 日報を送る ▾</span></td><td><span class="ui">💬 Discord に送る</span>（設定 → 通知 で Webhook を登録しておきます）・<span class="ui">✉️ メールで送る</span>（メールのアプリが開きます）・<span class="ui">📋 コピーする</span>（Teams などに貼るとき）</td></tr>
+    <tr><td><span class="ui">💾 ファイルで出す ▾</span></td><td><span class="ui">Markdown（.md）</span>・<span class="ui">PDF</span>（印刷の画面で「PDF に保存」を選びます）</td></tr>
+  </table>
+  </div>
+
+  <h3 id="to-github">GitHub へ移す</h3>
+  <p>チームで使うことになったら、タスクと日誌を GitHub のリポジトリへ移せます。</p>
+  <ol>
+    <li>設定 → 接続 の <span class="ui">GitHub へ移す…</span> を押します。GitHub にログインしていなければ、ここでログインします。</li>
+    <li>GitHub に空のリポジトリを作って、作品のフォルダを送ります。手順は「<a href="#prepare">手元のフォルダを GitHub に上げる</a>」と同じです。</li>
+    <li>移すタスク、コメント、マイルストーン、ラベル、日誌の数を確認して、<span class="ui">移す</span> を押します。</li>
+    <li>終わったら <span class="ui">GitHub のプロジェクトとして開く</span> を押します。作品のフォルダが、そのまま作業フォルダになります。</li>
+  </ol>
+  <div class="table-wrap">
+  <table>
+    <tr><th>もの</th><th>移したあと</th></tr>
+    <tr><td>タスク・コメント</td><td>作った日時と書いた日時も移ります。担当の付いていたタスクは、移した人の担当になります。番号は GitHub で付け直され、本文とコメントの中の <code>#番号</code> も新しい番号に変わります。</td></tr>
+    <tr><td>マイルストーン・ラベル・日誌・ルーチンなどの設定</td><td>そのまま移ります。</td></tr>
+    <tr><td>タスクの変更の履歴</td><td>移りません。この PC のデータには残ります。</td></tr>
+    <tr><td>コミットに書いた番号</td><td>変わりません。古い番号のコミットも、タスクの <span class="ui">成果物</span> のタブに出ます。</td></tr>
+  </table>
+  </div>
+  <ul>
+    <li>途中で止まったときは、設定 → 接続 の <span class="ui">GitHub へ移す…（続きから）</span> を押します。もう移したタスクは、二重に作りません。</li>
+    <li>元のプロジェクトは消えません。一覧に「移した（読むだけ）」と出て、中身を見られます。</li>
+    <li>GitHub に作った Issue は、Life Manager からは削除できません。公開のリポジトリに移すと、タスクも日誌もだれでも読めます。人に見せないものは、非公開のリポジトリに移してください。</li>
+  </ul>
+
+  <h3>ターミナルから使う</h3>
+  <p>コマンドでは、プロジェクトを <code>--repo _local/プロジェクトの名前</code> で指定します（「<a href="#cli">ターミナルから使う</a>」）。</p>
+  <div class="cmd"><span class="c"># この PC だけのプロジェクトを作る</span>
+lifemanager project create-local 横スクロールゲーム --folder C:\作品\横スクロールゲーム
+
+<span class="c"># タスクを表示する</span>
+lifemanager issue list --repo _local/横スクロールゲーム</div>
 </section>
 
 <!-- ============================================================ -->
@@ -2070,7 +2156,9 @@ lifemanager work hand-over 12 --repo 持ち主/リポジトリ --to 名前</div>
     <dt>学校の PC で Git がインストールできません</dt>
     <dd>インストールには PC の管理者の確認が必要です。PC の管理者に Git のインストールを頼んでください（<a href="https://git-scm.com/downloads">https://git-scm.com/downloads</a>）。</dd>
     <dt>データはどこに保存されますか？</dt>
-    <dd>すべて GitHub のリポジトリ（Issue・マイルストーン・ラベル）に保存されます。ルーチンや通知の設定は、リポジトリの <code>config/</code> フォルダに保存されます。アプリを消しても、データは GitHub に残ります。作業フォルダの場所や表示の設定は、この PC だけに保存されます。</dd>
+    <dd>すべて GitHub のリポジトリ（Issue・マイルストーン・ラベル）に保存されます。ルーチンや通知の設定は、リポジトリの <code>config/</code> フォルダに保存されます。アプリを消しても、データは GitHub に残ります。作業フォルダの場所や表示の設定は、この PC だけに保存されます。GitHub なしで使っているプロジェクトのデータは、作品のフォルダの <code>.lifemanager</code> にあります（「<a href="#local-data">データの保存場所</a>」）。</dd>
+    <dt>GitHub のアカウントなしで使えますか？</dt>
+    <dd>PC 版なら使えます。タスクや日誌をこの PC に保存し、あとから GitHub へ移せます（「<a href="#local">GitHub なしで使う</a>」）。</dd>
     <dt>画面の上に「トークンの期限が…」「トークンが使えません」と出ます</dt>
     <dd>設定 → トークン で、<span class="ui">GitHub でログインし直す</span>（トークンで使っているときは <span class="ui">トークンを入れる…</span>）を押してください。プロジェクト専用のトークンなら、その行の <span class="ui">入れ替える…</span> から入れ直します。GitHub でログインした場合は、この PC で使う期限（30 日・90 日・半年）が近づくと知らせが出ます。<span class="ui">ログインし直す（期限を延ばす）</span> を押すと、今日から数え直します。</dd>
     <dt>学校の PC で使い終わったら？</dt>

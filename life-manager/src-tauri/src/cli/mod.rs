@@ -25,6 +25,20 @@ fn without_front(text: &str) -> String {
     }
 }
 
+/// 1 行を表示する。`| head` のように受け取る側が読むのをやめても、パニックにしない（操作は済んでいるので、結果のとおりに終わる）
+fn put(mut to: impl std::io::Write, text: &str) {
+    let _ = to.write_all(format!("{}\n", text).as_bytes()).and_then(|_| to.flush());
+}
+
+fn say(text: &str) {
+    put(std::io::stdout(), text);
+}
+
+/// 案内とエラー
+fn warn(text: &str) {
+    put(std::io::stderr(), text);
+}
+
 /// lifemanager.exe（lm.exe）の入口。終了コードを返す
 pub fn main() -> i32 {
     let mut argv = Vec::new();
@@ -32,7 +46,7 @@ pub fn main() -> i32 {
         match arg.into_string() {
             Ok(a) => argv.push(a),
             Err(_) => {
-                eprintln!("引数に、文字として読めないものがあります");
+                warn("引数に、文字として読めないものがあります");
                 return 2;
             }
         }
@@ -41,13 +55,13 @@ pub fn main() -> i32 {
     match spec::parse(&all, &argv) {
         Ok(Parsed::Help(of)) => match spec::help(&all, table::GROUPS, &of) {
             Some(text) => {
-                print!("{}", text);
+                say(text.trim_end_matches('\n'));
                 0
             }
             None => finish(Fail::Usage(format!("知らないコマンドです: {}", of))),
         },
         Ok(Parsed::Version) => {
-            println!("lifemanager {}", env!("CARGO_PKG_VERSION"));
+            say(concat!("lifemanager ", env!("CARGO_PKG_VERSION")));
             0
         }
         Ok(Parsed::Run(index, args, json)) => run(all[index], args, json),
@@ -85,13 +99,13 @@ fn run(spec: &spec::Spec, args: spec::Args, json: bool) -> i32 {
     match result {
         Ok(reply) => {
             for note in &reply.notes {
-                eprintln!("{}", note);
+                warn(note);
             }
             let out = reply.stdout(json);
             if !out.is_empty() {
-                println!("{}", out);
+                say(&out);
             } else if reply.notes.is_empty() && reply.json.as_array().is_some_and(Vec::is_empty) {
-                eprintln!("0 件");
+                warn("0 件");
             }
             0
         }
@@ -103,15 +117,15 @@ fn run(spec: &spec::Spec, args: spec::Args, json: bool) -> i32 {
 fn finish(fail: Fail) -> i32 {
     match fail {
         Fail::Usage(message) => {
-            eprintln!("{}\n使い方は lifemanager --help で表示します", message);
+            warn(&format!("{}\n使い方は lifemanager --help で表示します", message));
             2
         }
         Fail::Failed(message) => {
-            eprintln!("{}", message);
+            warn(&message);
             1
         }
         Fail::Confirm(message) => {
-            eprintln!("{}", message);
+            warn(&message);
             3
         }
     }
@@ -120,6 +134,24 @@ fn finish(fail: Fail) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // UT-164: 受け取る側が読むのをやめても、表示の失敗で止まらない（7-41）
+    #[test]
+    fn a_closed_pipe_does_not_stop_the_command() {
+        struct Closed;
+        impl std::io::Write for Closed {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+        }
+        put(Closed, "表示");
+        let mut out = Vec::new();
+        put(&mut out, "表示");
+        assert_eq!(out, "表示\n".as_bytes());
+    }
     use std::collections::{BTreeMap, BTreeSet};
 
     /// アプリの処理の名前（lib.rs の generate_handler! に並べたもの）

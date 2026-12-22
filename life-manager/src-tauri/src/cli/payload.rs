@@ -83,6 +83,17 @@ pub fn dropped_fields(labels: &[String], assignees: &[String], milestone: Option
     out
 }
 
+/// 鍵の期限の横に出す文。期限が過ぎていても、更新の鍵が使えるあいだは、次に使ったときに更新される（7-28）
+pub fn expiry_note(now: i64, expires_at: Option<i64>, refresh_expires_at: Option<i64>) -> &'static str {
+    if refresh_expires_at.is_some_and(|r| now >= r) {
+        return "更新の鍵の期限が過ぎています。lifemanager login でログインし直してください";
+    }
+    if expires_at.is_some_and(|at| now >= at) {
+        return "過ぎています。次に使ったときに自動で更新します";
+    }
+    "期限の前に自動で更新します"
+}
+
 /// GitHub のエラーを、何が起きたかと直し方の文にする
 pub fn describe_error(err: &str) -> String {
     if is_network_error(err) {
@@ -119,6 +130,15 @@ mod tests {
         assert_eq!(labels_on_close(&issue(&["状態:進行中"])), Some(vec![]));
         assert_eq!(labels_on_close(&issue(&["種別:バグ"])), None);
         assert_eq!(labels_on_close(&json!({})), None);
+    }
+
+    // UT-116（1.1 単体テスト仕様書）: 鍵の期限の横の文は、過ぎているか・更新できるかで変わる（7-28）
+    #[test]
+    fn expiry_note_follows_the_clock() {
+        assert_eq!(expiry_note(100, Some(200), Some(900)), "期限の前に自動で更新します");
+        assert_eq!(expiry_note(200, Some(200), Some(900)), "過ぎています。次に使ったときに自動で更新します");
+        assert_eq!(expiry_note(200, Some(200), None), "過ぎています。次に使ったときに自動で更新します");
+        assert!(expiry_note(900, Some(200), Some(900)).contains("lifemanager login"));
     }
 
     // UT-59（1.1 単体テスト仕様書）: 本文は字を変えずに送る（#308）

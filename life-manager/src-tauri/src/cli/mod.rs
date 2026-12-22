@@ -7,6 +7,7 @@ mod change;
 mod folder;
 mod payload;
 mod project;
+mod skill;
 mod spec;
 mod table;
 mod view;
@@ -58,6 +59,9 @@ pub fn main() -> i32 {
 }
 
 fn run(spec: &spec::Spec, args: spec::Args, json: bool) -> i32 {
+    if let Some(why) = spec::not_for_local(spec, args.get("--repo").as_deref()) {
+        return finish(Fail::Failed(why));
+    }
     if spec.danger == Danger::Confirm && !args.has("--yes") {
         let target = args.words.iter().cloned().chain(["--repo", "--folder", "--to", "--name", "--email"].iter().filter_map(|o| args.get(o))).collect::<Vec<_>>().join("・");
         let target = if target.is_empty() { target } else { format!("（{}）", target) };
@@ -86,6 +90,8 @@ fn run(spec: &spec::Spec, args: spec::Args, json: bool) -> i32 {
             let out = reply.stdout(json);
             if !out.is_empty() {
                 println!("{}", out);
+            } else if reply.notes.is_empty() && reply.json.as_array().is_some_and(Vec::is_empty) {
+                eprintln!("0 件");
             }
             0
         }
@@ -172,5 +178,32 @@ mod tests {
     fn the_guide_has_no_front_matter() {
         assert_eq!(without_front("---\r\nname: x\r\n---\r\n\r\n# 題\r\n"), "# 題\n");
         assert!(GUIDE.starts_with("# "));
+    }
+
+    // UT-160: AI に渡す手順の例は、そのまま実行できるコマンドになっている。GitHub にしかない分野の名前が、分野の一覧にある
+    #[test]
+    fn every_example_in_the_guide_is_a_real_command() {
+        let all = table::all();
+        let mut seen = 0;
+        for line in GUIDE.lines().filter_map(|l| l.strip_prefix("lifemanager ")) {
+            // 引用符の中の空白では分けない
+            let mut words = vec![String::new()];
+            let mut quoted = false;
+            for c in line.chars() {
+                match c {
+                    '\'' => quoted = !quoted,
+                    ' ' if !quoted => words.push(String::new()),
+                    c => words.last_mut().unwrap().push(c),
+                }
+            }
+            if let Err(e) = spec::parse(&all, &words) {
+                panic!("手順の例が読めません: lifemanager {}（{:?}）", line, e);
+            }
+            seen += 1;
+        }
+        assert!(seen > 10, "{} 件", seen);
+        for (group, _) in spec::GITHUB_ONLY {
+            assert!(table::GROUPS.iter().any(|(g, _)| *g == group), "{} という分野はありません", group);
+        }
     }
 }

@@ -144,6 +144,11 @@ FunctionEnd
   Push $0
   Call LifeManagerAddToPath
   Pop $0
+  ; Claude Code を使っている PC には、コマンドの手順（スキル）を置く（変更 23）。置くかどうかの判断は lifemanager.exe が行う
+  Push $0
+  nsExec::Exec '"$INSTDIR\lifemanager.exe" skill install --auto'
+  Pop $0
+  Pop $0
   ${If} $UpdateMode <> 1
   ${AndIf} $PassiveMode <> 1
   ${AndIfNot} ${Silent}
@@ -159,6 +164,13 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  ; 置いたスキルを削除する（変更 23）。更新のために前のバージョンを外すときは残す
+  ${If} $UpdateMode <> 1
+    Push $0
+    nsExec::Exec '"$INSTDIR\lifemanager.exe" skill remove --uninstall'
+    Pop $0
+    Pop $0
+  ${EndIf}
   ; コマンド（#308）: lm.exe はインストーラーが作ったものなので、ここで削除する。PATH からも外す
   Delete "$INSTDIR\lm.exe"
   ; 残っていると、resources のフォルダが消えない（7-28）

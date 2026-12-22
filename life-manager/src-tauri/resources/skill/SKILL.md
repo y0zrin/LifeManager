@@ -30,7 +30,7 @@ lifemanager commands --json
 
 ## 決まり
 
-- どのプロジェクトかは、毎回 `--repo OWNER/REPO` で指定します。名前は `lifemanager project list` で表示します。どのプロジェクトか分からないときは、使う人に確認します。
+- どのプロジェクトかは、毎回 `--repo OWNER/REPO` で指定します。名前は `lifemanager project list` で表示します。GitHub を使わない、この PC だけのプロジェクトは `_local/名前` と書きます。どのプロジェクトか分からないときは、使う人に確認します。
 - 結果は標準出力に、案内とエラーは標準エラー出力に出ます。結果を読み取るときは `--json` を付けます。
 - 終了コードは、0 成功、1 失敗、2 使い方の誤り、3 `--yes` が必要、の 4 つです。
 - 3 で終わったコマンドは、まだ何も変えていません。元に戻せないか、ほかの人に影響する操作なので、出てきた文を使う人に見せて、よいと言われてから、同じコマンドに `--yes` を付けて実行します。自分の判断で `--yes` を付けないでください。
@@ -42,18 +42,49 @@ lifemanager commands --json
 コードを変える作業は、`git` を直接使わずに `work` のコマンドで始めて終えます。ブランチの名前・担当・状態がアプリの「作業をする」とそろうので、ほかのメンバーの画面にも作業中と表示されます。
 
 ```
+lifemanager project folder --repo OWNER/REPO
+lifemanager git clone OWNER/REPO --to 親のフォルダ
 lifemanager work start 12 --repo OWNER/REPO
 lifemanager git commit --repo OWNER/REPO --all --message '要約' --issue 12
+lifemanager issue check 12 '終わった項目' --repo OWNER/REPO
 lifemanager git push --repo OWNER/REPO
 lifemanager pull create --repo OWNER/REPO --head ブランチ --closes 12
+```
+
+- 1 行目で、作業フォルダ（クローンしてある場所）を表示します。`git clone` は、作業フォルダが決まっていないときだけ実行します。ファイルは、作業フォルダの中で直接書き換えます。
+- `work start` が作るブランチの名前は、結果と `work status` に出ます。ブランチには「作業開始しました」のコミットが 1 つ付きます。
+- プルリクを作ったら、番号と URL を使う人に伝えて、いったん止まります。マージとブランチの削除は、使う人がよいと言ってから行います（どちらも `--yes` が必要です）。
+
+```
 lifemanager pull merge 34 --repo OWNER/REPO
 lifemanager work drop-branch --repo OWNER/REPO
 ```
 
-- 作業フォルダは `work status` で表示します。ファイルはそのフォルダの中で直接書き換えます。
 - 途中で終えるときは `work stop 12`、ほかの人に渡すときは `work hand-over 12 --to 名前` です。どちらも、続きのブランチをタスクのコメントに残します。
 - 作業の報告は `issue comment 12` で書きます。
 - 競合したら、`git conflicts` で場所を読み、ファイルを直してから `git resolve ファイル --edited`、最後に `git continue` を実行します。どちらの中身を残すか決められないときは、使う人に確認します。
+
+## この PC だけのプロジェクト
+
+```
+lifemanager project create-local 名前 --folder フォルダ --git-init
+lifemanager work start 12 --repo _local/名前
+lifemanager git commit --repo _local/名前 --all --message '要約' --issue 12
+lifemanager work back --repo _local/名前
+lifemanager git merge ブランチ --repo _local/名前
+lifemanager issue close 12 --repo _local/名前
+```
+
+- GitHub を使わないので、`pull`・`actions`・`release`・`team`・`activity`・`history` と、プッシュ・プルは使えません。ブランチは `work back` で戻ってから `git merge` で取り込みます。
+- タスクに URL はないので、使う人には番号で伝えます。
+
+## 日誌
+
+```
+lifemanager journal write --repo OWNER/REPO --append --body '今日したこと' --plan 12
+```
+
+`--append` を付けないと、今日のノートが書き直されて、前に書いたものが消えます。`--plan` は、明日の予定にするタスクの番号です。
 
 ## 長い文の渡し方
 

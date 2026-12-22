@@ -115,9 +115,24 @@ impl Reply {
         match &self.text {
             Some(t) => t.clone(),
             None if self.json.is_null() => String::new(),
-            None => serde_yaml::to_string(&self.json).unwrap_or_else(|_| self.json.to_string()).trim_end().to_string(),
+            // 空の一覧は、案内に「0 件」と出す（mod.rs）
+            None if self.json.as_array().is_some_and(Vec::is_empty) => String::new(),
+            None => yaml(&self.json),
         }
     }
+}
+
+/// 人が読む形（YAML）。日時はこの PC の時刻にする（--json の方は、もとの字のまま）
+pub fn yaml(v: &Value) -> String {
+    fn local(v: &Value) -> Value {
+        match v {
+            Value::String(s) if s.len() >= 20 && chrono::DateTime::parse_from_rfc3339(s).is_ok() => json!(super::view::time(v)),
+            Value::Array(all) => all.iter().map(local).collect(),
+            Value::Object(all) => Value::Object(all.iter().map(|(k, v)| (k.clone(), local(v))).collect()),
+            other => other.clone(),
+        }
+    }
+    serde_yaml::to_string(&local(v)).unwrap_or_else(|_| v.to_string()).trim_end().to_string()
 }
 
 /// 失敗のわけ。終了コードが変わる
@@ -332,6 +347,31 @@ fn group_of(spec: &Spec) -> &'static str {
     spec.name.split(' ').next().unwrap_or(spec.name)
 }
 
+/// GitHub にしかないものの分野（この PC だけのプロジェクトでは使えない）と、代わりの方法
+pub const GITHUB_ONLY: [(&str, &str); 6] = [
+    ("pull", "ブランチの取り込みは、work back で戻ってから git merge ブランチ で行います"),
+    ("actions", ""),
+    ("release", ""),
+    ("team", ""),
+    ("activity", "自分のタスクは issue list --assignee @me、したことは git log で表示できます"),
+    ("history", "コミットは git log で表示できます"),
+];
+
+fn github_only(group: &str) -> Option<&'static str> {
+    GITHUB_ONLY.iter().find(|(g, _)| *g == group).map(|(_, instead)| *instead)
+}
+
+/// この PC だけのプロジェクトで使えないコマンドなら、断る文
+pub fn not_for_local(spec: &Spec, repo: Option<&str>) -> Option<String> {
+    let owner = repo?.split('/').next()?;
+    if !crate::local::is_local(owner) {
+        return None;
+    }
+    let group = group_of(spec);
+    let instead = github_only(group)?;
+    Some(format!("この PC だけのプロジェクトなので、{} のコマンドは使えません{}{}", group, if instead.is_empty() { "" } else { "。" }, instead))
+}
+
 /// 分野ごとの説明（全体の使い方に出す順）
 pub type Groups = &'static [(&'static str, &'static str)];
 
@@ -348,7 +388,8 @@ pub fn help(table: &[&Spec], groups: Groups, of: &str) -> Option<String> {
         return None;
     }
     let about = groups.iter().find(|(g, _)| *g == of).map(|(_, a)| *a).unwrap_or("");
-    let mut out = format!("{}: {}\n\n", of, about);
+    let local = if github_only(&of).is_some() { "（この PC だけのプロジェクトでは使えない）" } else { "" };
+    let mut out = format!("{}: {}{}\n\n", of, about, local);
     for s in members {
         out.push_str(&format!("  {}\n      {}{}\n", line_of(s), s.about, mark_of(s)));
     }
@@ -356,7 +397,7 @@ pub fn help(table: &[&Spec], groups: Groups, of: &str) -> Option<String> {
     Some(out)
 }
 
-fn mark_of(spec: &Spec) -> &'static str {
+pub fn mark_of(spec: &Spec) -> &'static str {
     if spec.danger == Danger::Confirm {
         "（--yes が必要）"
     } else {
@@ -401,6 +442,14 @@ fn help_one(spec: &Spec) -> String {
             out.push_str(&format!("  {}\n      {}{}\n", head, o.help, more));
         }
     }
+    out.push_str("\n共通:\n");
+    if spec.danger == Danger::Confirm {
+        out.push_str("  --yes\n      実行する（付けないと、何が起きるかを表示して終わる）\n");
+    }
+    out.push_str("  --json\n      結果を JSON で出力する\n");
+    if github_only(group_of(spec)).is_some() {
+        out.push_str("\nこの PC だけのプロジェクトでは使えない\n");
+    }
     out
 }
 
@@ -415,6 +464,7 @@ pub fn describe(table: &[&Spec]) -> Value {
                     "args": s.words,
                     "about": s.about,
                     "effect": s.danger.name(),
+                    "github_only": github_only(group_of(s)).is_some(),
                     "usage": line_of(s),
                     "options": s.opts.iter().map(|o| json!({
                         "name": o.name,
@@ -453,6 +503,22 @@ mod tests {
 
     fn read(line: &str) -> Result<Parsed, Fail> {
         parse(&table(), &line.split_whitespace().map(String::from).collect::<Vec<_>>())
+    }
+
+    // UT-161: GitHub にしかない分野は、この PC だけのプロジェクトでは断る。人が読む表示の日時は、この PC の時刻
+    #[test]
+    fn refuses_github_only_commands_and_shows_local_times() {
+        let spec = |name| Spec { name, words: &[], about: "", opts: &[], danger: Danger::Read, covers: &[], run: nothing };
+        let why = not_for_local(&spec("pull list"), Some("_local/a")).unwrap();
+        assert!(why.contains("pull") && why.contains("git merge"));
+        assert_eq!(not_for_local(&spec("pull list"), Some("o/r")), None);
+        assert_eq!(not_for_local(&spec("issue list"), Some("_local/a")), None);
+        assert_eq!(not_for_local(&spec("team repos"), None), None);
+        let at = "2026-12-22T10:00:00Z";
+        let shown = yaml(&json!({ "a": [{ "at": at }], "due": "2026-12-25" }));
+        assert!(!shown.contains(at) && shown.contains(&super::super::view::time(&json!(at))) && shown.contains("2026-12-25"));
+        assert!(Reply::json(json!({ "at": at })).stdout(true).contains(at));
+        assert_eq!(Reply::json(json!([])).stdout(false), "");
     }
 
     #[test]

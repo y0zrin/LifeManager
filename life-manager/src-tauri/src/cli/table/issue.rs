@@ -1,7 +1,7 @@
 //! タスク（GitHub の Issue。ローカルのみのプロジェクトでは、そのタスク）
 use crate::cli::change::{self, DEPENDS, DUE, ESTIMATE, MILESTONE, PARENT, PRIORITY, PROGRESS, RELATED, SECTION, START, STATUS, TYPE};
 use crate::cli::project::{body_of, list, parse, Project};
-use crate::cli::spec::{flag, many, one, required, usage, Args, Danger, Fail, Opt, Reply, Spec, BODY, BODY_FILE, REPO};
+use crate::cli::spec::{flag, many, one, required, usage, yaml, Args, Danger, Fail, Opt, Reply, Spec, BODY, BODY_FILE, REPO};
 use crate::cli::{payload, view};
 use crate::marks;
 use serde_json::{json, Value};
@@ -316,7 +316,7 @@ async fn show(args: Args) -> Result<Reply, Fail> {
     let raw = p.issue(number).await.map_err(explain)?;
     let mut out = view::issue(&raw);
     let (body, _) = marks::split(raw["body"].as_str().unwrap_or(""));
-    let mut text = format!("{}\n{}\n", view::issue_line(&out), serde_yaml::to_string(&out).unwrap_or_default().trim_end());
+    let mut text = format!("{}\n{}\n", view::issue_line(&out), yaml(&out));
     out["body"] = json!(body);
     if !body.is_empty() {
         text.push_str(&format!("\n{}\n", body));
@@ -346,7 +346,7 @@ async fn show(args: Args) -> Result<Reply, Fail> {
         let (h, s, o, r) = p.parts();
         let comments: Vec<Value> = list(&crate::list_comments(h, s, o, r, number).await.map_err(explain)?)?.iter().map(view::comment).collect();
         for c in &comments {
-            text.push_str(&format!("\n--- {} {}\n{}\n", c["author"].as_str().unwrap_or(""), c["created_at"].as_str().unwrap_or(""), c["body"].as_str().unwrap_or("")));
+            text.push_str(&format!("\n--- {} {}\n{}\n", c["author"].as_str().unwrap_or(""), view::time(&c["created_at"]), c["body"].as_str().unwrap_or("")));
         }
         out["comments"] = Value::Array(comments);
     }

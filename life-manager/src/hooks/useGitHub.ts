@@ -132,7 +132,7 @@ export function useGitHub() {
     // コラボレーター
     collaborators: meta.collaborators, loadCollaborators,
     // ロード
-    loadAll, loadIssues, loadClosedIssues, reloadCached: issueOps.reloadCached, refreshRemote: issueOps.refreshRemote, loadLabels, loadMilestones, loadRoutines, loadToken: session.loadToken,
+    loadAll, loadIssues, loadClosedIssues, reloadCached: issueOps.reloadCached, refreshRemote: issueOps.refreshRemote, findIssue: issueOps.findIssue, loadLabels, loadMilestones, loadRoutines, loadToken: session.loadToken,
     // Issue操作
     closeIssue: issueOps.closeIssue, reopenIssue: issueOps.reopenIssue, promoteIssue: issueOps.promoteIssue, clearStatusAfterMerge: issueOps.clearStatusAfterMerge,
     changeIssueStatus: issueOps.changeIssueStatus, assignToMe: issueOps.assignToMe, createIssue: issueOps.createIssue,

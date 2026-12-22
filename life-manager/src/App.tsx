@@ -69,6 +69,8 @@ import { SetupView } from "./components/views/SetupView";
 import { MobileMenu, MenuTodos, type MenuTile } from "./components/views/MobileMenu";
 import { TeamWork } from "./components/views/TeamWork";
 import { closeTopLayer } from "./lib/back";
+import { pullDetail } from "./lib/pulls";
+import { MOVE_GRACE, staysOnMove } from "./lib/statusLine";
 import { ThemePicker, markThemeChosen, needsThemeChoice } from "./components/common/ThemePicker";
 import { applyTheme, type Theme } from "./lib/theme";
 import { InsightsView } from "./components/views/InsightsView";
@@ -223,6 +225,15 @@ function App() {
   // スマホは画面ぜんたいが 1 枚でスクロールするので、画面を切り替えたら一番上から見せる（前の画面で下へ送った分が残らないように）
   useEffect(() => {
     if (isMobile) window.scrollTo(0, 0);
+  }, [view]);
+  // 上のバーの知らせ（「#43 完了」など）は、ほかの画面へ移ったら消す。移る操作そのものの知らせ（直前に出したもの）は残す（7-25）
+  const statusAt = useRef(0);
+  useEffect(() => {
+    statusAt.current = Date.now();
+  }, [gh.status]);
+  useEffect(() => {
+    if (!staysOnMove(gh.status) && Date.now() - statusAt.current > MOVE_GRACE) gh.setStatus("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
   // 設定を開いたときに出すペインと区切り（「メンバーを招待する」・ログインとトークン・ボードの区画・ガントの色。設定を離れたら元に戻す）
   const [settingsPane, setSettingsPane] = useState<SettingsPane | null>(null);
@@ -757,6 +768,28 @@ function App() {
     setPullSelected(n);
     setView("pulls");
   }, [setView]);
+  // 🔍 で打った番号を開く（閉じたタスクも。タスクになければプルリク）。本当にないときだけ「見つかりません」と出す（7-25）
+  const openNumber = async (n: number) => {
+    try {
+      const issue = await gh.findIssue(n);
+      if (issue) {
+        openIssue(n, issue);
+        return;
+      }
+      if (!gh.isLocal) {
+        try {
+          await pullDetail(gh.owner, gh.repo, n);
+          openPull(n);
+          return;
+        } catch (e) {
+          if (!String(e).includes("404")) throw e;
+        }
+      }
+      gh.setStatus(tr("#{num} が見つかりません", { num: n }));
+    } catch (e) {
+      gh.setStatus(tr("エラー: ") + e);
+    }
+  };
   const createPull = useCallback((head: string | null, issue: number | null) => {
     setPullCreate({ head, issue });
     setView("pulls");
@@ -1850,6 +1883,7 @@ function App() {
               setFilters((prev) => ({ ...prev, [cat]: { values: [label], mode: "any" } }));
             }
           }}
+          onOpenNumber={(n) => void openNumber(n)}
           setStatus={gh.setStatus}
           onClose={() => setShowPalette(false)}
         />

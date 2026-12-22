@@ -89,6 +89,10 @@
   "[調べもの] ",
   "## 知りたいこと\n\n\n## わかったこと\n\n\n## 参考にしたもの\n"
  ],
+ "src/lib/journalMembers.ts": [
+  "重複",
+  "予定なし"
+ ],
  "src/lib/journalNotes.ts": [
   "## 明日の予定"
  ],

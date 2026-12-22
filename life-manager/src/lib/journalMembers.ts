@@ -30,6 +30,11 @@ export function memberDay(open: GitHubIssue[], closed: GitHubIssue[], login: str
   return { done, memos };
 }
 
+/** 終えたのではなく閉じたタスクの、閉じ方（重複・予定なし）。終えたものは ""。日誌の「完了」の札と、日報に出す（7-29） */
+export function closedAs(issue: { state_reason?: string | null }): "重複" | "予定なし" | "" {
+  return issue.state_reason === "duplicate" ? "重複" : issue.state_reason === "not_planned" ? "予定なし" : "";
+}
+
 /** 進行中のタスクの数（開いていて 状態:進行中 のもの。login があれば、その人の担当だけ。日報の「進行中」。4-45 #345） */
 export function inProgressCount(open: GitHubIssue[], login: string | null): number {
   return open.filter(

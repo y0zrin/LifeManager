@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inProgressCount, memberDay } from "./journalMembers";
+import { closedAs, inProgressCount, memberDay } from "./journalMembers";
 import type { GitHubIssue } from "./types";
 
 /** この PC の時刻で、その日のある時刻（ISO） */
@@ -26,6 +26,15 @@ function issue(n: number, o: Partial<GitHubIssue> & { who?: string[]; by?: strin
 }
 
 // UT-72: その人が、その日に終えたタスクと作ったメモ（4-43 #340）
+// UT-119（7-29 #462）
+describe("closedAs", () => {
+  it("重複・予定なしで閉じたものだけ、閉じ方を返す", () => {
+    expect(closedAs({ state_reason: "duplicate" })).toBe("重複");
+    expect(closedAs({ state_reason: "not_planned" })).toBe("予定なし");
+    for (const state_reason of ["completed", "reopened", null, undefined]) expect(closedAs({ state_reason })).toBe("");
+  });
+});
+
 describe("memberDay", () => {
   const closed = [
     issue(1, { who: ["hana"], closed_at: at("2026-12-16", 10) }),

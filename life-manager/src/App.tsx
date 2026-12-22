@@ -1660,6 +1660,7 @@ function App() {
               onGetNotes={gh.getJournalNotes}
               members={gh.isLocal ? [] : gh.collaborators}
               local={gh.isLocal}
+              readOnly={gh.isLocal && !!gh.projects.find((p) => p.owner === gh.owner && p.repo === gh.repo)?.migrated}
               onSaveNotes={gh.saveJournalNotes}
               onSelectIssue={setSelectedIssue}
               share={gh.isLocal ? { onDiscord: gh.sendDailyReport, onSaveMarkdown: gh.exportJournalMarkdown, onStatus: gh.setStatus } : undefined}

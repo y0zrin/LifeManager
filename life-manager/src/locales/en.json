@@ -2196,6 +2196,8 @@
  "メンバー向け。名前をリーダーに伝えて、届いた招待で参加します": "For members. Tell your leader your name, then join with the invite you receive",
  "メールで送信": "Send by email",
  "メールに届く数字のコードを入れると、登録が終わります。届かないときは迷惑メールのフォルダも見てください。": "Enter the numeric code sent to your email to finish signing up. If it doesn't arrive, check your spam folder too.",
+ "メールのアプリを開いています": "Opening the mail app",
+ "メールのアプリを開いています（日報の文はコピーしました）": "Opening the mail app (the report text has been copied)",
  "メールのアプリを開けませんでした: {e}": "Could not open the mail app: {e}",
  "メールアドレス": "Email address",
  "メールアドレスを入力してください": "Enter an email address",

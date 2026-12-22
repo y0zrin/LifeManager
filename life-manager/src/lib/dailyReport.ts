@@ -2,6 +2,7 @@
  * 日報（4-6 #154・詳細設計 4.5）。人の日誌（4-45 #345 からは personJournal で組んだもの）から、リーダーへ送る短い文と、ファイルで出す形を作る。
  * チームやリーダーに渡す文なので、日本語のまま（訳さない。日誌の見出しと同じ）
  */
+import { closedAs } from "./journalMembers";
 
 /** 日誌から読んだもの */
 export interface JournalParts {
@@ -86,6 +87,8 @@ export function buildDailyReport({ date, user, notes, closed, memos, inProgress,
 interface Numbered {
   number: number;
   title: string;
+  /** 閉じ方（重複・予定なしは、題の後ろに書く。7-29） */
+  state_reason?: string | null;
 }
 
 export interface PersonJournalInput {
@@ -108,7 +111,7 @@ export interface PersonJournalInput {
  * 見出しは 1.0 の日誌と同じ日本語（parseJournal で読める形）
  */
 export function personJournal({ date, user, notes, plan, done, memos, inProgress }: PersonJournalInput): string {
-  const items = (list: Numbered[]) => (list.length > 0 ? list.map((i) => `- [#${i.number}] ${i.title}`) : ["- なし"]);
+  const items = (list: Numbered[]) => (list.length > 0 ? list.map((i) => `- [#${i.number}] ${i.title}${closedAs(i) && `（${closedAs(i)}）`}`) : ["- なし"]);
   const lines = [`# ${dayLabel(date)} ${user}`.trimEnd(), ""];
   const n = notes.replace(/\r\n/g, "\n").trim();
   if (n) lines.push("## ノート", n, "");

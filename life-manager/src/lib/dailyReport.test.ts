@@ -69,6 +69,9 @@ describe("dailyReport", () => {
     expect(empty).toBe("# 2026-10-03（土）\n\n## 完了\n- なし\n\n## メモ\n- なし\n\n## 統計\n- 完了: 0\n- 進行中: 0\n");
     expect(buildDailyReport({ date: "2026-10-03", user: "y0zrin", ...parseJournal(empty) })).toBe("【日報】2026-10-03（土） y0zrin");
     // メモがあるとき。ノートと予定はない
+    // UT-119（7-29 #462）: 重複・予定なしで閉じたタスクは、題の後ろに書く（日報の文にも残る）
+    const closedOnly = personJournal({ date: "2026-10-02", user: "", notes: "", plan: [], done: [{ number: 5, title: "音", state_reason: "duplicate" }, { number: 6, title: "絵", state_reason: "completed" }], memos: [], inProgress: 0 });
+    expect(parseJournal(closedOnly).closed).toEqual(["#5 音（重複）", "#6 絵"]);
     const withMemo = personJournal({ date: "2026-10-02", user: "y0zrin", notes: "", plan: [], done: [{ number: 12, title: "ジャンプ" }], memos: [{ number: 20, title: "二段ジャンプ" }], inProgress: 1 });
     expect(withMemo).toContain("## メモ\n- [#20] 二段ジャンプ\n");
     expect(withMemo).not.toContain("## ノート");

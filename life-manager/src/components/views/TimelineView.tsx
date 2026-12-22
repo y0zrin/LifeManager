@@ -8,7 +8,7 @@ import { JournalShare, type JournalShareActions } from "./JournalShare";
 import { Avatar } from "../common/Avatar";
 import { Markdown } from "../common/Markdown";
 import { buildPersonNotes, latestPlans, parsePersonNotes, planDays, type JournalDay, type LatestPlans, type PersonNotes, type PlanItem } from "../../lib/journalNotes";
-import { inProgressCount, memberDay } from "../../lib/journalMembers";
+import { closedAs, inProgressCount, memberDay } from "../../lib/journalMembers";
 import { useDismiss } from "../../hooks/useDismiss";
 import { PlanPicker } from "./PlanPicker";
 
@@ -22,6 +22,8 @@ interface TimelineViewProps {
   members: GitHubUser[];
   /** ローカルのプロジェクト（使う人が 1 人なので、終えたタスクとメモを人で絞らない。4-45 #345） */
   local: boolean;
+  /** GitHub へ移して、読むだけになったローカルのプロジェクト（ノートは表示だけにする。7-29） */
+  readOnly?: boolean;
   /** 日誌を書いた日と人（📓） */
   onListJournalDays: () => Promise<JournalDay[]>;
   /** その日の、人のノート */
@@ -67,7 +69,7 @@ function useNarrow(query = "(max-width: 900px)"): boolean {
  * その日に終えたタスクと作ったメモは、タスクから数える。上の札で、メンバーの日誌に切り替える（4-43 #340）。
  * 自分の札で「明日の予定」にタスクを並べると、次の日（7 日先まで）の「この日の予定」の先頭に出る（タスクの日程や担当は変えない）
  */
-export function TimelineView({ issues, closedIssues, milestones, me, members, local, onListJournalDays, onGetNotes, onSaveNotes, onSelectIssue, share }: TimelineViewProps) {
+export function TimelineView({ issues, closedIssues, milestones, me, members, local, readOnly = false, onListJournalDays, onGetNotes, onSaveNotes, onSelectIssue, share }: TimelineViewProps) {
   const [selectedDate, setSelectedDate] = useState(ymd(new Date()));
   const [month, setMonth] = useState(() => {
     const d = new Date();
@@ -337,6 +339,7 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, lo
         <span className="ok" aria-hidden="true">{mark}</span>
         <span className="jv-no">#{i.number}</span>
         <span className="t">{i.title}</span>
+        {i.state === "closed" && closedAs(i) && <span className="jv-st k-todo">{tr(closedAs(i))}</span>}
       </button>
     ));
   }
@@ -431,7 +434,7 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, lo
   const day = memberDay(issues, closedIssues, local ? null : view, selectedDate);
   const body = (
     <>
-      {view === me ? myCard() : theirs ? readCard(theirs) : <p className="jv-none">{tr("この日のノートはありません")}</p>}
+      {view === me && !readOnly ? myCard() : theirs ? readCard(theirs) : <p className="jv-none">{tr("この日のノートはありません")}</p>}
       <h3 className="jv-jsec">{trx("完了 <0>{n}</0>", { n: day.done.length }, [<small />])}</h3>
       {rows(day.done, "✓")}
       <h3 className="jv-jsec">{trx("メモ <0>{n}</0>", { n: day.memos.length }, [<small />])}</h3>

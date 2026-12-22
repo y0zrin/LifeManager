@@ -133,14 +133,20 @@ pub fn same_json(a: &str, b: &str) -> bool {
     }
 }
 
-/// 一覧（JSON の配列）を、足したもの・外したものだけ当ててまとめる（リマインダー・保存した見方。どちらの変更も残る）
+/// 一覧（JSON の配列）を、足したもの・外したものだけ当ててまとめる（どちらの変更も残る）。
+/// 名前のあるもの（ルーチン・通知・見方）を両方で書き換えていたら、local のほうにする（同じ名前のものを 2 つにしない。7-43）
 pub fn merge_lists(base: &str, local: &str, remote: &str) -> Option<String> {
     let parse = |s: &str| serde_json::from_str::<Vec<Value>>(s).ok();
     let (base, local, remote) = (parse(base)?, parse(local)?, parse(remote)?);
     let mut merged: Vec<Value> = remote.into_iter().filter(|r| !(base.contains(r) && !local.contains(r))).collect();
     for added in local.iter().filter(|l| !base.contains(l)) {
-        if !merged.contains(added) {
-            merged.push(added.clone());
+        if merged.contains(added) {
+            continue;
+        }
+        let same = |x: &Value| x["name"].is_string() && x["name"] == added["name"];
+        match merged.iter_mut().find(|m| same(m) && !base.contains(m) && base.iter().any(same)) {
+            Some(theirs) => *theirs = added.clone(),
+            None => merged.push(added.clone()),
         }
     }
     serde_json::to_string(&merged).ok()
@@ -182,6 +188,10 @@ mod tests {
         let later = one("a", r#","days":["mon"]"#);
         let changed = keep_others(routines, Some(&now), Some(&list(&[&a])), &list(&[&later])).unwrap();
         assert!(names(&changed) == ["cli", "a"] && changed.contains("mon"));
+        // 両方で同じ a を書き換えていたら、保存するほうの 1 つにする（7-43）
+        let theirs = file(&list(&[&one("a", r#","days":["fri"]"#), &cli]));
+        let both = keep_others(routines, Some(&theirs), Some(&list(&[&a])), &list(&[&later])).unwrap();
+        assert!(names(&both) == ["a", "cli"] && both.contains("mon") && !both.contains("fri"), "{}", both);
         // だれも変えていなければ、並びもそのまま。base がなければ、全部を書き直す
         assert_eq!(names(&keep_others(routines, Some(&file(&list(&[&a, &b]))), Some(&list(&[&a, &b])), &list(&[&b, &a])).unwrap()), ["b", "a"]);
         assert_eq!(names(&keep_others(routines, Some(&now), None, &list(&[&b])).unwrap()), ["b"]);

@@ -204,6 +204,18 @@ pub async fn create_release(
     Ok(compact_release(&created, if latest && !draft && !prerelease { created["id"].as_u64() } else { None }))
 }
 
+/// 下書きを直すときは、今のタグと元にするブランチも送る。送らないと、GitHub がタグを untagged-… という仮の名前に付け替える（7-39 #505）
+fn keep_tag(payload: &mut serde_json::Map<String, Value>, current: &Value) {
+    if current["draft"] != true {
+        return;
+    }
+    for key in ["tag_name", "target_commitish"] {
+        if let Some(v) = current[key].as_str().filter(|v| !v.is_empty()) {
+            payload.insert(key.into(), json!(v));
+        }
+    }
+}
+
 /// リリースを直す（題名・ノート・下書き→公開・試用版・最新）
 #[tauri::command]
 pub async fn update_release(
@@ -236,6 +248,8 @@ pub async fn update_release(
         payload.insert("make_latest".into(), json!(if l { "true" } else { "false" }));
     }
     let what = if draft == Some(false) { "リリースを公開すること" } else { "リリースを直すこと" };
+    let current = parse(&client.get_release(&owner, &repo, id).await.map_err(|e| explain(&e, what))?)?;
+    keep_tag(&mut payload, &current);
     let updated = parse(&client.update_release(&owner, &repo, id, &Value::Object(payload)).await.map_err(|e| explain(&e, what))?)?;
     Ok(compact_release(&updated, None))
 }
@@ -586,6 +600,17 @@ fn apply_pull_titles(owner: &str, repo: &str, events: &mut [Value], open: &[Valu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // UT-149（1.1 単体テスト仕様書）: 下書きを直しても、タグの名前が残る（7-39 #505）
+    #[test]
+    fn keeps_the_tag_of_a_draft() {
+        let mut payload = serde_json::Map::new();
+        keep_tag(&mut payload, &json!({ "draft": true, "tag_name": "1.1.0", "target_commitish": "main" }));
+        assert_eq!(Value::Object(payload), json!({ "tag_name": "1.1.0", "target_commitish": "main" }));
+        let mut published = serde_json::Map::new();
+        keep_tag(&mut published, &json!({ "draft": false, "tag_name": "1.0.0", "target_commitish": "main" }));
+        assert!(published.is_empty());
+    }
 
     #[test]
     fn keeps_whole_help_comment_body() {

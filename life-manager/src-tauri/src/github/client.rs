@@ -1185,6 +1185,12 @@ impl GitHubClient {
         return self.post(&url, payload).await;
     }
 
+    /// リリース 1 件（下書きも読める）
+    pub async fn get_release(&self, owner: &str, repo: &str, id: u64) -> Result<String, String> {
+        let url = format!("{}/repos/{}/{}/releases/{}", BASE_URL, owner, repo, id);
+        return self.get(&url).await;
+    }
+
     pub async fn update_release(&self, owner: &str, repo: &str, id: u64, payload: &serde_json::Value) -> Result<String, String> {
         let url = format!("{}/repos/{}/{}/releases/{}", BASE_URL, owner, repo, id);
         return self.patch_json(&url, payload).await;

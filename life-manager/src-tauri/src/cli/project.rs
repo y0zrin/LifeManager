@@ -15,7 +15,7 @@ pub fn parse_repo(full: &str) -> Result<(String, String), Fail> {
     match full.split_once('/') {
         Some((owner, name)) if local::is_local(owner) && !name.trim().is_empty() => Ok((owner.into(), name.into())),
         Some((owner, name)) if ok(owner) && ok(name) => Ok((owner.into(), name.into())),
-        _ => usage(format!("--repo は OWNER/REPO の形で指定してください（{} は使えません）", full)),
+        _ => usage(format!("--repo は OWNER/REPO の形で指定してください（{} は使えません）", super::folder::hide_secret(full))),
     }
 }
 
@@ -131,6 +131,11 @@ mod tests {
     #[test]
     fn reads_the_project_name() {
         assert_eq!(parse_repo("o/r.x"), Ok(("o".into(), "r.x".into())));
+        // UT-165: 鍵の入った URL を渡しても、断る文に鍵を出さない（7-42）
+        match parse_repo("https://u:secret@github.com/o/r") {
+            Err(Fail::Usage(message)) => assert!(message.contains("***@github.com") && !message.contains("secret"), "{}", message),
+            other => panic!("{:?}", other),
+        }
         assert_eq!(parse_repo("_local/横スクロール ゲーム"), Ok(("_local".into(), "横スクロール ゲーム".into())));
         for wrong in ["o", "o/", "/r", "o/r/x", "o/日本語", "_local/", "https://github.com/o/r"] {
             assert!(matches!(parse_repo(wrong), Err(Fail::Usage(_))), "{}", wrong);

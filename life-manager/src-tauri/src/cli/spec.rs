@@ -173,6 +173,11 @@ impl Args {
         self.values.iter().filter(|(n, _)| n == name).map(|(_, v)| v.clone()).collect()
     }
 
+    /// except のほかに、値のあるオプションがあるか
+    pub fn any_value_except(&self, except: &[&str]) -> bool {
+        self.values.iter().any(|(n, _)| !except.contains(&n.as_str()))
+    }
+
     /// 番号の引数（#12 でも 12 でもよい）
     pub fn number(&self, index: usize) -> Result<i64, Fail> {
         number_of(&self.words[index])

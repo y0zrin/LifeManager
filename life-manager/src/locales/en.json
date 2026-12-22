@@ -857,6 +857,14 @@
   "one": "Added the label \"{label}\" to {n} task",
   "other": "Added the label \"{label}\" to {n} tasks"
  },
+ "{n} 件のタスク": {
+  "one": "{n} task",
+  "other": "{n} tasks"
+ },
+ "{n} 人で": {
+  "one": "{n} person",
+  "other": "{n} people"
+ },
  "{n} 件のマイルストーンを「{title}」にしました": {
   "one": "Set the milestone of {n} task to \"{title}\"",
   "other": "Set the milestone of {n} tasks to \"{title}\""
@@ -966,6 +974,7 @@
  "{title} を達成しました": "Completed {title}",
  "{title} クリア！": "{title} cleared!",
  "{title} 撃破！": "{title} defeated!",
+ "{title} 達成": "{title} complete",
  "{title} 達成！": "{title} complete!",
  "{title}: {fmt}（閉じた Issue {closedCount} 件）": {
   "one": "{title}: {fmt} ({closedCount} Issue closed)",
@@ -1817,6 +1826,8 @@
  "ステージする": "Stage",
  "ステージ済み<0>{length}</0>": "Staged<0>{length}</0>",
  "スプライト": "Sprite",
+ "サマー": "Summer",
+ "夏の夜の藤色と、花火の橙。遠くの花火が一発ずつ上がって、消えていく。ボードはすだれ、机は夜の縁側。タスクを終えると線香花火": "Wisteria purple and firework amber on a summer night. Distant fireworks rise one at a time and fade away. Boards are bamboo blinds and the desk is a veranda at night. Finishing a task lights a sparkler",
  "スプリング": "Spring",
  "セクション": "Section",
  "セクション: {sectionOf}": "Section: {sectionOf}",
@@ -3068,6 +3079,10 @@
  "期限が近い順": "Due soonest",
  "期限なし": "No deadline",
  "期限に間に合う見込み": "On track to meet the due date",
+ "期限の {n} 日前": {
+  "one": "{n} day before the due date",
+  "other": "{n} days before the due date"
+ },
  "期限の日に": "On the due date",
  "期限は決まっていません": "No due date set",
  "期限より": "Before the due date",
@@ -3739,6 +3754,7 @@
  "🌿 ブランチを作成…": "🌿 Create branch…",
  "🍒 {branch} に取り込む（チェリーピック）": "🍒 Bring changes into {branch} (cherry-pick)",
  "🍒 今のブランチに取り込む（チェリーピック）": "🍒 Bring changes into the current branch (cherry-pick)",
+ "🎇 縁側": "🎇 Veranda",
  "🎐 縁側": "🎐 Veranda",
  "🎞 スプライトシート": "🎞 Sprite sheet",
  "🎞 スプライトシートとして再生": "🎞 Play as sprite sheet",

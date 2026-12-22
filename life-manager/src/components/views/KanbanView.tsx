@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect, type CSSProperties } from "re
 import type { GitHubIssue, GitHubLabel, GitHubMilestone, BoardConfig, BoardColumn, BoardGenre, GitHubUser } from "../../lib/types";
 import { IssueSendState, SendingBird, isUnsent } from "../common/Sending";
 import { Buncho } from "../common/Buncho";
+import { EngawaLight } from "../common/SummerSky";
 import { isIdle } from "../../lib/idle";
 import { issueRef } from "../../lib/issueRef";
 import { PendingChip } from "../common/PendingChip";
@@ -105,6 +106,8 @@ const DESKS: Record<Theme, { name: string; count: string; drop: string; empty: s
   night: { name: tr("🌙 夜の机"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🕯️☕" },
   day: { name: tr("☀️ カフェのテーブル"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🌿☕" },
   spring: { name: tr("🌸 春の机"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🍡🍵" },
+  // 縁側の上の小物（蚊取り線香・ラムネ・うちわ）は App.css の絵
+  summer: { name: tr("🎇 縁側"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "" },
   winter: { name: tr("❄️ こたつ"), count: tr("自分の担当"), drop: tr("こたつに入れると自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🍊🍊" },
   kingyo: { name: tr("🎐 縁側"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🍉🍧" },
   // 文机の上の小物（手紙・一輪挿し・湯のみ）は App.css の絵
@@ -846,6 +849,7 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
           上の縁をつまんで上へ引くと広がり、区画ごとに折り返して並ぶ（#213）。スマホでも出す */}
       {currentUser && (
         <div ref={target("@desk")} className={`bd-desk desk-${look}${deskOpen ? " open" : ""}${deskPull !== null ? " pulling" : ""}${over === "@desk" ? " over" : ""}`} style={{ height: deskH }}>
+          {look === "summer" && <EngawaLight />}
           {/* 机の縁のでっぱり: 押すと一番上まで広がる（広げていれば、たたむ）。上下に引くと好きな高さに */}
           <button
             type="button"

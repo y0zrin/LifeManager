@@ -6,7 +6,8 @@ import { usePortalHost } from "../../hooks/usePortalHost";
 import { StageArt } from "./StageArt";
 import { Buncho } from "../common/Buncho";
 import { bunchoFlock } from "../../lib/buncho";
-import { playDing, playFanfare, playTick } from "../../lib/celebrateSound";
+import { playDing, playFanfare, playHanabi, playTick } from "../../lib/celebrateSound";
+import { HanabiNight, OPEN_AT } from "./HanabiNight";
 import { CelebrationFx, IMPACT } from "./CelebrationFx";
 import { tr, trx } from "../../lib/i18n";
 
@@ -19,8 +20,10 @@ interface MilestoneCelebrationProps {
   sound: boolean;
 }
 
-/** 演出の種類: トロフィー・花火・ステージクリア（クエストはボス撃破）・大きなはんこ。金魚のテーマは、いつも夜の夏まつり。文鳥のテーマは、いつも朝のさえずり */
-type Pattern = "trophy" | "fireworks" | "clear" | "stamp" | "matsuri" | "saezuri";
+/** 演出の種類: トロフィー・花火・ステージクリア（クエストはボス撃破）・大きなはんこ。サマーのテーマは、いつも縁側から見上げる花火。金魚のテーマは、いつも夜の夏まつり。文鳥のテーマは、いつも朝のさえずり */
+type Pattern = "trophy" | "fireworks" | "clear" | "stamp" | "hanabi" | "matsuri" | "saezuri";
+/** いつも同じ演出にするテーマ */
+const THEME_PATTERN: Record<string, Pattern> = { summer: "hanabi", kingyo: "matsuri", buncho: "saezuri" };
 const PATTERNS: Pattern[] = ["trophy", "fireworks", "clear", "stamp"];
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -185,7 +188,7 @@ function Stamp({ theme, title }: { theme: string; title: string }) {
 
 /**
  * マイルストーンを達成したときの演出（画面全体を暗くして、大きく祝う）。トロフィー・花火・ステージクリア（クエストはボス撃破）・
- * 大きなはんこ から、毎回ちがうものを出す。終えたタスクの数・見積もり・期限まで何日残したかと、かかわった人を出す。
+ * 大きなはんこ から、毎回ちがうものを出す（サマー・金魚・文鳥のテーマは、いつも決まったもの）。終えたタスクの数・見積もり・期限まで何日残したかと、かかわった人を出す。
  * まだ GitHub でマイルストーンを閉じていなければ「マイルストーンを閉じる」も。どこかを押すか Esc で閉じる
  */
 export function MilestoneCelebration({ motion, onCloseMilestone, sound }: MilestoneCelebrationProps) {
@@ -198,9 +201,9 @@ export function MilestoneCelebration({ motion, onCloseMilestone, sound }: Milest
     function onClear(e: Event) {
       const detail = (e as CustomEvent<MilestoneClearDetail>).detail;
       setClosing(false);
-      const theme = document.documentElement.dataset.theme;
-      if (theme === "kingyo" || theme === "buncho") {
-        setCel({ detail, pattern: theme === "kingyo" ? "matsuri" : "saezuri", id: Date.now() });
+      const always = THEME_PATTERN[document.documentElement.dataset.theme ?? ""];
+      if (always) {
+        setCel({ detail, pattern: always, id: Date.now() });
         return;
       }
       let n = Math.floor(Math.random() * PATTERNS.length);
@@ -214,9 +217,16 @@ export function MilestoneCelebration({ motion, onCloseMilestone, sound }: Milest
 
   // お祝いの音（ためる → ドン → ファンファーレ）。ドンは、閃光と火花と同じとき
   const celId = cel?.id;
+  const quiet = cel?.pattern === "hanabi";
   useEffect(() => {
-    if (celId !== undefined && sound) playFanfare(IMPACT);
-  }, [celId, sound]);
+    if (celId === undefined || !sound) return;
+    // 縁側の花火は、ファンファーレを鳴らさない。動きを止めているときは、花火も上がらないので鳴らさない
+    if (quiet) {
+      if (motion && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) return playHanabi(OPEN_AT);
+      return;
+    }
+    playFanfare(IMPACT);
+  }, [celId, sound, quiet, motion]);
 
   useEffect(() => {
     if (!cel) return;
@@ -243,6 +253,33 @@ export function MilestoneCelebration({ motion, onCloseMilestone, sound }: Milest
     } catch {
       setClosing(false);
     }
+  }
+
+  const buttons = d.canClose ? (
+    <>
+      <button type="button" className="ms-cel-btn" disabled={closing} onClick={closeMilestone}>
+        {closing ? tr("閉じています…") : tr("マイルストーンを閉じる")}
+      </button>
+      <button type="button" className="ms-cel-btn sub" onClick={() => setCel(null)}>{tr("あとで")}</button>
+    </>
+  ) : (
+    <button type="button" className="ms-cel-btn" autoFocus onClick={() => setCel(null)}>OK</button>
+  );
+
+  // サマー: 縁側から見上げる花火。題の下は一行だけにする（期限をすぎていたら、期限のことは書かない）
+  if (pattern === "hanabi") {
+    const note = [
+      tr("{n} 件のタスク", { n: d.doneCount }),
+      d.amount,
+      d.leftDays === null || d.leftDays < 0 ? null : d.leftDays === 0 ? tr("期限の日に") : tr("期限の {n} 日前", { n: d.leftDays }),
+      d.team.length > 1 ? tr("{n} 人で", { n: d.team.length }) : null,
+    ];
+    return createPortal(
+      <div className={`ms-cel p-hanabi${still ? " still" : ""}`} role="dialog" aria-label={tr("{title} を達成しました", { title: d.title })} onClick={() => setCel(null)}>
+        <HanabiNight key={cel.id} title={tr("{title} 達成", { title: d.title })} note={note.filter(Boolean).join("　")} team={d.team.length} still={still} buttons={buttons} />
+      </div>,
+      host,
+    );
   }
 
   // 数は、ドンのあと中身が出てから、1 つずつ数え上げる
@@ -372,16 +409,7 @@ export function MilestoneCelebration({ motion, onCloseMilestone, sound }: Milest
       <div className="ms-cel-body" onClick={(e) => e.stopPropagation()}>
         {body}
         <div className="ms-cel-btns">
-          {d.canClose ? (
-            <>
-              <button type="button" className="ms-cel-btn" disabled={closing} onClick={closeMilestone}>
-                {closing ? tr("閉じています…") : tr("マイルストーンを閉じる")}
-              </button>
-              <button type="button" className="ms-cel-btn sub" onClick={() => setCel(null)}>{tr("あとで")}</button>
-            </>
-          ) : (
-            <button type="button" className="ms-cel-btn" autoFocus onClick={() => setCel(null)}>OK</button>
-          )}
+          {buttons}
         </div>
       </div>
       </div>

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Theme } from "../../lib/theme";
 import { Buncho } from "./Buncho";
+import { burstPath, makeShell } from "../../lib/hanabi";
 import { tr } from "../../lib/i18n";
 
 /** ミニの画面の、もとの大きさ（入れ物の幅に合わせて縮める） */
@@ -14,6 +15,7 @@ const DESK: Record<Theme, { name: string; items: string[]; glow?: number; steam?
   night: { name: tr("夜の机"), items: ["🕯️", "☕"], glow: 0 },
   day: { name: tr("カフェのテーブル"), items: ["☕", "🥐"], steam: 0 },
   spring: { name: tr("春の机"), items: ["🍡", "🍵"], steam: 1 },
+  summer: { name: tr("縁側"), items: ["🎇", "🎐"] },
   winter: { name: tr("こたつ"), items: ["🍊", "🍵"], steam: 1 },
   kingyo: { name: tr("縁側"), items: ["🍉", "🍧"] },
   buncho: { name: tr("文机"), items: ["✉️", "🍵"], steam: 1 },
@@ -22,9 +24,12 @@ const DESK: Record<Theme, { name: string; items: string[]; glow?: number; steam?
 /** ボードの右上の飾り（テーマごと） */
 const DECO: Partial<Record<Theme, string>> = { quest: "⚔️", night: "🌙", day: "☀️", spring: "🌸", winter: "❄️" };
 
+/** サマーの花火の、開いたところ・落ちるところ・消えるところ（順に入れ替えて見せる。動きは App.css の .tm-hanabi） */
+const HANABI_STEPS = [0.9, 2, 3.4].map((t) => burstPath(makeShell(77), t, 62, "kamuro"));
+
 /**
  * テーマのミニの画面（動く）: サイドバー・ボード 2 枚（付箋が 1 枚、となりのボードへ運ばれる）・机・後ろの粒。
- * 金魚のテーマでは、水そうの中を金魚が泳ぐ。文鳥のテーマでは、止まり木に文鳥がいる。
+ * サマーのテーマでは、すだれの下の夜空に花火が上がる。金魚のテーマでは、水そうの中を金魚が泳ぐ。文鳥のテーマでは、止まり木に文鳥がいる。
  * はじめに見た目を選ぶ画面と、設定 → 表示 のテーマのカードで使う。still で止める
  */
 export function ThemeMini({ theme, still = false }: { theme: Theme; still?: boolean }) {
@@ -50,6 +55,13 @@ export function ThemeMini({ theme, still = false }: { theme: Theme; still?: bool
         <div className="tm-stage">
           <i />
           <i />
+          {theme === "summer" && (
+            <svg className="tm-hanabi" viewBox="-90 -80 180 190">
+              {HANABI_STEPS.map((d, i) => (
+                <path key={i} d={d} />
+              ))}
+            </svg>
+          )}
         </div>
         <div className="tm-side">
           <b>Life Manager</b>

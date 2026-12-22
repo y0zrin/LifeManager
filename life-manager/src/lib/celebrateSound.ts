@@ -114,6 +114,40 @@ export function playFanfare(impact: number, volume = 0.45) {
   for (let i = 0; i < 12; i++) tone(ac, out, t2 + 0.05 + i * 0.06 + Math.random() * 0.03, 1800 + Math.random() * 2600, 0.16, "sine", 0.1);
 }
 
+/**
+ * 遠くの花火（サマーのテーマの達成）: 上がる細い音 → 開いて少しおくれて、低い音 → ぱらぱらと散る音。
+ * openAt = 開くまでの秒。返り値を呼ぶと止まる（画面を閉じたとき）
+ */
+export function playHanabi(openAt: number, volume = 0.3): () => void {
+  const ac = audio();
+  if (!ac) return () => {};
+  const out = ac.createGain();
+  out.gain.value = volume;
+  out.connect(ac.destination);
+  const t0 = ac.currentTime + 0.03;
+  rise(ac, out, t0 + 0.3, openAt - 0.5, 700, 1500, 0.05);
+  // 遠いので、光より音がおくれて届く
+  boom(ac, out, t0 + openAt + 0.45);
+  for (let i = 0; i < 34; i++) {
+    const at = t0 + openAt + 1.1 + Math.random() * 3.4;
+    const src = ac.createBufferSource();
+    src.buffer = noise(ac);
+    const f = ac.createBiquadFilter();
+    f.type = "bandpass";
+    f.Q.value = 1.4;
+    f.frequency.value = 1400 + Math.random() * 1800;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.05 + Math.random() * 0.07, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
+    src.connect(f).connect(g).connect(out);
+    src.start(at, Math.random() * 0.9, 0.06);
+  }
+  return () => {
+    out.gain.setTargetAtTime(0, ac.currentTime, 0.12);
+    window.setTimeout(() => out.disconnect(), 800);
+  };
+}
+
 /** 数え上げの音（数が進むたび。step が大きいほど少し高く） */
 export function playTick(step: number, volume = 0.22) {
   const ac = audio();

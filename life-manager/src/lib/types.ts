@@ -60,6 +60,9 @@ export interface GitHubIssue {
 /** 閉じ方（GitHub の「Close as …」と同じ） */
 export type CloseReason = "completed" | "not_planned" | "duplicate";
 
+/** GitHub に書いた結果。書けたら null、書けなかったらそのわけ（画面に出す文）。呼んだ側は、null のときだけ先へ進む（7-34） */
+export type WriteFailure = string | null;
+
 /** Issue の変更の履歴（GitHub のタイムライン）の 1 件。使う項目だけ */
 /** 変更の履歴と、前に読んだものを出したときの読んだ時刻（つながっているときは null。時刻が分からない前の写しは ""。#274） */
 export interface TimelineResult {

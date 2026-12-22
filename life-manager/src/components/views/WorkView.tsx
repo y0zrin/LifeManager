@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import * as gitApi from "../../lib/git";
-import type { GitFileChange, GitHubComment, GitHubIssue, GitHubMilestone, GitLineStat, GitRun, GitStash, GitStatus, WatchFinding } from "../../lib/types";
+import type { GitFileChange, GitHubComment, GitHubIssue, GitHubMilestone, GitLineStat, GitRun, GitStash, GitStatus, WatchFinding, WriteFailure } from "../../lib/types";
 import type { GitState } from "../../hooks/useGit";
 import { OPERATION_NAMES, type GitActions } from "../../hooks/useGitActions";
 import { LocalFolderSetting } from "../common/LocalFolderSetting";
@@ -59,9 +59,9 @@ interface WorkViewProps {
   onOpenIssue: (n: number) => void;
   /** 作業を始める: 自分が担当でなければ自分を担当にし、状態を「進行中」にする（ボードと合わせる） */
   onStartIssue: (n: number) => Promise<void>;
-  onCloseIssue: (n: number) => Promise<void>;
+  onCloseIssue: (n: number) => Promise<WriteFailure>;
   /** 完了の知らせの「元に戻す」（#232） */
-  onReopenIssue: (n: number, undo?: boolean) => Promise<void>;
+  onReopenIssue: (n: number, undo?: boolean) => Promise<WriteFailure>;
   /** 閉じた Issue（マージで閉じた Issue を、完了の段で見せる） */
   closedIssues: GitHubIssue[];
   /** プルリクを作る（プルリクの画面で、作るダイアログを開く） */
@@ -85,9 +85,9 @@ interface WorkViewProps {
   /** チームのメンバー（引き継ぐ相手を選ぶ） */
   members: { login: string }[];
   /** 作業を止める: 状態を「未着手」に戻す（担当はそのまま） */
-  onStopIssue: (n: number) => Promise<void>;
+  onStopIssue: (n: number) => Promise<WriteFailure>;
   /** 引き継ぐ: 担当を相手にする（渡さなければ「引き継ぐ」を出さない。ローカルのプロジェクト。4-7 #161） */
-  onHandOverIssue?: (n: number, to: string) => Promise<void>;
+  onHandOverIssue?: (n: number, to: string) => Promise<WriteFailure>;
 }
 
 type Side = "staged" | "unstaged";
@@ -573,7 +573,8 @@ function Workspace({
 
   // 完了にする（Issue を閉じる。前と同じ）
   const finish = (n: number) => async () => {
-    await onCloseIssue(n);
+    // 閉じられなかったら、作業は続いたままにする（わけは知らせに出る。7-34）
+    if ((await onCloseIssue(n)) !== null) return;
     // 「元に戻す」: 開き直して、また同じ作業に戻る
     celebrateDone(`#${n}`, undefined, undefined, () => {
       void onReopenIssue(n, true);
@@ -666,12 +667,14 @@ function Workspace({
       if (!pushed.ok) return;
     }
     // Issue に書く文は日本語のまま（チームの中で同じ形で読めるように）
-    if (mode === "stop") {
-      await onStopIssue(n);
-      await onComment(n, branchName ? `作業を止めました。続きはブランチ「${branchName}」にあります。` : "作業を止めました。");
-    } else {
-      await onHandOverIssue?.(n, to);
-      await onComment(n, branchName ? `@${to} さんに引き継ぎます。続きはブランチ「${branchName}」にあります。` : `@${to} さんに引き継ぎます。`);
+    const failed = mode === "stop" ? await onStopIssue(n) : await onHandOverIssue!(n, to);
+    if (failed !== null) return;
+    try {
+      if (mode === "stop") await onComment(n, branchName ? `作業を止めました。続きはブランチ「${branchName}」にあります。` : "作業を止めました。");
+      else await onComment(n, branchName ? `@${to} さんに引き継ぎます。続きはブランチ「${branchName}」にあります。` : `@${to} さんに引き継ぎます。`);
+    } catch (e) {
+      g.notify("error", tr("コメントを送れませんでした: ") + String(e));
+      return;
     }
     setLeaveMode(null);
     setChoice(null);

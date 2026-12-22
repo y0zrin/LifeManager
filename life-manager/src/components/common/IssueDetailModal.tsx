@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useContext, type ReactNode } from "react";
-import type { CloseReason, GitHubIssue, GitHubComment, GitHubLabel, GitHubMilestone, GitHubUser, Reminder, TimelineResult } from "../../lib/types";
+import type { CloseReason, GitHubIssue, GitHubComment, GitHubLabel, GitHubMilestone, GitHubUser, Reminder, TimelineResult, WriteFailure } from "../../lib/types";
 import type { ProgressMode } from "../../lib/ganttTypes";
 import { parseGanttDates, parseDependencies, parseProgress, serializeGanttDates, serializeDependencies, serializeProgress, stripGanttMetadata } from "../../lib/ganttParser";
 import { LabelBadge } from "./LabelBadge";
@@ -53,10 +53,10 @@ interface IssueDetailModalProps {
   availableLabels: GitHubLabel[];
   milestones: GitHubMilestone[];
   collaborators: GitHubUser[];
-  updateIssue: (n: number, updates: { title?: string; body?: string; labels?: string[]; assignees?: string[]; milestone?: number | null }) => Promise<void>;
+  updateIssue: (n: number, updates: { title?: string; body?: string; labels?: string[]; assignees?: string[]; milestone?: number | null }) => Promise<WriteFailure>;
   /** 閉じる（reason で閉じ方。重複なら元の Issue も） */
-  onCloseIssue: (issueNumber: number, reason?: CloseReason, duplicateOf?: GitHubIssue) => Promise<void>;
-  onReopenIssue: (issueNumber: number, undo?: boolean) => Promise<void>;
+  onCloseIssue: (issueNumber: number, reason?: CloseReason, duplicateOf?: GitHubIssue) => Promise<WriteFailure>;
+  onReopenIssue: (issueNumber: number, undo?: boolean) => Promise<WriteFailure>;
   onToggleTodo: (issueNumber: number, newBody: string) => Promise<void>;
   reminders: Reminder[];
   onAddReminder: (issueNumber: number, title: string, datetime: string, channels: string[]) => Promise<void>;
@@ -262,8 +262,8 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
       setEditingTitle(false);
       return;
     }
-    await updateIssue(issue.number, { title: trimmed });
-    setEditingTitle(false);
+    // 書けなかったら、欄を開いたまま残す（書いた文が消えないように。7-34）
+    if ((await updateIssue(issue.number, { title: trimmed })) === null) setEditingTitle(false);
   }
 
   // --- 本文保存 ---
@@ -274,14 +274,12 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
       setEditingBody(false);
       return;
     }
-    await updateIssue(issue.number, { body: withAppMarks(editBody, marks) });
-    setEditingBody(false);
+    if ((await updateIssue(issue.number, { body: withAppMarks(editBody, marks) })) === null) setEditingBody(false);
   }
 
   // --- ラベル保存 ---
   async function handleLabelsSave() {
-    await updateIssue(issue.number, { labels: editLabels });
-    setOpenRow(null);
+    if ((await updateIssue(issue.number, { labels: editLabels })) === null) setOpenRow(null);
   }
 
   function toggleLabel(name: string) {
@@ -301,8 +299,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
   }
 
   async function handleAssigneesSave() {
-    await updateIssue(issue.number, { assignees: editAssignees });
-    setOpenRow(null);
+    if ((await updateIssue(issue.number, { assignees: editAssignees })) === null) setOpenRow(null);
   }
 
   // --- ガント（日程・先行・進み）。どの欄から保存しても、3 つともいまの値で本文の印に書く ---
@@ -921,7 +918,10 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
               <RelatedIssues
                 issue={issue}
                 allIssues={allIssues}
-                onUpdateBody={(n, body) => updateIssue(n, { body })}
+                onUpdateBody={async (n, body) => {
+                  const why = await updateIssue(n, { body });
+                  if (why !== null) throw why;
+                }}
                 onOpenIssue={onOpenIssue}
               />
             )}

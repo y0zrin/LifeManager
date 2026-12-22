@@ -3640,7 +3640,7 @@
   "one": "({base} has {count} commit that this branch doesn't have)",
   "other": "({base} has {count} commits that this branch doesn't have)"
  },
- "（{failed} 件はできませんでした。上の知らせを見てください）": " ({failed} couldn't be done. See the notice above)",
+ "（{failed} 件はできませんでした。{lastWhy}）": " ({failed} couldn't be done. {lastWhy})",
  "（{failed} 件は決められませんでした）": " ({failed} couldn't be confirmed)",
  "（{issueRef} の側で結んだ）": "(linked from {issueRef})",
  "（{join} も閉じました）": " ({join} also closed)",

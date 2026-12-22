@@ -1,5 +1,5 @@
 import { Fragment, useState, useRef, useEffect, useMemo, useContext, useCallback, type ReactNode } from "react";
-import type { GitHubIssue, GitHubLabel, GitHubMilestone, GitHubUser } from "../../lib/types";
+import type { GitHubIssue, GitHubLabel, GitHubMilestone, GitHubUser, WriteFailure } from "../../lib/types";
 import { IssueCard } from "../common/IssueCard";
 import { IssueTable } from "../common/IssueTable";
 import { TaskFilterButton, TaskFilterChips, TaskFilterGroups, clearAll, filterCount, type TaskFilterProps } from "../common/TaskFilterButton";
@@ -112,12 +112,12 @@ interface DashboardViewProps {
   currentUser: string;
   filters: LabelFilters;
   onFiltersChange: (filters: LabelFilters) => void;
-  onClose: (n: number) => Promise<void> | void;
-  onReopen: (n: number, undo?: boolean) => Promise<void> | void;
+  onClose: (n: number) => Promise<WriteFailure>;
+  onReopen: (n: number, undo?: boolean) => Promise<WriteFailure>;
   onPromote: (n: number) => void;
-  onStatusChange: (n: number, status: string) => Promise<void> | void;
+  onStatusChange: (n: number, status: string) => Promise<WriteFailure>;
   /** ラベル・マイルストーン・担当をまとめて変えるときに使う */
-  onUpdateIssue: (n: number, updates: IssueUpdates) => Promise<void>;
+  onUpdateIssue: (n: number, updates: IssueUpdates) => Promise<WriteFailure>;
   /** Issue テンプレート（.github/ISSUE_TEMPLATE）を読む・置く */
   onListTemplates: () => Promise<IssueTemplate[]>;
   onAddTemplates: (templates: IssueTemplate[]) => Promise<IssueTemplate[]>;
@@ -567,16 +567,18 @@ export function DashboardView({
     setBulkDone(null);
     let done = 0;
     let failed = 0;
+    let lastWhy = "";
     // まとめて完了にしたものは、知らせの「元に戻す」で開き直せる（#232）
     const closedNow: number[] = [];
     for (const issue of targets) {
       setBulkBusy(tr("{v} / {length} 件目…", { v: done + failed + 1, length: targets.length }));
-      try {
-        await applyBulk(action, issue, plans);
+      const why = await applyBulk(action, issue, plans);
+      if (why === null) {
         done++;
         if (action.kind === "close") closedNow.push(issue.number);
-      } catch {
+      } else {
         failed++;
+        lastWhy = why;
       }
     }
     setBulkBusy(null);
@@ -584,7 +586,7 @@ export function DashboardView({
     setBulkDone(
       bulkMessage(action, done) +
         (skipped ? tr("（{skipped} 件は日程があるか見積もりがないので、そのまま）", { skipped }) : "") +
-        (failed ? tr("（{failed} 件はできませんでした。上の知らせを見てください）", { failed }) : ""),
+        (failed ? tr("（{failed} 件はできませんでした。{lastWhy}）", { failed, lastWhy }) : ""),
     );
     if (action.kind === "close" && done > 0) {
       celebrateDone(tr("{done} 件", { done }), undefined, undefined, () => {
@@ -595,7 +597,8 @@ export function DashboardView({
     }
   }
 
-  async function applyBulk(action: BulkAction, issue: GitHubIssue, plans: Map<number, TentativePlan> | null) {
+  /** 1 件に行う。変えるところがなければ、できたものとする */
+  async function applyBulk(action: BulkAction, issue: GitHubIssue, plans: Map<number, TentativePlan> | null): Promise<WriteFailure> {
     const names = issue.labels.map((l) => l.name);
     switch (action.kind) {
       case "close":
@@ -605,25 +608,25 @@ export function DashboardView({
       case "status":
         return onStatusChange(issue.number, action.label);
       case "label": {
-        if (names.includes(action.label)) return;
+        if (names.includes(action.label)) return null;
         // 優先は 1 つだけ（付け替える）
         const kept = action.label.startsWith("優先:") ? names.filter((n) => !n.startsWith("優先:")) : names;
         return onUpdateIssue(issue.number, { labels: [...kept, action.label] });
       }
       case "milestone":
-        if ((issue.milestone?.number ?? null) === action.number) return;
+        if ((issue.milestone?.number ?? null) === action.number) return null;
         return onUpdateIssue(issue.number, { milestone: action.number });
       case "assignee":
         return onUpdateIssue(issue.number, { assignees: action.login ? [action.login] : [] });
       case "estimate":
         {
           const e = estimateOf(issue);
-          if (action.value === null ? e === null : e?.unit === unit && e.value === action.value) return;
+          if (action.value === null ? e === null : e?.unit === unit && e.value === action.value) return null;
           return onUpdateIssue(issue.number, { labels: withEstimate(names, action.value, unit) });
         }
       case "schedule": {
         const p = plans?.get(issue.number);
-        if (!p) return;
+        if (!p) return null;
         return onUpdateIssue(issue.number, { body: withGanttDates(issue.body, p.start, p.end) });
       }
     }

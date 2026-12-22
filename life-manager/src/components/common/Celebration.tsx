@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { CELEBRATE_EVENT, type CelebrateDetail } from "../../lib/celebrate";
+import { CELEBRATE_CANCEL_EVENT, CELEBRATE_EVENT, type CelebrateDetail } from "../../lib/celebrate";
 import { Buncho } from "./Buncho";
 import { SenkoStamp } from "./SenkoStamp";
 import { clamp } from "../../lib/hanabi";
@@ -12,8 +12,8 @@ interface CelebrationProps {
 }
 
 type Spark = { dx: number; dy: number; s: number; r: number; delay: number; dur: number; color: string; star: boolean; size: number };
-type Burst = { id: number; x: number; y: number; sparks: Spark[]; stamp: ReactNode | null; quiet?: boolean };
-type Toast = { id: number; text: string; undo?: () => void };
+type Burst = { id: number; x: number; y: number; sparks: Spark[]; stamp: ReactNode | null; quiet?: boolean; key?: number };
+type Toast = { id: number; text: string; undo?: () => void; key: number };
 
 /** 「元に戻す」がある知らせを出しておく長さ */
 const UNDO_MS = 6000;
@@ -150,7 +150,7 @@ export function Celebration({ motion }: CelebrationProps) {
       const theme = document.documentElement.dataset.theme;
       const said = detail.text ?? tr("{label} を完了しました", { label: detail.label });
       // サマーは、ことばを線香花火の下に出すので、知らせには付けない
-      setToasts((prev) => [...prev.slice(-2), { id: toastId, text: theme === "summer" ? `🎇 ${said}` : `✨ ${said}　${pick(PHRASES)}`, undo: detail.undo }]);
+      setToasts((prev) => [...prev.slice(-2), { id: toastId, text: theme === "summer" ? `🎇 ${said}` : `✨ ${said}　${pick(PHRASES)}`, undo: detail.undo, key: detail.key }]);
       window.setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== toastId)), detail.undo ? UNDO_MS : 2800);
       if (!effects) return;
       // 押したところ（なければ知らせのすこし上）から、キラキラとスタンプ
@@ -162,7 +162,7 @@ export function Celebration({ motion }: CelebrationProps) {
         const half = SENKO.w / 2;
         setBursts((prev) => [
           ...prev,
-          { id, x: clamp(x, half, Math.max(half, window.innerWidth - half)), y: clamp(y, 90, Math.max(90, window.innerHeight - 290)), sparks: [], stamp: <SenkoStamp />, quiet: true },
+          { id, x: clamp(x, half, Math.max(half, window.innerWidth - half)), y: clamp(y, 90, Math.max(90, window.innerHeight - 290)), sparks: [], stamp: <SenkoStamp />, quiet: true, key: detail.key },
         ]);
         window.setTimeout(() => setBursts((prev) => prev.filter((b) => b.id !== id)), SENKO_LIFE * 1000 + 100);
         return;
@@ -173,11 +173,21 @@ export function Celebration({ motion }: CelebrationProps) {
       const id = ++seq.current;
       // 金魚のテーマでは、いつも金魚すくい。文鳥のテーマでは、いつも文鳥が手紙を運んでくる
       const stamp = theme === "kingyo" ? <KingyoStamp /> : theme === "buncho" ? <BunchoStamp /> : STAMPS[n]();
-      setBursts((prev) => [...prev, { id, x, y, sparks: makeSparks(18, 92), stamp }]);
+      setBursts((prev) => [...prev, { id, x, y, sparks: makeSparks(18, 92), stamp, key: detail.key }]);
       window.setTimeout(() => setBursts((prev) => prev.filter((b) => b.id !== id)), 1800);
     }
+    // 書き込みが失敗して、お祝いを消すとき（7-34）
+    function onCancel(e: Event) {
+      const key = (e as CustomEvent<number>).detail;
+      setToasts((prev) => prev.filter((t) => t.key !== key));
+      setBursts((prev) => prev.filter((b) => b.key !== key));
+    }
     window.addEventListener(CELEBRATE_EVENT, onCelebrate);
-    return () => window.removeEventListener(CELEBRATE_EVENT, onCelebrate);
+    window.addEventListener(CELEBRATE_CANCEL_EVENT, onCancel);
+    return () => {
+      window.removeEventListener(CELEBRATE_EVENT, onCelebrate);
+      window.removeEventListener(CELEBRATE_CANCEL_EVENT, onCancel);
+    };
   }, []);
 
   if (bursts.length === 0 && toasts.length === 0) return null;

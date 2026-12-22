@@ -4,7 +4,7 @@ import { invoke } from "../../lib/invoke";
 import { invokeWrite } from "../../lib/sending";
 import { mergeIssueList } from "../../lib/issueMerge";
 import { ESTIMATE_COLOR, UNITS, estimateLabel, withEstimate, type EstimateUnit } from "../../lib/estimate";
-import type { CloseReason, GitHubComment, GitHubIssue, GitHubLabel, GitHubMilestone, TimelineEvent, TimelineResult } from "../../lib/types";
+import type { CloseReason, GitHubComment, GitHubIssue, GitHubLabel, GitHubMilestone, TimelineEvent, TimelineResult, WriteFailure } from "../../lib/types";
 import { isSending, issueRef, nextSendingNumber } from "../../lib/issueRef";
 import { adjustSummary, isSameRepo, issueApiUrl, parseIssueApiUrl } from "../../lib/subIssues";
 import type { IssueTemplate } from "../../lib/issueTemplates";
@@ -102,8 +102,17 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
 
   // --- Issue操作 ---
 
+  /** GitHub に書けなかったときの知らせを出し、そのわけを返す。書き込む権限がないときは、GitHub の英語の文ではなく、わけを出す（L-14・7-19） */
+  function failed(n: number, e: unknown): string {
+    const why = writeDenied(e)
+      ? tr("{issueRef} を変えられませんでした（このリポジトリに書き込む権限がありません）", { issueRef: issueRef(n) })
+      : tr("エラー: ") + e;
+    setStatus(why);
+    return why;
+  }
+
   /** Issue を閉じる。状態のラベルは、同じ書き込みで外す（7-26）。reason で閉じ方（完了・予定なし・重複）を選べる。重複なら、元の Issue も渡す */
-  async function closeIssue(n: number, reason?: CloseReason, duplicateOf?: GitHubIssue) {
+  async function closeIssue(n: number, reason?: CloseReason, duplicateOf?: GitHubIssue): Promise<WriteFailure> {
     try {
       const closedIssue = issues.find((i) => i.number === n);
       const issueTitle = closedIssue?.title || issueRef(n);
@@ -137,14 +146,16 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
         justClosed.current.set(n, nowClosed);
       }
       adjustParentOf(closedIssue, 1);
+      return null;
     } catch (e) {
-      setStatus(tr("エラー: ") + e);
+      const why = failed(n, e);
       await loadIssues();
+      return why;
     }
   }
 
   /** 開き直す。状態は「未整理」になる。undo（閉じた知らせの「元に戻す」）なら、閉じる前の状態に戻す（7-26） */
-  async function reopenIssue(n: number, undo = false) {
+  async function reopenIssue(n: number, undo = false): Promise<WriteFailure> {
     try {
       const reopenedIssue = closedIssues.find((i) => i.number === n) ?? justClosed.current.get(n);
       justClosed.current.delete(n);
@@ -165,9 +176,11 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       }
       if (names) checkLabelsApplied(result, names);
       adjustParentOf(reopenedIssue, -1);
+      return null;
     } catch (e) {
-      setStatus(tr("エラー: ") + e);
+      const why = failed(n, e);
       await loadIssues();
+      return why;
     }
   }
 
@@ -233,10 +246,10 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
     }
   }
 
-  async function changeIssueStatus(n: number, newStatusLabel: string) {
+  async function changeIssueStatus(n: number, newStatusLabel: string): Promise<WriteFailure> {
     try {
       const issue = issues.find((i) => i.number === n);
-      if (!issue) return;
+      if (!issue) return null;
       const newLabelNames = issue.labels
         .map((l) => l.name)
         .filter((name) => !name.startsWith("状態:"));
@@ -265,9 +278,11 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       if (returned && !labelsApplied(newLabelNames, returned.labels)) {
         setIssues((prev) => prev.map((i) => (i.number === n ? returned : i)));
       }
+      return null;
     } catch (e) {
-      setStatus(tr("エラー: ") + e);
+      const why = failed(n, e);
       await loadIssues();
+      return why;
     }
   }
 
@@ -468,7 +483,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
   async function updateIssue(
     n: number,
     updates: { title?: string; body?: string; labels?: string[]; assignees?: string[]; milestone?: number | null }
-  ) {
+  ): Promise<WriteFailure> {
     try {
       const current = [...issues, ...closedIssues].find((i) => i.number === n);
       const title = updates.title ?? current?.title ?? issueRef(n);
@@ -499,15 +514,12 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       } catch {
         await reloadAll();
       }
+      return null;
     } catch (e) {
-      // 書き込む権限がなくて断られたときは、GitHub の英語の文ではなく、わけを出す（L-14・7-19）
-      if (writeDenied(e)) {
-        setStatus(updates.labels
-          ? tr("ラベルを変えられませんでした（このリポジトリに書き込む権限がありません）")
-          : tr("{issueRef} を変えられませんでした（このリポジトリに書き込む権限がありません）", { issueRef: issueRef(n) }));
-        return;
-      }
-      setStatus(tr("エラー: ") + e);
+      if (!updates.labels || !writeDenied(e)) return failed(n, e);
+      const why = tr("ラベルを変えられませんでした（このリポジトリに書き込む権限がありません）");
+      setStatus(why);
+      return why;
     }
   }
 

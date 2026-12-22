@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { celebrateDone } from "../../lib/celebrate";
-import type { CloseReason, GitHubIssue } from "../../lib/types";
+import type { CloseReason, GitHubIssue, WriteFailure } from "../../lib/types";
 import { issueRef } from "../../lib/issueRef";
 import { useDismiss } from "../../hooks/useDismiss";
 import { findIssues } from "../../lib/issueSearch";
@@ -10,7 +10,7 @@ interface CloseMenuProps {
   issue: GitHubIssue;
   /** 「重複として閉じる」で、元の Issue を探す候補 */
   allIssues: GitHubIssue[];
-  onClose: (reason: CloseReason, duplicateOf?: GitHubIssue) => Promise<void>;
+  onClose: (reason: CloseReason, duplicateOf?: GitHubIssue) => Promise<WriteFailure>;
   /** 完了の知らせの「元に戻す」（#232） */
   onReopen?: () => void;
 }
@@ -37,8 +37,8 @@ export function CloseMenu({ issue, allIssues, onClose, onReopen }: CloseMenuProp
     const origin = from?.getBoundingClientRect();
     setBusy(true);
     try {
-      await onClose(reason, original);
-      if (reason === "completed") celebrateDone(`#${issue.number}`, origin, undefined, onReopen);
+      const why = await onClose(reason, original);
+      if (why === null && reason === "completed") celebrateDone(`#${issue.number}`, origin, undefined, onReopen);
       reset();
     } finally {
       setBusy(false);

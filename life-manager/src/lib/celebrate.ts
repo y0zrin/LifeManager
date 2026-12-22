@@ -4,11 +4,14 @@
 export type CelebrateDetail =
   /** 完了した（label は「#45」や「3 件」。origin は押したところ。なければ知らせのそば。text があれば「〜を完了しました」の代わりに出す。
    *  undo があれば、知らせに「元に戻す」を出す） */
-  | { kind: "done"; label: string; origin?: { x: number; y: number }; text?: string; undo?: () => void }
+  | { kind: "done"; label: string; origin?: { x: number; y: number }; text?: string; undo?: () => void; key: number }
   /** 新しく入った（メモなど）。そこから少しキラキラ */
   | { kind: "new"; origin: { x: number; y: number } };
 
 export const CELEBRATE_EVENT = "lm-celebrate";
+/** 出したお祝いを消す合図（detail は、消すお祝いの key） */
+export const CELEBRATE_CANCEL_EVENT = "lm-celebrate-cancel";
+let lastKey = 0;
 
 function centerOf(from: Element | DOMRect | null | undefined): { x: number; y: number } | undefined {
   if (!from) return undefined;
@@ -19,10 +22,13 @@ function centerOf(from: Element | DOMRect | null | undefined): { x: number; y: n
 
 /**
  * 完了のお祝い（キラキラ・スタンプ・下に完了の知らせ）。text は知らせの文（「#12 をマージしました」など。なければ「#45 を完了しました」）。
- * undo を渡すと、知らせに「元に戻す」が出る（#232）
+ * undo を渡すと、知らせに「元に戻す」が出る（#232）。
+ * 返す関数を呼ぶと、このお祝いを消す（押してすぐ祝ったあとで、書き込みが失敗したとき。7-34）
  */
-export function celebrateDone(label: string, from?: Element | DOMRect | null, text?: string, undo?: () => void) {
-  window.dispatchEvent(new CustomEvent<CelebrateDetail>(CELEBRATE_EVENT, { detail: { kind: "done", label, origin: centerOf(from), text, undo } }));
+export function celebrateDone(label: string, from?: Element | DOMRect | null, text?: string, undo?: () => void): () => void {
+  const key = ++lastKey;
+  window.dispatchEvent(new CustomEvent<CelebrateDetail>(CELEBRATE_EVENT, { detail: { kind: "done", label, origin: centerOf(from), text, undo, key } }));
+  return () => window.dispatchEvent(new CustomEvent<number>(CELEBRATE_CANCEL_EVENT, { detail: key }));
 }
 
 /** 新しく入ったもののキラキラ */

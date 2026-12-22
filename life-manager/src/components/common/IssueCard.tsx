@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties } from "react";
-import type { GitHubIssue } from "../../lib/types";
+import type { GitHubIssue, WriteFailure } from "../../lib/types";
 import { motionOn } from "../../lib/motion";
 import { celebrateDone } from "../../lib/celebrate";
 import { LabelBadge } from "./LabelBadge";
@@ -32,9 +32,9 @@ export function IssueCard({
   fresh = false,
 }: {
   issue: GitHubIssue;
-  onClose: (n: number) => Promise<void> | void;
+  onClose: (n: number) => Promise<WriteFailure>;
   /** 開き直す（undo は、閉じた知らせの「元に戻す」。閉じる前の状態に戻す） */
-  onReopen: (n: number, undo?: boolean) => Promise<void> | void;
+  onReopen: (n: number, undo?: boolean) => Promise<WriteFailure>;
   onPromote: (n: number) => void;
   onStatusChange: (n: number, status: string) => void;
   onSelect?: (n: number) => void;
@@ -58,22 +58,32 @@ export function IssueCard({
   const cardRef = useRef<HTMLDivElement>(null);
   // 「元に戻す」（#232）: まだ閉じていなければ止める。閉じたあとなら、閉じ終わるのを待ってから開き直す
   const closeTimers = useRef<number[]>([]);
-  const closing = useRef<Promise<unknown> | null>(null);
+  const closing = useRef<Promise<WriteFailure> | null>(null);
   function finish(button: HTMLElement) {
     if (leaving !== "none") return;
+    const comeBack = () => {
+      if (cardRef.current) cardRef.current.style.height = "";
+      setLeaving("none");
+    };
     const close = () => {
-      closing.current = Promise.resolve(onClose(issue.number));
+      const work = onClose(issue.number);
+      closing.current = work;
+      // 閉じられなかったら、お祝いを消して、カードを元の所へ戻す（7-34）
+      void work.then((why) => {
+        if (why === null) return;
+        cancel();
+        comeBack();
+      });
     };
     const undo = () => {
       closeTimers.current.forEach((t) => window.clearTimeout(t));
       closeTimers.current = [];
-      if (cardRef.current) cardRef.current.style.height = "";
-      setLeaving("none");
+      comeBack();
       const done = closing.current;
       closing.current = null;
-      if (done) void done.then(() => onReopen(issue.number, true));
+      if (done) void done.then((why) => (why === null ? onReopen(issue.number, true) : why));
     };
-    celebrateDone(`#${issue.number}`, button, undefined, undo);
+    const cancel = celebrateDone(`#${issue.number}`, button, undefined, undo);
     if (!motionOn()) {
       close();
       return;

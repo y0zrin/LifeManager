@@ -36,7 +36,7 @@ pub fn on_event(event: &str, payload: &Value) {
             "files" => "日誌と設定",
             other => other,
         };
-        eprintln!("{} {}/{}", step, payload["done"], payload["total"]);
+        super::warn(&format!("{} {}/{}", step, payload["done"], payload["total"]));
     }
 }
 

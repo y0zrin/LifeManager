@@ -139,6 +139,8 @@ FunctionEnd
   Call LifeManagerRefreshIcons
   ; コマンド（#308）: 別名の lm.exe を作り、PATH に追加する（自動アップデートのときも。すでにあれば PATH は変えない）
   CopyFiles /SILENT "$INSTDIR\lifemanager.exe" "$INSTDIR\lm.exe"
+  ; 0.3.x が入れた PDF のマニュアル（今は manual.html だけ）が残っていれば削除する（7-28）
+  Delete "$INSTDIR\resources\manual.pdf"
   Push $0
   Call LifeManagerAddToPath
   Pop $0
@@ -159,6 +161,8 @@ FunctionEnd
 !macro NSIS_HOOK_PREUNINSTALL
   ; コマンド（#308）: lm.exe はインストーラーが作ったものなので、ここで削除する。PATH からも外す
   Delete "$INSTDIR\lm.exe"
+  ; 残っていると、resources のフォルダが消えない（7-28）
+  Delete "$INSTDIR\resources\manual.pdf"
   Push $0
   Call un.LifeManagerRemoveFromPath
   Pop $0

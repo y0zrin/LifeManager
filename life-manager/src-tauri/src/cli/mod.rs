@@ -256,7 +256,7 @@ async fn status(refresh: bool, json: bool) -> Result<(), String> {
     }
     println!("{} でログインしています", login);
     if let Some(at) = s.expires_at.and_then(local) {
-        println!("鍵の期限: {}（期限の前に自動で更新します）", at);
+        println!("鍵の期限: {}（{}）", at, payload::expiry_note(tokens::now(), s.expires_at, s.refresh_expires_at));
     }
     if let Some(at) = s.refresh_expires_at.and_then(local) {
         println!("更新の鍵の期限: {}", at);

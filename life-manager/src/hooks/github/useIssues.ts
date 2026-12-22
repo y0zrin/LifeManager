@@ -10,7 +10,7 @@ import { adjustSummary, isSameRepo, issueApiUrl, parseIssueApiUrl } from "../../
 import type { IssueTemplate } from "../../lib/issueTemplates";
 import { isPending, PENDING_NOTE, type MakeEventNotice, type RepoScope } from "./shared";
 import { isSectionLabel } from "../../lib/section";
-import { labelsApplied, writeDenied } from "../../lib/labels";
+import { hasUnlistedLabel, labelsApplied, writeDenied } from "../../lib/labels";
 import { tr } from "../../lib/i18n";
 
 /** Issue の操作に要る、ほかのフックのもの */
@@ -84,6 +84,8 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       return null;
     }
     if (!Array.isArray(issue.labels)) return null;
+    // 付けたときに新しく作られたラベルを、設定のラベルの一覧や絞り込みにも出す（7-27）
+    if (hasUnlistedLabel(labels, issue.labels)) void loadLabels();
     if (!labelsApplied(requested, issue.labels)) {
       setStatus(tr("ラベルを変えられませんでした（このリポジトリに書き込む権限がありません）"));
     }

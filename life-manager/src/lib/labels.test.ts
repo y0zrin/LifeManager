@@ -1,6 +1,6 @@
-// UT-44・UT-45・UT-64・UT-109（1.1 単体テスト仕様書）: 画面に出すラベルと、付けたラベルが付いたかの見分け（#268）。カードのラベルと状態の選択肢（#311）
+// UT-44・UT-45・UT-64・UT-109・UT-114（1.1 単体テスト仕様書）: 画面に出すラベルと、付けたラベルが付いたかの見分け（#268）。カードのラベルと状態の選択肢（#311）
 import { describe, expect, it } from "vitest";
-import { CARD_STATUS_TARGETS, GITHUB_DEFAULT_LABELS, cardLabels, labelsApplied, statusChoices, visibleLabels, writeDenied } from "./labels";
+import { CARD_STATUS_TARGETS, GITHUB_DEFAULT_LABELS, cardLabels, hasUnlistedLabel, labelsApplied, statusChoices, visibleLabels, writeDenied } from "./labels";
 
 const label = (name: string) => ({ name, color: "ededed" });
 
@@ -58,6 +58,16 @@ describe("cardLabels", () => {
 
   it("hideStatus のときだけ状態を外す", () => {
     expect(cardLabels(all, true).map((l) => l.name)).toEqual(["優先:高", "セクション:デザイナー", "UI"]);
+  });
+});
+
+describe("hasUnlistedLabel", () => {
+  it("付けたときに新しく作られたラベルがあるときだけ、一覧を読み直す", () => {
+    const listed = [label("種別:メモ"), label("状態:進行中")];
+    expect(hasUnlistedLabel(listed, [label("状態:進行中")])).toBe(false);
+    expect(hasUnlistedLabel(listed, [label("種別:メモ"), label("状態:未整理")])).toBe(true);
+    expect(hasUnlistedLabel(listed, [])).toBe(false);
+    expect(hasUnlistedLabel([], [label("状態:未整理")])).toBe(true);
   });
 });
 

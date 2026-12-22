@@ -21,6 +21,12 @@ export function visibleLabels(labels: GitHubLabel[]): GitHubLabel[] {
   return labels.filter((l) => !GITHUB_DEFAULT_LABELS.has(l.name));
 }
 
+/** 一覧にないラベルが付いているか（アプリが「状態:」などをはじめて使うと、付けたときにラベルが作られる。一覧を読み直す合図。7-27） */
+export function hasUnlistedLabel(listed: { name: string }[], got: { name: string }[]): boolean {
+  const names = new Set(listed.map((l) => l.name));
+  return got.some((l) => !names.has(l.name));
+}
+
 /** 送ったラベルが、GitHub から返ってきた Issue に全部付いているか（並びは見ない）。
  *  GitHub は、書き込みの権限がない人のラベルの変更を、エラーにせず捨てる */
 export function labelsApplied(requested: string[], returned: { name: string }[]): boolean {

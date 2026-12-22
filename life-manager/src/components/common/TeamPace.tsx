@@ -10,6 +10,7 @@ import { useEstimateUnit } from "./EstimateChip";
 import { countOf } from "../../lib/count";
 import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
+import { isLocalProject } from "../../lib/project";
 import { plainText, splitNote } from "../../lib/splitNote";
 
 /** サイクルタイムを読む Issue の数（新しく閉じた順） */
@@ -203,7 +204,11 @@ export function TeamPace({ owner, repo, entries, finishedCount, closedIssues, mo
               </div>
             ) : (
               <p className="pace-note" title={lean ? leadText : undefined}>
-                {reading ? tr("変更の履歴を読んでいます…") : tr("「{IN_PROGRESS_LABEL}」を付けてから閉じた Issue が、まだありません。", { IN_PROGRESS_LABEL })}
+                {reading
+                  ? tr("変更の履歴を読んでいます…")
+                  : isLocalProject(owner)
+                    ? tr("「{IN_PROGRESS_LABEL}」を付けてから閉じたタスクが、まだありません。", { IN_PROGRESS_LABEL })
+                    : tr("「{IN_PROGRESS_LABEL}」を付けてから閉じた Issue が、まだありません。", { IN_PROGRESS_LABEL })}
                 {!lean && medLead !== null && <>{trx("作ってから閉じるまで（リードタイム）は {fmtDays}。", { fmtDays: fmtDays(medLead) })}</>}
               </p>
             )}

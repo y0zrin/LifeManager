@@ -712,9 +712,8 @@ function App() {
 
   // ログアウト: 今のアカウントだけ。ほかにしまってあるアカウントがあれば、そちらに切り替える
   async function handleSignOut() {
-    const from = gh.currentUser;
     const others = await listAccounts().catch(() => []);
-    await gh.signOut();
+    const from = (await gh.signOut()) ?? gh.currentUser;
     if (others.length > 0) {
       await handleRestoreAccount(others[0].login);
       gh.setStatus(tr("{from} からログアウトしました。{login} に切り替えました", { from, login: others[0].login }));

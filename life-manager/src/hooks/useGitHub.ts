@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { invoke } from "../lib/invoke";
+import { currentAccount } from "../lib/auth";
 import { useSession } from "./github/useSession";
 import { useRepoMeta } from "./github/useRepoMeta";
 import { useRepoSettings } from "./github/useRepoSettings";
@@ -85,13 +86,16 @@ export function useGitHub() {
 
   // --- 認証 ---
 
-  /** ログアウト（この PC からトークンを消す）。使うリポジトリの一覧は、今のアカウントの分としてしまう。最初のセットアップの画面に戻る */
-  async function signOut() {
-    await invoke("sign_out", { login: session.currentUser || null });
+  /** ログアウト（この PC からトークンを消す）。使うリポジトリの一覧は、今のアカウントの分としてしまう。最初のセットアップの画面に戻る。
+   * ログアウトしたアカウントの名前を返す（ローカルのプロジェクトを開いているときは、ログインの鍵のアカウント。確かめられなければ null。7-23） */
+  async function signOut(): Promise<string | null> {
+    const login = (await currentAccount(isLocalProject(session.owner), session.currentUser).catch(() => null)) || null;
+    await invoke("sign_out", { login });
     session.setConnected(false);
     session.setCurrentUser("");
     issueOps.clear();
     setStatus(tr("ログアウトしました"));
+    return login;
   }
 
   /** アカウントを切り替えた・足したあと: 前のアカウントのデータを捨てて、今のアカウントのリポジトリを読み直す */

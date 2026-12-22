@@ -1430,6 +1430,10 @@ mod tests {
         let seen = pending_config(&store, "routines");
         enqueue_config(&mut store, "routines", r#"[{"name":"cli"}]"#.into(), seen);
         assert_eq!(pending_config(&store, "routines").unwrap(), r#"[{"name":"cli"}]"#);
+        // 同じものを両方で書き換えたら、あとのほうの 1 つにする（7-43）
+        enqueue_config(&mut store, "routines", r#"[{"name":"cli","n":1}]"#.into(), Some(r#"[{"name":"cli"}]"#.into()));
+        enqueue_config(&mut store, "routines", r#"[{"name":"cli","n":2}]"#.into(), Some(r#"[{"name":"cli"}]"#.into()));
+        assert_eq!(pending_config(&store, "routines").unwrap(), r#"[{"n":2,"name":"cli"}]"#);
         match store.outbox.last() {
             Some(Op::SaveConfig { base, .. }) => assert_eq!(base, &a),
             other => panic!("{:?}", other),

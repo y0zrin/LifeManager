@@ -114,8 +114,30 @@ async fn top_only(path: &str, is_repo: bool, top: &str) -> Result<(), Fail> {
     Ok(())
 }
 
-/// URL に入ったパスワードやトークンを隠す（https://名前:パスワード@… → https://***@…）。アカウントの名前だけなら残す
+/// URL に入ったパスワードと、GitHub のトークンを隠す（https://名前:パスワード@… → https://***@…、ghp_… → ***）。アカウントの名前だけなら残す
 pub fn hide_secret(text: &str) -> String {
+    hide_tokens(&hide_in_urls(text))
+}
+
+const TOKEN_HEADS: [&str; 6] = ["github_pat_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_"];
+
+/// GitHub のトークンの形の言葉（頭の決まった字のあとに、英数字か _ が 16 字以上）を *** にする（7-43）
+fn hide_tokens(text: &str) -> String {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = TOKEN_HEADS.iter().filter_map(|h| rest.find(h)).min() {
+        let (before, tail) = rest.split_at(i);
+        out.push_str(before);
+        let end = tail.find(|c: char| !word(c)).unwrap_or(tail.len());
+        let head = TOKEN_HEADS.iter().find(|h| tail.starts_with(**h)).map_or(0, |h| h.len());
+        out.push_str(if end - head >= 16 { "***" } else { &tail[..end] });
+        rest = &tail[end..];
+    }
+    out + rest
+}
+
+fn hide_in_urls(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(i) = rest.find("://") {
@@ -134,7 +156,7 @@ pub fn hide_secret(text: &str) -> String {
 
 /// URL の @ の前が、アカウントの名前だけでない
 fn is_secret(user: &str) -> bool {
-    user.contains(':') || user.starts_with("github_pat_") || ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"].iter().any(|p| user.starts_with(p))
+    user.contains(':') || TOKEN_HEADS.iter().any(|p| user.starts_with(p))
 }
 
 /// パスワードやトークンの入った URL は受け取らない（コマンドの引数は、ほかのプログラムから読めるため）
@@ -175,6 +197,11 @@ mod tests {
             assert_eq!(hide_secret(same), same);
         }
         assert!(no_secret("https://u:p@example.com/x.git").is_err() && no_secret("o/r").is_ok());
+        // URL の外のトークンも隠す。ファイルの名前などの短い言葉は残す（7-43）
+        let token = "ghp_0123456789abcdefghijABCDEFGHIJ012345";
+        assert_eq!(hide_secret(&format!("（{} は使えません）https://x/{}", token, token)), "（*** は使えません）https://x/***");
+        assert_eq!(hide_secret("github_pat_11ABCDEFG0abcdefgh_xyz ghp_note.md"), "*** ghp_note.md");
+        assert!(no_secret(token).is_err());
     }
 
     #[test]

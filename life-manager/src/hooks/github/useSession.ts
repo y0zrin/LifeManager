@@ -1,6 +1,7 @@
 // つないでいるリポジトリ・ログイン・プロジェクト（リポジトリ）の一覧・自分
 import { useState, useCallback } from "react";
 import { invoke } from "../../lib/invoke";
+import { keepSame } from "../../lib/keepSame";
 import type { Project } from "../../lib/types";
 import { tr } from "../../lib/i18n";
 
@@ -42,7 +43,7 @@ export function useSession() {
   async function loadProjects() {
     try {
       const result = await invoke("list_projects");
-      setProjects(JSON.parse(result as string));
+      setProjects(keepSame(JSON.parse(result as string)));
     } catch (e) {
       console.error(e);
     }

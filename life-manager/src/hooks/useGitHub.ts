@@ -43,12 +43,21 @@ export function useGitHub() {
 
   const { loadIssues, loadClosedIssues } = issueOps;
   const { loadLabels, loadMilestones, loadCollaborators } = meta;
-  const { loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig } = settings;
+  const { loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig, justSaved } = settings;
   const { loadCurrentUser } = session;
 
   const loadAll = useCallback(async () => {
     await Promise.all([loadIssues(), loadClosedIssues(), loadLabels(), loadMilestones(), loadRoutines(), loadNotificationSchedules(), loadReminders(), loadCollaborators(), loadBoardConfig(), loadSavedViews(), loadEstimateConfig(), loadEventNotifConfig(), loadCurrentUser()]);
   }, [loadIssues, loadClosedIssues, loadLabels, loadMilestones, loadRoutines, loadNotificationSchedules, loadReminders, loadCollaborators, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig, loadCurrentUser]);
+
+  /** 開いた画面で使う設定を読み直す（ほかの人やコマンドが変えたもの。7-40 #508） */
+  const loadSettingsFor = useCallback(async (view: string) => {
+    if (!connected || !owner || !repo || justSaved()) return;
+    if (view === "routines") await loadRoutines();
+    if (view === "dashboard") await loadSavedViews();
+    if (view === "kanban") await loadBoardConfig();
+    if (view === "settings") await Promise.all([loadNotificationSchedules(), loadReminders(), loadEventNotifConfig(), loadBoardConfig(), loadEstimateConfig()]);
+  }, [connected, owner, repo, justSaved, loadRoutines, loadSavedViews, loadBoardConfig, loadNotificationSchedules, loadReminders, loadEventNotifConfig, loadEstimateConfig]);
 
   // connected + owner/repo が揃ったらデータをロード（初期化時・プロジェクト切り替え時・アカウントの切り替え時）
   const { reloadNonce } = session;
@@ -140,6 +149,7 @@ export function useGitHub() {
     retrySending: issueOps.retrySending, discardSending: issueOps.discardSending,
     // マイルストーン操作
     createMilestone: meta.createMilestone, updateMilestone: meta.updateMilestone, closeMilestone: meta.closeMilestone, reopenMilestone: meta.reopenMilestone,
+    loadSettingsFor,
     // ルーチン操作
     routines: settings.routines, saveRoutines: settings.saveRoutines,
     // コメント

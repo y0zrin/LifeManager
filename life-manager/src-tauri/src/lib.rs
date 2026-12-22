@@ -1343,9 +1343,10 @@ async fn save_config(
     repo: &str,
     key: &str,
     json: String,
+    base: Option<String>,
 ) -> Result<String, String> {
     let b = data::backend_for(app, state, owner, repo).await?;
-    return data::save_config(app, &b, owner, repo, key, json).await;
+    return data::save_config(app, &b, owner, repo, key, json, base).await;
 }
 
 // --- Routines ---
@@ -1367,8 +1368,9 @@ async fn save_routines(
     owner: String,
     repo: String,
     routines: String,
+    base: Option<String>,
 ) -> Result<String, String> {
-    return save_config(&app, &state, &owner, &repo, "routines", routines).await;
+    return save_config(&app, &state, &owner, &repo, "routines", routines, base).await;
 }
 
 // --- ジャーナル ---
@@ -1443,8 +1445,9 @@ async fn save_notification_schedules(
     owner: String,
     repo: String,
     schedules: String,
+    base: Option<String>,
 ) -> Result<String, String> {
-    return save_config(&app, &state, &owner, &repo, "notifications", schedules).await;
+    return save_config(&app, &state, &owner, &repo, "notifications", schedules, base).await;
 }
 
 // --- イベント通知設定 ---
@@ -1467,7 +1470,7 @@ async fn save_event_notification_config(
     repo: String,
     config_json: String,
 ) -> Result<String, String> {
-    return save_config(&app, &state, &owner, &repo, "event_notifications", config_json).await;
+    return save_config(&app, &state, &owner, &repo, "event_notifications", config_json, None).await;
 }
 
 // --- リマインダー ---
@@ -1490,8 +1493,9 @@ async fn save_reminders(
     owner: String,
     repo: String,
     reminders: String,
+    base: Option<String>,
 ) -> Result<String, String> {
-    return save_config(&app, &state, &owner, &repo, "reminders", reminders).await;
+    return save_config(&app, &state, &owner, &repo, "reminders", reminders, base).await;
 }
 
 #[tauri::command]
@@ -1519,7 +1523,7 @@ async fn save_board_config(
     repo: String,
     config: String,
 ) -> Result<String, String> {
-    return save_config(&app, &state, &owner, &repo, "board", config).await;
+    return save_config(&app, &state, &owner, &repo, "board", config, None).await;
 }
 
 // --- 見積もりの単位 ---
@@ -1542,7 +1546,7 @@ async fn save_estimate_config(
     repo: String,
     config: String,
 ) -> Result<String, String> {
-    return save_config(&app, &state, &owner, &repo, "estimate", config).await;
+    return save_config(&app, &state, &owner, &repo, "estimate", config, None).await;
 }
 
 // --- 保存した見方（タスク一覧） ---
@@ -1564,8 +1568,9 @@ async fn save_saved_views(
     owner: String,
     repo: String,
     views: String,
+    base: Option<String>,
 ) -> Result<String, String> {
-    return save_config(&app, &state, &owner, &repo, "views", views).await;
+    return save_config(&app, &state, &owner, &repo, "views", views, base).await;
 }
 
 // --- Discord Webhook（プロジェクト別対応） ---

@@ -607,14 +607,16 @@ pub async fn read_config_strict(client: &GitHubClient, owner: &str, repo: &str, 
     }
 }
 
-/// GitHub の設定ファイルの一部を書き換える（ほかの部分は今のファイルのものを残す）。書いたあとの内容を返す
-async fn write_config(client: &GitHubClient, owner: &str, repo: &str, kind: &config::Kind, json: &str) -> Result<String, String> {
+/// GitHub の設定ファイルの一部を書き換える（ほかの部分は今のファイルのものを残す）。書いたあとの内容を返す。
+/// base があれば、そのあとでコマンドやほかの人が変えた分も残す（config::keep_others）
+async fn write_config(client: &GitHubClient, owner: &str, repo: &str, kind: &config::Kind, json: &str, base: Option<&str>) -> Result<String, String> {
     let (content, sha) = match client.get_contents(owner, repo, kind.path).await {
         Ok((content, sha)) => (Some(content), Some(sha)),
         Err(e) if e.starts_with("HTTP 404") => (None, None),
         Err(e) => return Err(e),
     };
-    let yaml = config::write_part(kind, content.as_deref(), json)?;
+    let json = config::keep_others(kind, content.as_deref(), base, json)?;
+    let yaml = config::write_part(kind, content.as_deref(), &json)?;
     client.put_contents(owner, repo, kind.path, &yaml, kind.commit, sha).await?;
     config::read_part(kind, Some(&yaml))
 }
@@ -634,7 +636,7 @@ where
     }
 }
 /// 設定を書き換える。つながらないとき・同じ設定の書き換えが送信待ちのときは、送信待ちに並べる。返すのは画面に出す言葉
-pub async fn save_config(app: &Host, client: &GitHubClient, owner: &str, repo: &str, key: &str, json: String) -> Result<String, String> {
+pub async fn save_config(app: &Host, client: &GitHubClient, owner: &str, repo: &str, key: &str, json: String, base: Option<String>) -> Result<String, String> {
     let kind = config::kind(key)?;
     // 形を確かめておく（壊れた内容を並べないように）
     config::write_part(kind, None, &json)?;
@@ -642,7 +644,7 @@ pub async fn save_config(app: &Host, client: &GitHubClient, owner: &str, repo: &
     // まだ GitHub に作っていない Issue のリマインダーは、その Issue を送ったあとに書く
     let temporary = key == "reminders" && config::has_temporary_reminders(&json);
     if !waiting && !temporary {
-        let result = retry_if_stale(|| write_config(client, owner, repo, kind, &json)).await;
+        let result = retry_if_stale(|| write_config(client, owner, repo, kind, &json, base.as_deref())).await;
         note_result(app, &result);
         match result {
             Ok(written) => {
@@ -653,7 +655,7 @@ pub async fn save_config(app: &Host, client: &GitHubClient, owner: &str, repo: &
             Err(_) => {}
         }
     }
-    store::with_store(app, owner, repo, |s| store::enqueue_config(s, key, json))?;
+    store::with_store(app, owner, repo, |s| store::enqueue_config(s, key, json, base))?;
     queued(app, client, owner, repo);
     Ok(format!("{}を保存しました{}", kind.label, PENDING_NOTE))
 }

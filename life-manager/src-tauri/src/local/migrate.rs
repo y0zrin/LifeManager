@@ -1260,7 +1260,7 @@ mod tests {
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
         journal::save_notes(&p, &today, "#1 を進めた").unwrap();
         let reminder = r#"[{"issue_number":3,"title":"効果音","datetime":"2026-10-03T09:00","channels":["os"]}]"#;
-        super::super::config::save(&p, "reminders", reminder).unwrap();
+        super::super::config::save(&p, "reminders", reminder, None).unwrap();
         return p;
     }
 

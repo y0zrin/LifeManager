@@ -1,9 +1,10 @@
 // リポジトリに置く設定（ルーチン・通知・リマインダー・ボード・保存した見方・見積もりの単位・イベント通知）と、Discord への知らせ
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { invoke } from "../../lib/invoke";
 import { normalizeViews, type SavedView } from "../../lib/savedViews";
 import { DEFAULT_UNIT, isEstimateUnit, type EstimateUnit } from "../../lib/estimate";
 import { issueRef } from "../../lib/issueRef";
+import { keepSame } from "../../lib/keepSame";
 import type { BoardConfig, EventNotificationConfig, EventType, NotificationSchedule, Reminder, Routine } from "../../lib/types";
 import { DEFAULT_EVENT_NOTIF_CONFIG, pendingNote, type MakeEventNotice, type RepoScope } from "./shared";
 import { tr } from "../../lib/i18n";
@@ -15,16 +16,30 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   const [boardConfig, setBoardConfig] = useState<BoardConfig | null>(null);
   // タスク一覧の「保存した見方」（config/views.yaml。チームで共有する）
   const [savedViews, setSavedViews] = useState<SavedView[]>([]);
+  // 読んだままの内容（画面では形をそろえて使うので、保存のときに比べる元は別に持つ）
+  const viewsRead = useRef("[]");
   // 見積もりの単位（config/estimate.yaml。チームで一つ）
   const [estimateUnit, setEstimateUnit] = useState<EstimateUnit>(DEFAULT_UNIT);
   const [eventNotifConfig, setEventNotifConfig] = useState<EventNotificationConfig | null>(null);
+  // 保存した時刻。書いた直後は、GitHub から古い内容が返ることがある
+  const savedAt = useRef(0);
+
+  /** 設定を保存したばかりか（そのあいだは、画面を移っても読み直さない） */
+  const justSaved = useCallback(() => Date.now() - savedAt.current < 10_000, []);
+
+  async function saveConfig(cmd: string, args: Record<string, unknown>): Promise<string> {
+    savedAt.current = Date.now();
+    const result = await invoke<string>(cmd, { owner, repo, ...args });
+    savedAt.current = Date.now();
+    return result;
+  }
 
   // --- ロード ---
 
   const loadRoutines = useCallback(async () => {
     try {
       const result = await invoke("get_routines", { owner, repo });
-      setRoutines(JSON.parse(result as string));
+      setRoutines(keepSame(JSON.parse(result as string)));
     } catch (e) {
       console.error(e);
     }
@@ -33,7 +48,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   const loadNotificationSchedules = useCallback(async () => {
     try {
       const result = await invoke("get_notification_schedules", { owner, repo });
-      setNotificationSchedules(JSON.parse(result as string));
+      setNotificationSchedules(keepSame(JSON.parse(result as string)));
     } catch (e) {
       console.error(e);
     }
@@ -42,7 +57,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   const loadReminders = useCallback(async () => {
     try {
       const result = await invoke("get_reminders", { owner, repo });
-      setReminders(JSON.parse(result as string));
+      setReminders(keepSame(JSON.parse(result as string)));
     } catch (e) {
       console.error(e);
     }
@@ -53,7 +68,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
       const result = await invoke("get_board_config", { owner, repo });
       const parsed = JSON.parse(result as string);
       if (parsed) {
-        setBoardConfig(parsed);
+        setBoardConfig(keepSame(parsed));
       }
     } catch (e) {
       console.error(e);
@@ -71,7 +86,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
           ...parsed,
           events: { ...DEFAULT_EVENT_NOTIF_CONFIG.events, ...parsed.events },
         };
-        setEventNotifConfig(merged);
+        setEventNotifConfig(keepSame<EventNotificationConfig | null>(merged));
       } else {
         setEventNotifConfig(null);
       }
@@ -83,7 +98,8 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   const loadSavedViews = useCallback(async () => {
     try {
       const result = await invoke("get_saved_views", { owner, repo });
-      setSavedViews(normalizeViews(JSON.parse(result as string)));
+      viewsRead.current = result as string;
+      setSavedViews(keepSame(normalizeViews(JSON.parse(result as string))));
     } catch (e) {
       console.error(e);
     }
@@ -106,6 +122,8 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
     setReminders([]);
     setBoardConfig(null);
     setSavedViews([]);
+    viewsRead.current = "[]";
+    savedAt.current = 0;
     setEstimateUnit(DEFAULT_UNIT);
   }
 
@@ -123,11 +141,13 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   };
 
   // --- ルーチン操作 ---
+  // 一覧の設定（ルーチン・リマインダー・通知・保存した見方）は、画面が読んだ一覧（base）も渡す。
+  // そのあとでコマンドやほかの人が変えた分は、消さずに残る（7-40 #508）
 
   async function saveRoutines(routinesList: Routine[]) {
     try {
       const json = JSON.stringify(routinesList);
-      const result = await invoke("save_routines", { owner, repo, routines: json });
+      const result = await saveConfig("save_routines", { routines: json, base: JSON.stringify(routines) });
       setRoutines(routinesList);
       setStatus(result as string);
     } catch (e) {
@@ -154,7 +174,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
       const newReminder: Reminder = { issue_number: issueNumber, title, datetime, channels };
       const updated = [...reminders, newReminder];
       const json = JSON.stringify(updated);
-      const result = await invoke("save_reminders", { owner, repo, reminders: json });
+      const result = await saveConfig("save_reminders", { reminders: json, base: JSON.stringify(reminders) });
       await invoke("refresh_scheduler");
       setReminders(updated);
       setStatus(tr("{issueRef} のリマインダーを設定しました{pendingNote}", { issueRef: issueRef(issueNumber), pendingNote: pendingNote(result) }));
@@ -170,7 +190,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
         (r) => !(r.issue_number === issueNumber && r.datetime === datetime)
       );
       const json = JSON.stringify(updated);
-      const result = await invoke("save_reminders", { owner, repo, reminders: json });
+      const result = await saveConfig("save_reminders", { reminders: json, base: JSON.stringify(reminders) });
       await invoke("refresh_scheduler");
       setReminders(updated);
       setStatus(tr("リマインダーを削除しました{pendingNote}", { pendingNote: pendingNote(result) }));
@@ -185,7 +205,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   async function saveNotificationSchedules(schedules: NotificationSchedule[]) {
     try {
       const json = JSON.stringify(schedules);
-      const result = await invoke("save_notification_schedules", { owner, repo, schedules: json });
+      const result = await saveConfig("save_notification_schedules", { schedules: json, base: JSON.stringify(notificationSchedules) });
       setNotificationSchedules(schedules);
       setStatus(result as string);
     } catch (e) {
@@ -199,7 +219,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   async function saveEventNotifConfig(config: EventNotificationConfig) {
     try {
       const json = JSON.stringify(config);
-      const result = await invoke("save_event_notification_config", { owner, repo, configJson: json });
+      const result = await saveConfig("save_event_notification_config", { configJson: json });
       setEventNotifConfig(config);
       setStatus(result as string);
     } catch (e) {
@@ -213,7 +233,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   async function saveBoardConfig(config: BoardConfig) {
     try {
       const json = JSON.stringify(config);
-      const result = await invoke("save_board_config", { owner, repo, config: json });
+      const result = await saveConfig("save_board_config", { config: json });
       setBoardConfig(config);
       setStatus(result as string);
     } catch (e) {
@@ -226,7 +246,9 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
 
   async function saveSavedViews(views: SavedView[]) {
     try {
-      const result = await invoke("save_saved_views", { owner, repo, views: JSON.stringify(views) });
+      const json = JSON.stringify(views);
+      const result = await saveConfig("save_saved_views", { views: json, base: viewsRead.current });
+      viewsRead.current = json;
       setSavedViews(views);
       setStatus(result as string);
     } catch (e) {
@@ -240,7 +262,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   /** 見積もりの単位を変える（config/estimate.yaml に書いて GitHub に送る） */
   async function saveEstimateUnit(unit: EstimateUnit) {
     try {
-      const result = await invoke("save_estimate_config", { owner, repo, config: JSON.stringify({ unit }) });
+      const result = await saveConfig("save_estimate_config", { config: JSON.stringify({ unit }) });
       setEstimateUnit(unit);
       setStatus(result as string);
     } catch (e) {
@@ -284,7 +306,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   return {
     routines, notificationSchedules, reminders, boardConfig, savedViews, estimateUnit, eventNotifConfig,
     loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadEventNotifConfig, loadSavedViews, loadEstimateConfig,
-    clear, eventNotice,
+    clear, eventNotice, justSaved,
     saveRoutines, sendNotification, addReminder, removeReminder, saveNotificationSchedules, saveEventNotifConfig,
     saveBoardConfig, saveSavedViews, saveEstimateUnit,
     setDiscordWebhook, loadDiscordWebhook, testDiscordWebhook,

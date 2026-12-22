@@ -392,7 +392,8 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
             }
 
             if fired {
-                // 発火済みリマインダーを除去して保存
+                // 発火済みリマインダーを除去して保存（読んだあとに足されたものは残す）
+                let base = serde_json::to_string(&reminder_config.reminders).ok();
                 let remaining: Vec<Reminder> = reminder_config
                     .reminders
                     .iter()
@@ -403,7 +404,7 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
 
                 // つながらないときは送信待ちに並べる（そのあいだも、発火したものはもう出さない）
                 if let Ok(json) = serde_json::to_string(&remaining) {
-                    if let Err(e) = data::save_config(&app, b, &owner, &repo, "reminders", json).await {
+                    if let Err(e) = data::save_config(&app, b, &owner, &repo, "reminders", json, base).await {
                         eprintln!("発火済みリマインダーを削除できませんでした: {}", e);
                     }
                 }

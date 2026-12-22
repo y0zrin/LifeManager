@@ -1076,6 +1076,7 @@
  "← 一覧": "← Back to list",
  "← 前へ": "← Previous",
  "← 戻る": "← Back",
+ "← 「{name}」に戻る": "← Back to “{name}”",
  "← 最初の画面に戻る": "← Back to the first screen",
  "← 登録がまだ終わっていない": "← I haven't finished signing up",
  "← 追加の画面に戻る": "← Back to Add repository",

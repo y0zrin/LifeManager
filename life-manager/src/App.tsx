@@ -73,7 +73,7 @@ import { ThemePicker, markThemeChosen, needsThemeChoice } from "./components/com
 import { applyTheme, type Theme } from "./lib/theme";
 import { InsightsView } from "./components/views/InsightsView";
 import { useMediaQuery } from "./hooks/useMediaQuery";
-import { adoptLogin, forgetAccount, isSetupPending, listAccounts, markSetupPending, restoreAccount, SIGNED_OUT_STORE, stashAccount, switchAccount, type TokenReport } from "./lib/auth";
+import { adoptLogin, currentAccount, forgetAccount, isSetupPending, listAccounts, markSetupPending, restoreAccount, SIGNED_OUT_STORE, stashAccount, switchAccount, type TokenReport } from "./lib/auth";
 import { TokenBanner } from "./components/common/TokenBanner";
 import { AccountMenu, LocalPerson } from "./components/common/AccountMenu";
 import { brokenNotice, hiddenViews, isLocalProject, projectName } from "./lib/project";
@@ -440,6 +440,8 @@ function App() {
   const previewTheme = useCallback((t: Theme) => applyTheme(t), []);
   // 別のアカウントを足しているところ（足す前のアカウントの名前。やめたら、そのアカウントに戻る）
   const [addingAccount, setAddingAccount] = useState<string | null>(null);
+  // アカウントがないままローカルのプロジェクトを開いていて、ログインの画面を出しているところ（そのプロジェクトの名前。何もしまっていないので、やめればそのまま戻る。7-21）
+  const [loginFromLocal, setLoginFromLocal] = useState<string | null>(null);
   // 選ぶ画面。アカウントは、起動したとき（この PC にアカウントが 2 つ以上）と、左下のメニュー・リポジトリを選ぶ画面の右上から
   const [accountPicker, setAccountPicker] = useState<"startup" | "menu" | null>(null);
   const [repoPickerOpen, setRepoPickerOpen] = useState(false);
@@ -600,12 +602,13 @@ function App() {
     await gh.addProject(owner, repo, `${owner}/${repo}`);
     // 新しく作って、この PC にクローンしたとき
     if (folder) await localFolders.setFolder(owner, repo, folder);
-    // 別のアカウントを足したときは、前のアカウントのデータを捨てて読み直す
-    if (addingAccount) await gh.reloadAccount();
+    // 別のアカウントを足したとき・ローカルのプロジェクトからログインしたときは、前のデータを捨てて読み直す
+    if (addingAccount || loginFromLocal) await gh.reloadAccount();
     else await gh.loadToken();
     markSetupPending(false);
     setResumeSetup(false);
     setAddingAccount(null);
+    setLoginFromLocal(null);
     // 「はじめて、メンバーを招待する」なら 設定 → 接続 を開く
     if (inviteNext) setSettingsPane("connection");
     setView(inviteNext ? "settings" : isMobile ? "menu" : "dashboard");
@@ -636,6 +639,7 @@ function App() {
     markSetupPending(false);
     setResumeSetup(false);
     setAddingAccount(null);
+    setLoginFromLocal(null);
     await gh.reloadAccount();
     gh.setStatus(message);
   }
@@ -646,8 +650,13 @@ function App() {
     : undefined;
 
   async function handleSwitchAccount(target: string, currentAvatar?: string | null) {
-    const from = gh.currentUser;
     try {
+      const from = await currentAccount(gh.isLocal, gh.currentUser);
+      // アカウントがない（ローカルのプロジェクトだけを使っている）ときは、しまうものがない
+      if (from === null) {
+        await handleRestoreAccount(target);
+        return;
+      }
       await switchAccount(from, currentAvatar, target);
       await afterAccountChange(tr("{target} に切り替えました（{from} は左下のメニューから戻れます）", { target, from }));
     } catch (e) {
@@ -655,10 +664,15 @@ function App() {
     }
   }
 
-  // 別のアカウントを足す: 今のアカウントをしまって、ログインの画面へ
+  // 別のアカウントを足す: 今のアカウントをしまって、ログインの画面へ（アカウントがなければ、しまわずにログインの画面へ）
   async function handleAddAccount(currentAvatar?: string | null) {
-    const from = gh.currentUser;
     try {
+      const from = await currentAccount(gh.isLocal, gh.currentUser);
+      if (from === null) {
+        setSelectedIssue(null);
+        setLoginFromLocal(gh.projects.find((p) => p.owner === gh.owner && p.repo === gh.repo)?.name || gh.repo);
+        return;
+      }
       await stashAccount(from, currentAvatar);
       setSelectedIssue(null);
       setAddingAccount(from);
@@ -1045,8 +1059,8 @@ function App() {
   }
 
   // 未接続・セットアップの途中 → セットアップ画面
-  if (!gh.connected || resumeSetup || addingAccount) {
-    if (themeFirst && !addingAccount) {
+  if (!gh.connected || resumeSetup || addingAccount || loginFromLocal) {
+    if (themeFirst && !addingAccount && !loginFromLocal) {
       return (
         <ThemePicker
           initial={display.settings.theme}
@@ -1066,6 +1080,8 @@ function App() {
         onDone={handleSetupDone}
         resume={resumeSetup}
         adding={addingAccount}
+        fromLocal={loginFromLocal}
+        onBackToLocal={() => setLoginFromLocal(null)}
         onRestoreAccount={handleRestoreAccount}
         onLoggedIn={handleLoggedIn}
         onLocalDone={handleLocalDone}
@@ -1758,7 +1774,7 @@ function App() {
       )}
       {accountPicker && (
         <AccountPicker
-          login={gh.currentUser}
+          login={gh.isLocal ? "" : gh.currentUser}
           currentProjects={gh.projects.length}
           startup={accountPicker === "startup"}
           onSwitch={handleSwitchAccount}

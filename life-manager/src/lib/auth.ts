@@ -178,6 +178,17 @@ export interface TokenOverview {
 
 export const tokenOverview = () => invoke<TokenOverview>("token_overview");
 
+/**
+ * 今のアカウント（GitHub の名前）。アカウントがなければ null。
+ * ローカルのプロジェクトを開いているあいだ、画面の「自分」は使う人の名前（git の名前）で、アカウントの名前ではない。
+ * その名前でしまうと戻せなくなるので、ログインの鍵を確かめて決める（7-21。つながらなければエラー）
+ */
+export async function currentAccount(isLocal: boolean, me: string): Promise<string | null> {
+  if (!isLocal) return me;
+  if (!(await tokenOverview()).has_default) return null;
+  return (await checkToken({ repos: [] })).login;
+}
+
 /** 最後にログインの鍵を新しくしようとした記録（鍵そのものは来ない） */
 export interface RefreshNote {
   /** UNIX 秒 */

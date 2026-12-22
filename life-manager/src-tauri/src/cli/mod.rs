@@ -3,7 +3,6 @@
 //! ログインはアプリのものを使う。結果は標準出力に、案内とエラーは標準エラー出力に出す。
 //! つながらないときは送信待ちにしない（エラーで終わる）
 mod change;
-mod notes;
 mod payload;
 mod project;
 mod spec;

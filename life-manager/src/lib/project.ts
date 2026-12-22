@@ -76,8 +76,8 @@ export async function migratePlan(name: string): Promise<MigrateInfo> {
   return JSON.parse(await invoke<string>("local_migrate_plan", { name }));
 }
 
-/** GitHub へ移す（続きからも）。終わると、GitHub のプロジェクトが一覧と作業フォルダに入る */
-export async function migrateToGitHub(name: string, owner: string, repo: string): Promise<{ owner: string; repo: string; tasks: number }> {
+/** GitHub へ移す（続きからも）。終わると、GitHub のプロジェクトが一覧と作業フォルダに入る。kept は、移した先にもうあったので送らなかった設定のファイル */
+export async function migrateToGitHub(name: string, owner: string, repo: string): Promise<{ owner: string; repo: string; tasks: number; kept: string[] }> {
   return JSON.parse(await invoke<string>("local_migrate", { name, owner, repo }));
 }
 

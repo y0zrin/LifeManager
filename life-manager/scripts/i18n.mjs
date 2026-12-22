@@ -166,7 +166,7 @@ if (fs.existsSync(EXTRA)) {
 // コマンド（lifemanager。#308）の文（ターミナルに出し、画面には届かない。日本語のまま）
 const RUST_SKIP = new Set([
   "src-tauri/src/journal/generator.rs", "src-tauri/src/scheduler/routine.rs", "src-tauri/src/notify/discord.rs", "src-tauri/src/git/scenario_tests.rs", "src-tauri/src/local/record.rs",
-  "src-tauri/src/marks.rs",
+  "src-tauri/src/marks.rs", "src-tauri/src/journal/notes.rs",
 ]);
 function stripRust(src) {
   const i = src.indexOf("#[cfg(test)]");

@@ -1,8 +1,8 @@
 //! 日誌（人ごとのノート・明日の予定）と日報
-use crate::cli::notes::{self, Day, Item};
 use crate::cli::project::{body_of, list, Project};
 use crate::cli::spec::{flag, many, number_of, one, required, usage, Args, Danger, Fail, Opt, Reply, Spec, BODY_FILE, REPO};
 use crate::cli::{change, payload};
+use crate::journal::notes::{self, Day, Item};
 use serde_json::{json, Value};
 
 const DATE: Opt = one("--date", "YYYY-MM-DD", "日付（省略すると今日）");

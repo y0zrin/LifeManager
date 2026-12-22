@@ -80,6 +80,12 @@ pub struct Progress {
     /// ふつうに作ったあと、コメントと閉じるのがまだ済んでいないタスク
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub partial: Option<i64>,
+    /// 移した先にもうあったので、送らなかった設定のファイル（移した先のものを残す）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<String>,
+    /// どのプロジェクトから移したか（source_of。送ったタスクの印に入れる）
+    #[serde(skip)]
+    pub source: String,
 }
 
 impl Progress {
@@ -153,7 +159,7 @@ pub fn migrated_to(p: &LocalProject) -> Option<String> {
 
 /// 始める・続きから。移し終えていたら断る。ほかのリポジトリへ移している途中なら、そのリポジトリでしか続けない
 fn start(p: &LocalProject, owner: &str, repo: &str) -> Result<Progress, String> {
-    let progress = match read_progress(p)? {
+    let mut progress = match read_progress(p)? {
         None => Progress { owner: owner.to_string(), repo: repo.to_string(), started_at: now(), ..Progress::default() },
         Some(progress) if progress.finished_at.is_some() => {
             return Err(format!("このプロジェクトは、もう {} へ移しました", progress.target()));
@@ -163,8 +169,15 @@ fn start(p: &LocalProject, owner: &str, repo: &str) -> Result<Progress, String> 
         }
         Some(progress) => progress,
     };
+    progress.source = source_of(p)?;
     save_progress(p, &progress)?;
     return Ok(progress);
+}
+
+/// どのプロジェクトかを見分ける値。同じリポジトリへ 2 つのプロジェクトを移すと、番号だけの印では区別できない（7-38 #502）
+fn source_of(p: &LocalProject) -> Result<String, String> {
+    let m = p.manifest()?;
+    return Ok(format!("{:016x}", crate::process_lock::hash(&format!("{}\n{}", m.name, m.created_at))));
 }
 
 // --- 番号を直す（UT-28）・送った印（UT-29） ---
@@ -204,26 +217,32 @@ fn has_number(text: &str) -> bool {
     return text.as_bytes().windows(2).any(|w| w[0] == b'#' && w[1].is_ascii_digit());
 }
 
-/// 送ったタスクの印（本文の最後に入れる）
-pub fn marker(number: i64) -> String {
-    return format!("<!-- lm:from-local:{} -->", number);
+/// 送ったタスクの印（本文の最後に入れる）。source は、どのプロジェクトから移したか（source_of）
+pub fn marker(number: i64, source: &str) -> String {
+    return format!("<!-- lm:from-local:{}@{} -->", number, source);
 }
 
-fn marked(body: &str) -> Option<i64> {
+fn marked(body: &str, source: &str) -> Option<i64> {
+    return marker_in(body).filter(|(_, from)| *from == source).map(|(number, _)| number);
+}
+
+/// 本文の印の、ローカルの番号と、どのプロジェクトから移したか
+fn marker_in(body: &str) -> Option<(i64, &str)> {
     let i = body.rfind(MARKER_HEAD)?;
     let rest = &body[i + MARKER_HEAD.len()..];
     let end = rest.find("-->")?;
-    return rest[..end].trim().parse::<i64>().ok().filter(|n| *n > 0);
+    let (number, from) = rest[..end].trim().split_once('@')?;
+    return number.parse::<i64>().ok().filter(|n| *n > 0).map(|n| (n, from));
 }
 
 /// GitHub の Issue（state=all）の本文の印から、もう送ったタスク（ローカルの番号 → GitHub の番号）を集める。
-/// 同じ印が 2 つあれば、番号の小さいほう（先に作ったほう）
-pub fn already_sent(issues: &[RemoteIssue]) -> BTreeMap<i64, i64> {
+/// 同じ印が 2 つあれば、番号の小さいほう（先に作ったほう）。ほかのプロジェクトから移したタスクは数えない
+pub fn already_sent(issues: &[RemoteIssue], source: &str) -> BTreeMap<i64, i64> {
     let mut sorted: Vec<&RemoteIssue> = issues.iter().collect();
     sorted.sort_by_key(|i| i.number);
     let mut sent = BTreeMap::new();
     for issue in sorted {
-        if let Some(local) = marked(&issue.body) {
+        if let Some(local) = marked(&issue.body, source) {
             sent.entry(local).or_insert(issue.number);
         }
     }
@@ -281,6 +300,8 @@ pub trait Remote {
     /// 子の番号
     fn sub_issues(&self, parent: i64) -> impl Future<Output = Result<Vec<i64>, String>> + Send;
     fn add_sub_issue(&self, parent: i64, child_id: u64) -> impl Future<Output = Result<(), String>> + Send;
+    /// ファイルの中身（ないときは None）
+    fn read_file(&self, path: &str) -> impl Future<Output = Result<Option<String>, String>> + Send;
     fn commit_files(&self, files: &[(String, String)], message: &str) -> impl Future<Output = Result<(), String>> + Send;
     fn wait(&self, ms: u64) -> impl Future<Output = ()> + Send;
 }
@@ -327,18 +348,18 @@ fn origin_line(t: &tasks::Task, login: &str) -> String {
 
 /// 送る本文: 本文（#番号は表にある分だけ新しい番号に）と、最後に送った印。
 /// ふつうに作るときは頭に元の日時と作った人。取り込みで移すときは、頭に作った人（日時は API で渡す）。名前の行は #番号の書き換えに通さない
-fn issue_body(t: &tasks::Task, map: &BTreeMap<i64, i64>, created: bool, login: &str) -> String {
+fn issue_body(t: &tasks::Task, progress: &Progress, created: bool, login: &str) -> String {
     let mut parts: Vec<String> = Vec::new();
     if created {
         parts.push(origin_line(t, login));
     } else if let Some(a) = other_author(&t.author(), login) {
         parts.push(format!(r"> {} が作ったタスク", a));
     }
-    let body = rewrite_numbers(t.body.trim(), map);
+    let body = rewrite_numbers(t.body.trim(), &progress.tasks);
     if !body.is_empty() {
         parts.push(body);
     }
-    parts.push(marker(t.number));
+    parts.push(marker(t.number, &progress.source));
     return parts.join("\n\n");
 }
 
@@ -361,7 +382,7 @@ fn title_of(t: &tasks::Task) -> String {
 
 /// 取り込み API に送る中身（作った日・閉じた日・コメントとその日時もいっしょに）
 fn import_payload(p: &LocalProject, t: &tasks::Task, progress: &Progress, login: &str) -> Json {
-    let mut issue = json!({ "title": title_of(t), "body": issue_body(t, &progress.tasks, false, login), "closed": t.is_closed(), "labels": t.labels() });
+    let mut issue = json!({ "title": title_of(t), "body": issue_body(t, progress, false, login), "closed": t.is_closed(), "labels": t.labels() });
     if let Some(at) = t.created_at().and_then(|s| utc(&s)) {
         issue["created_at"] = json!(at);
     }
@@ -394,7 +415,7 @@ fn import_payload(p: &LocalProject, t: &tasks::Task, progress: &Progress, login:
 
 /// ふつうに作るときの中身
 fn create_payload(t: &tasks::Task, progress: &Progress, login: &str) -> Json {
-    let mut payload = json!({ "title": title_of(t), "body": issue_body(t, &progress.tasks, true, login), "labels": t.labels() });
+    let mut payload = json!({ "title": title_of(t), "body": issue_body(t, progress, true, login), "labels": t.labels() });
     if !t.assignees().is_empty() && !login.is_empty() {
         payload["assignees"] = json!([login]);
     }
@@ -531,7 +552,7 @@ async fn send_tasks<R: Remote>(p: &LocalProject, r: &R, progress: &mut Progress,
         save_progress(p, progress)?;
     }
     // もう GitHub にあるタスク（本文の印）を表に足す（作ったあと、番号を書く前に止まったとき）
-    for (local, number) in already_sent(&r.issues().await?) {
+    for (local, number) in already_sent(&r.issues().await?, &progress.source) {
         progress.tasks.entry(local).or_insert(number);
     }
     save_progress(p, progress)?;
@@ -601,7 +622,7 @@ async fn fix_numbers<R: Remote>(p: &LocalProject, r: &R, progress: &Progress, lo
     for (i, t) in all.iter().enumerate() {
         if let Some(&number) = progress.tasks.get(&t.number) {
             let created = progress.created.contains(&t.number);
-            let want = issue_body(t, &progress.tasks, created, login);
+            let want = issue_body(t, progress, created, login);
             if remote.get(&number).map_or(false, |have| !same_text(&have.body, &want)) {
                 r.set_body(number, &want).await?;
                 r.wait(PAUSE_WRITE).await;
@@ -714,6 +735,31 @@ pub fn files_for_github(p: &LocalProject, map: &BTreeMap<i64, i64>, login: &str)
     return files;
 }
 
+/// 移した先に同じファイルがもうあるときの扱い
+#[derive(Debug, PartialEq)]
+enum Beside {
+    Send(String),
+    /// もう同じ中身がある（前に送ったあと、済んだと書く前に止まったとき）
+    Same,
+    /// 移した先のものを残す
+    Keep,
+}
+
+/// 日誌は後ろに足す。設定はチームで 1 つなので、移した先のものを残す（7-38 #502）
+fn beside(path: &str, ours: String, theirs: Option<String>) -> Beside {
+    let Some(theirs) = theirs.filter(|t| !t.trim().is_empty()) else { return Beside::Send(ours) };
+    if same_text(&theirs, &ours) {
+        return Beside::Same;
+    }
+    if !path.starts_with("journal/") {
+        return Beside::Keep;
+    }
+    return match crate::journal::notes::join(&theirs, &ours) {
+        Some(text) => Beside::Send(format!("{}\n", text)),
+        None => Beside::Same,
+    };
+}
+
 /// 移す（続きからも）。済んだ進みを返す。一覧に足すのは呼ぶ側
 pub async fn run<R: Remote>(p: &LocalProject, r: &R, owner: &str, repo: &str, login: &str, report: Report<'_>) -> Result<Progress, String> {
     let mut progress = start(p, owner, repo)?;
@@ -743,7 +789,14 @@ pub async fn run<R: Remote>(p: &LocalProject, r: &R, owner: &str, repo: &str, lo
         save_progress(p, &progress)?;
     }
     if !progress.has("files") {
-        let files = files_for_github(p, &progress.tasks, login);
+        let mut files = Vec::new();
+        for (path, ours) in files_for_github(p, &progress.tasks, login) {
+            match beside(&path, ours, r.read_file(&path).await?) {
+                Beside::Send(text) => files.push((path, text)),
+                Beside::Same => {}
+                Beside::Keep => progress.kept.push(path),
+            }
+        }
         if !files.is_empty() {
             r.commit_files(&files, r"日誌と設定を Life Manager のローカルから移した").await?;
         }
@@ -917,6 +970,14 @@ impl Remote for GitHubRemote<'_> {
     async fn add_sub_issue(&self, parent: i64, child_id: u64) -> Result<(), String> {
         self.client.add_sub_issue(self.owner, self.repo, parent as u32, child_id, false).await?;
         return Ok(());
+    }
+
+    async fn read_file(&self, path: &str) -> Result<Option<String>, String> {
+        return match self.client.read_text(self.owner, self.repo, path).await {
+            Ok(text) => Ok(Some(text)),
+            Err(e) if e.starts_with("HTTP 404") => Ok(None),
+            Err(e) => Err(e),
+        };
     }
 
     async fn commit_files(&self, files: &[(String, String)], message: &str) -> Result<(), String> {
@@ -1155,6 +1216,10 @@ mod tests {
             return Ok(());
         }
 
+        async fn read_file(&self, path: &str) -> Result<Option<String>, String> {
+            return Ok(self.s().commits.iter().rev().flat_map(|(files, _)| files).find(|(p, _)| p == path).map(|(_, text)| text.clone()));
+        }
+
         async fn commit_files(&self, files: &[(String, String)], message: &str) -> Result<(), String> {
             self.s().commits.push((files.to_vec(), message.to_string()));
             return Ok(());
@@ -1209,7 +1274,7 @@ mod tests {
     }
 
     fn markers(fake: &Fake) -> Vec<i64> {
-        let mut list: Vec<i64> = fake.s().issues.iter().filter_map(|i| marked(&i.body)).collect();
+        let mut list: Vec<i64> = fake.s().issues.iter().filter_map(|i| marker_in(&i.body)).map(|(n, _)| n).collect();
         list.sort();
         return list;
     }
@@ -1265,13 +1330,15 @@ mod tests {
     fn sent_tasks_are_found_by_their_marker() {
         let issue = |number: i64, body: &str| RemoteIssue { number, id: number as u64, body: body.into(), state_reason: None };
         let issues = vec![
-            issue(9, &format!("本文\n\n{}", marker(2))),
-            issue(7, &format!("本文 #1\n\n{}", marker(2))),
-            issue(8, &marker(5)),
+            issue(9, &format!("本文\n\n{}", marker(2, "a"))),
+            issue(7, &format!("本文 #1\n\n{}", marker(2, "a"))),
+            issue(8, &marker(5, "a")),
+            issue(6, &marker(5, "b")), // ほかのプロジェクトから移したタスク（7-38 #502）
+            issue(2, "<!-- lm:from-local:1 -->"),
             issue(3, "前からある Issue"),
             issue(4, "<!-- lm:from-local:x -->"),
         ];
-        let sent = already_sent(&issues);
+        let sent = already_sent(&issues, "a");
         assert_eq!(sent, [(2, 7), (5, 8)].into_iter().collect::<BTreeMap<_, _>>());
     }
 
@@ -1335,8 +1402,9 @@ mod tests {
         // タスク: 番号は 1 回で直る（#1 → #3。つながって #5 にならない）。印が最後に入る。
         // 作った人・書いた人（hanako）は、GitHub では移した人（y0zrin）になるので、頭に書く（UT-95、6-24 #399）
         let jump = fake.issue(3);
-        assert_eq!(jump.body, "> hanako が作ったタスク\n\n#5 のあとで。\n<!-- depends:#4 -->\n\n<!-- lm:from-local:1 -->");
-        assert_eq!(fake.issue(4).body, "> hanako が作ったタスク\n\n#3 の続き\n\n<!-- lm:from-local:2 -->");
+        let from = source_of(&p).unwrap();
+        assert_eq!(jump.body, format!("> hanako が作ったタスク\n\n#5 のあとで。\n<!-- depends:#4 -->\n\n<!-- lm:from-local:1@{} -->", from));
+        assert_eq!(fake.issue(4).body, format!("> hanako が作ったタスク\n\n#3 の続き\n\n<!-- lm:from-local:2@{} -->", from));
         assert_eq!(jump.comments[0].1, "> hanako が書いたコメント\n\n#4 も見る");
         assert_eq!(jump.assignees, vec!["y0zrin".to_string()]);
         assert_eq!(jump.milestone, Some(1));
@@ -1401,10 +1469,43 @@ mod tests {
         let s = Scratch::new("migrate-marker");
         let p = sample(&s);
         let fake = Fake::new(1);
-        push_issue(&mut fake.s(), FakeIssue { title: "ジャンプ".into(), body: format!("前に送った\n\n{}", marker(1)), ..Default::default() });
+        push_issue(&mut fake.s(), FakeIssue { title: "ジャンプ".into(), body: format!("前に送った\n\n{}", marker(1, &source_of(&p).unwrap())), ..Default::default() });
         let done = run_on(&p, &fake).unwrap();
         assert_eq!(done.tasks.get(&1), Some(&1));
         assert_eq!(markers(&fake), vec![1, 2, 3, 4, 5]);
+    }
+
+    // 7-38 #502: 別のプロジェクトを移してあるリポジトリへ移しても、全部のタスクが移る。前からある設定は残し、日誌は後ろに足す
+    #[test]
+    fn a_second_project_moves_to_the_same_repository() {
+        let (a, b) = (Scratch::new("migrate-first"), Scratch::new("migrate-second"));
+        let (first, second) = (sample(&a), sample(&b));
+        let mut m = second.manifest().unwrap();
+        m.created_at = "2026-01-01T00:00:00+09:00".into();
+        second.save_manifest(&m).unwrap();
+        let fake = Fake::new(1);
+        run_on(&first, &fake).unwrap();
+        let bodies = |fake: &Fake| fake.s().issues.iter().take(5).map(|i| (i.title.clone(), i.body.clone())).collect::<Vec<_>>();
+        let before = bodies(&fake);
+        let done = run_on(&second, &fake).unwrap();
+        assert_eq!(done.tasks, [(1, 6), (2, 7), (3, 8), (4, 9), (5, 10)].into_iter().collect::<BTreeMap<_, _>>());
+        assert_eq!(bodies(&fake), before);
+        assert_eq!(fake.s().issues.len(), 10);
+        assert_eq!(done.kept, vec!["config/reminders.yaml".to_string()]);
+        let commits = fake.s().commits.clone();
+        assert_eq!(commits.len(), 2);
+        assert_eq!(commits[1].0.len(), 1);
+        assert_eq!(commits[1].0[0].1, "#1 を進めた\n\n#6 を進めた\n");
+    }
+
+    #[test]
+    fn a_file_already_there_is_kept_or_joined() {
+        let text = |s: &str| Some(s.to_string());
+        assert_eq!(beside("config/board.yaml", "a: 1\n".into(), None), Beside::Send("a: 1\n".into()));
+        assert_eq!(beside("config/board.yaml", "a: 1\n".into(), text("a: 1")), Beside::Same);
+        assert_eq!(beside("config/board.yaml", "a: 1\n".into(), text("a: 2\n")), Beside::Keep);
+        assert_eq!(beside("journal/2026-12-22/a.md", "夜\n".into(), text("朝\n")), Beside::Send("朝\n\n夜\n".into()));
+        assert_eq!(beside("journal/2026-12-22/a.md", "夜\n".into(), text("朝\n\n夜\n")), Beside::Same);
     }
 
     // 取り込み API が使えない（GitHub でログインの鍵など）: ふつうに作り、本文とコメントの頭に元の日時を書く
@@ -1422,7 +1523,7 @@ mod tests {
         let made = short_time(&local.created_at().unwrap());
         assert_eq!(
             jump.body,
-            format!("> {} に hanako が作ったタスク（Life Manager のローカルの 1 番から移した）\n\n#5 のあとで。\n<!-- depends:#4 -->\n\n<!-- lm:from-local:1 -->", made)
+            format!("> {} に hanako が作ったタスク（Life Manager のローカルの 1 番から移した）\n\n#5 のあとで。\n<!-- depends:#4 -->\n\n<!-- lm:from-local:1@{} -->", made, source_of(&p).unwrap())
         );
         assert!(jump.comments[0].1.ends_with("が書いたコメント\n\n#4 も見る"), "{}", jump.comments[0].1);
         assert_eq!(jump.assignees, vec!["y0zrin".to_string()]);

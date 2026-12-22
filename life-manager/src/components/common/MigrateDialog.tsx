@@ -9,7 +9,7 @@ import { isEscape } from "../../lib/keys";
 import { MIGRATE_STEPS, migratePlan, migrateToGitHub, type MigrateInfo, type MigrateProgress, type MigrateStep } from "../../lib/project";
 import { GitHubLogin } from "./GitHubLogin";
 import { PublishDialog } from "./PublishDialog";
-import { tr } from "../../lib/i18n";
+import { listSep, tr } from "../../lib/i18n";
 
 type Stage = "login" | "repo" | "confirm" | "run" | "done";
 
@@ -48,6 +48,7 @@ export function MigrateDialog({ name, onOpen, onMigrated, onClose }: MigrateDial
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(0);
+  const [kept, setKept] = useState<string[]>([]);
 
   // はじめ: ログインしているか・移すものの数・前に移しかけた先（あれば、そこへ続きから）
   useEffect(() => {
@@ -116,6 +117,7 @@ export function MigrateDialog({ name, onOpen, onMigrated, onClose }: MigrateDial
       setDone([...MIGRATE_STEPS]);
       setCurrent(null);
       setSent(result.tasks);
+      setKept(result.kept ?? []);
       setStage("done");
       onMigrated?.();
     } catch (e) {
@@ -224,6 +226,7 @@ export function MigrateDialog({ name, onOpen, onMigrated, onClose }: MigrateDial
         )}
 
         {stage === "done" && <p className="local-folder-message local-folder-message--ok">{tr("✔ タスクを {sent} 件移しました", { sent })}</p>}
+        {stage === "done" && kept.length > 0 && <p className="git-dialog-note">{tr("移した先にもうあったので、送らなかった設定: {files}", { files: kept.join(listSep()) })}</p>}
         {busy && stage === "run" && (
           <p className="git-dialog-running">
             <i className="spinner" aria-hidden="true" /> {tr("移しています…")}

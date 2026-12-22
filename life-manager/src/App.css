@@ -1559,13 +1559,14 @@ body {
   --picker-face-on: clamp(122px, 14.5vw, 190px);
   --picker-title: clamp(24px, 2.7vw, 34px);
   --picker-step: min(500px, 39vw);
+  --picker-pad: 44px;
   position: fixed;
   inset: 0;
   z-index: 200;
   display: flex;
   flex-direction: column;
   overflow: hidden auto;
-  padding: 26px 44px 24px;
+  padding: 26px var(--picker-pad) 24px;
   background:
     radial-gradient(900px 480px at 50% 42%, var(--picker-glow), transparent 70%),
     linear-gradient(180deg, var(--picker-bg1), var(--picker-bg2));
@@ -1882,10 +1883,14 @@ body {
 }
 
 /* リポジトリ: まん中に大きく、左右にとなり（位置が変わると、すべるように動く） */
+/* 窓の幅いっぱいに広げて、外に続くカードをそこで切る。切らないと（hidden でも）横にスクロールできる範囲になり、
+   右から動いている途中のカードの「開く」にフォーカスが移ったときに、画面全体が横にずれる（7-22） */
 .picker-deck {
   position: relative;
   flex: 1;
   min-height: 340px;
+  margin-inline: calc(var(--picker-pad) * -1);
+  overflow-x: clip;
 }
 
 .picker-card {
@@ -2263,11 +2268,11 @@ body {
 }
 
 .picker-arrow.left {
-  left: -28px;
+  left: max(0px, calc(var(--picker-pad) - 28px));
 }
 
 .picker-arrow.right {
-  right: -28px;
+  right: max(0px, calc(var(--picker-pad) - 28px));
 }
 
 .picker .picker-arrow:hover {
@@ -2282,11 +2287,11 @@ body {
   }
 
   .picker-arrow.left {
-    left: 2px;
+    left: calc(var(--picker-pad) + 2px);
   }
 
   .picker-arrow.right {
-    right: 2px;
+    right: calc(var(--picker-pad) + 2px);
   }
 }
 
@@ -2330,7 +2335,8 @@ body {
 /* 狭い窓: となりのカードは出さない */
 @media (max-width: 760px) {
   .picker {
-    padding: 18px 16px;
+    --picker-pad: 16px;
+    padding: 18px var(--picker-pad);
   }
 
   .picker-card.side {

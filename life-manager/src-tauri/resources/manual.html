@@ -305,6 +305,9 @@
     white-space: pre;
   }
   .cmd .c { color: var(--faint); }
+  /* 長いコマンドと、そのまま貼って使う文は、折り返して見せる */
+  .cmd.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cmd.text { font-family: var(--font); font-size: 14px; }
 
   /* 作業の流れ */
   ol.flow {
@@ -1905,6 +1908,97 @@ git restore --source=feature/udon -- menu.txt</div>
   </table>
   </div>
   <p><kbd>Enter</kbd> で実行、<kbd>Esc</kbd> で閉じます。</p>
+</section>
+
+<section id="cli">
+  <h2>ターミナルから使う（lifemanager）</h2>
+  <p>アプリの画面を開かずに、ターミナルのコマンド <code>lifemanager</code> でタスクを作成できます。短い別名の <code>lm</code> でも同じです。Claude Code などの AI にタスクを書かせるときにも使えます（「<a href="#cli-ai">AI から使う</a>」）。</p>
+  <p>Windows 版のアプリを入れると、一緒に入ります。アプリを入れる前から開いていたターミナルでは見つからないので、開き直してください。</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>できること</th><th>できないこと</th></tr>
+    <tr><td>タスクの作成・コメントの追加・クローズ</td><td>一覧・閲覧・編集・開き直し（アプリで行います）</td></tr>
+    <tr><td>GitHub のリポジトリのタスク</td><td>GitHub を使わないローカルのみのプロジェクト</td></tr>
+  </table>
+  </div>
+  <p>つながらないときはエラーで終わります。送信待ちにはなりません。コマンドで書いたことは、Discord には知らせません。</p>
+
+  <h3>ログイン</h3>
+  <p>コマンドのログインは、アプリのログインとは別です。最初に一度だけ行います。</p>
+  <div class="cmd"><span class="c"># 表示されたコードを、ブラウザで開いた GitHub の画面に入力する</span>
+lifemanager login
+
+<span class="c"># ログインしているアカウントと期限を表示する</span>
+lifemanager status
+
+<span class="c"># ログアウトする（アプリのログインはそのまま）</span>
+lifemanager logout</div>
+  <p>書き込めるのは、Life Manager を入れて許可したリポジトリです（「<a href="#roles">だれが何をするか</a>」）。</p>
+
+  <h3>タスクを作成する</h3>
+  <div class="cmd wrap">lifemanager issue create --repo 持ち主/リポジトリ --title "敵の動きを直す" --body-file body.md --type バグ --label 優先:高 --assignee @me --milestone α版</div>
+  <div class="table-wrap">
+  <table>
+    <tr><th>オプション</th><th>内容</th></tr>
+    <tr><td><code>--repo</code></td><td>書き込む先。毎回必要です</td></tr>
+    <tr><td><code>--title</code></td><td>題。必要です</td></tr>
+    <tr><td><code>--body</code> / <code>--body-file</code></td><td>本文。長い文は UTF-8 のファイルに書いて <code>--body-file</code> で渡します</td></tr>
+    <tr><td><code>--type</code></td><td>種別（イシュー・バグ・メモ など）。省略するとイシューになります</td></tr>
+    <tr><td><code>--label</code></td><td>ラベル。何回でも書けます</td></tr>
+    <tr><td><code>--assignee</code></td><td>担当者。何回でも書けます。<code>@me</code> は自分です</td></tr>
+    <tr><td><code>--milestone</code></td><td>マイルストーンの名前か番号</td></tr>
+  </table>
+  </div>
+  <p>状態のラベルを書かなければ、アプリで作ったときと同じ「未整理」になります。種別とラベルにリポジトリにない名前を書くと、新しいラベルが作られます。</p>
+
+  <h3>コメントする・閉じる</h3>
+  <div class="cmd">lifemanager issue comment 12 --repo 持ち主/リポジトリ --body "確認しました"
+
+<span class="c"># 完了として閉じる</span>
+lifemanager issue close 12 --repo 持ち主/リポジトリ
+
+<span class="c"># 予定なしとして閉じる</span>
+lifemanager issue close 12 --repo 持ち主/リポジトリ --reason not-planned</div>
+
+  <h3>結果をほかのプログラムで受け取る</h3>
+  <ul>
+    <li><code>--json</code> を付けると、番号や URL を JSON で標準出力に出します。案内とエラーは標準エラー出力に出ます。</li>
+    <li>終了コードは、成功が 0、失敗が 1、使い方の誤りが 2 です。</li>
+    <li>タスクを作成したときの <code>dropped</code> は、GitHub が付けなかったラベル・担当者・マイルストーンです。書き込む権限がないときなどに入ります。</li>
+  </ul>
+  <div class="box hint">
+    <span class="label">Windows PowerShell 5.1 で日本語が文字化けするとき</span>
+    <p>Windows に最初から入っている PowerShell 5.1 では、出力を変数やパイプで受け取ると、日本語が文字化けします。先に次の 1 行を実行してください。PowerShell 7 と Git Bash では必要ありません。</p>
+    <div class="cmd">[Console]::OutputEncoding = [Text.Encoding]::UTF8</div>
+    <p>5.1 では、<code>"</code> の入った題も途中で切れます。その題は PowerShell 7 か Git Bash で渡してください。</p>
+  </div>
+
+  <h3 id="cli-ai">AI から使う</h3>
+  <p>ターミナルを使える AI（Claude Code など）は、このコマンドで Life Manager にタスクを書けます。</p>
+  <ol>
+    <li>自分のターミナルで <code>lifemanager login</code> を実行して、ログインします。ブラウザでの許可が必要なので、AI には任せられません。</li>
+    <li>下の文を、AI が読む指示のファイルに貼ります。Claude Code なら、プロジェクトの <code>CLAUDE.md</code> です。ほかの AI では <code>AGENTS.md</code> などを使います。</li>
+    <li><code>持ち主/リポジトリ</code> を、自分のリポジトリに書き換えます。</li>
+    <li>AI に「この不具合を Life Manager のタスクにして」のように頼みます。</li>
+  </ol>
+  <div class="cmd wrap text">## Life Manager のタスク
+
+タスクは、コマンド lifemanager で 持ち主/リポジトリ に書き込む。使い方は lifemanager --help で表示する。
+
+- 頼まれた分だけ書き込む。書き込む先や内容がはっきりしない時は、先に聞く。
+- 始める前に lifemanager status を実行する。終了コードが 0 でなければ、lifemanager login の実行を私に頼んで待つ。login と logout は自分で実行しない。ほかの方法で代わりに作成しない。
+- 本文は UTF-8 のファイルに書いて、--body-file で渡す。
+- Git Bash では、先に export MSYS_NO_PATHCONV=1 を実行し、ファイルは C:/ から書く（しないと、/ で始まる題がパスに変わる）。
+- 種別とラベルは、もうある名前をそのまま書く。ない名前を書くと、新しいラベルが作られてしまう。
+- --json を付け、標準出力だけを読む。dropped が空でなければ、付かなかったものを私に伝える。
+- 通信のエラーが出たら、すぐに繰り返さない。書き込みだけ届いていることがあるので、先に GitHub で確認する。
+- 鍵・個人情報を書かない。@名前 を書くと、その人に通知が届く。
+- 終わったら、番号と URL を伝える。
+- できるのは、作成・コメント・クローズだけ。一覧や編集が必要な時は、私に伝える。</div>
+  <div class="box warn">
+    <span class="label">自分の名前で書き込まれます</span>
+    <p>AI が書いたタスクとコメントも、ログインしている自分のアカウントの名前で GitHub に出ます。公開のリポジトリでは、だれでも読めます。</p>
+  </div>
 </section>
 
 <section id="offline">

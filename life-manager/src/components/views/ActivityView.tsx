@@ -8,6 +8,9 @@ import { CommitDetail } from "../git/CommitDetail";
 import { TeamWork } from "./TeamWork";
 import type { GitHubIssue, GitHubMilestone, GitHubUser } from "../../lib/types";
 import { tr, trx } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
+import { usePopReveal } from "../../hooks/usePopReveal";
+import { shortWhen } from "../../lib/history";
 
 interface ActivityViewProps {
   owner: string;
@@ -78,6 +81,9 @@ function MilestoneBanner({ id, children }: { id: string; children: ReactNode }) 
 /** ヒストリー: 上に「あなたがすること」（GitHub の通知の代わり）、下にチームの動き（日ごと） */
 export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, onOpenRun, team, motion, milestones, issues, closedIssues, today }: ActivityViewProps) {
   const { feed, error, loading, reload, todos, dismiss } = activity;
+  // チームの動きを初めて出したとき、見えている札を下から上へぽこぽこ出す（#293）
+  const mainRef = useRef<HTMLDivElement>(null);
+  usePopReveal(mainRef, ".av-ev", feed !== null);
   const [who, setWho] = useState("");
   const [kind, setKind] = useState<"" | ActivityKind>("");
   const [commit, setCommit] = useState<{ hash: string; subject: string; author: string; date: string } | null>(null);
@@ -124,6 +130,10 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
 
   return (
     <div className="activity pr-ui">
+      {/* つながらないときは前に読んだもの。いつ読んだかは今の状態なので、PC でも出す（#275） */}
+      {feed && feed.cached_at != null && (
+        <p className="av-cached">{feed.cached_at ? tr("ヒストリーは {when} に読んだものです", { when: shortWhen(feed.cached_at) }) : tr("ヒストリーは前に読んだものです")}</p>
+      )}
       {/* 広いときは 2 列: 左にチームの仕事とあなたがすること、右にチームの動き（#227） */}
       <div className="av-cols">
         <div className="av-side">
@@ -179,7 +189,7 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
           </div>
         </div>
 
-        <div className="av-main">
+        <div className="av-main" ref={mainRef}>
           <div className="av-filters">
             <select className="select-sm" value={who} onChange={(e) => setWho(e.target.value)} aria-label={tr("だれ")}>
               <option value="">{trx("だれ: すべて（{whoCount}）", { whoCount: whoCount("") })}</option>
@@ -197,8 +207,9 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
                 </option>
               ))}
             </select>
-            <span className="muted">
-              {tr("チームの動き")}{" "} {feed && <b className="av-count">{trx("{length} 件", { length: shown.length })}</b>}{tr("（GitHub が残している最近の 90 日ほど）")}
+            {/* PC は、かっこの中（GitHub が残している範囲）をツールチップへ（#313） */}
+            <span className="muted" title={isMobile ? undefined : tr("（GitHub が残している最近の 90 日ほど）").replace(/^[（(]\s*(.*?)\s*[）)]$/, "$1")}>
+              {tr("チームの動き")}{" "} {feed && <b className="av-count">{trx("{length} 件", { length: shown.length })}</b>}{isMobile && tr("（GitHub が残している最近の 90 日ほど）")}
             </span>
           </div>
 

@@ -11,16 +11,19 @@ import {
 } from "../../lib/sprint";
 import { useEstimateUnit } from "../common/EstimateChip";
 import {
-  buildStages, clearDetailOf, daysLeftText, defaultStage, formatAmount, markCelebrated, stageTeam, wasCelebrated,
+  buildStages, clearDetailOf, daysLeftText, defaultStage, doneRatio, formatAmount, markCelebrated, stageTeam, wasCelebrated,
   type MilestoneBar, type Stage,
 } from "../../lib/milestoneStage";
 import { celebrateMilestone } from "../../lib/celebrate";
 import { StageArt } from "../milestones/StageArt";
 import { StageMeter } from "../milestones/StageMeter";
 import { tr, trx } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
 
 interface MilestoneViewProps {
   milestones: GitHubMilestone[];
+  /** 閉じたマイルストーン（タスクのないものも段に出す。6-23 #381） */
+  closedMilestones?: GitHubMilestone[];
   issues: GitHubIssue[];
   closedIssues: GitHubIssue[];
   onCreateMilestone: (title: string, description: string, dueOn: string | null) => Promise<number | null>;
@@ -39,6 +42,8 @@ interface MilestoneViewProps {
   bar: MilestoneBar;
   /** 「📊 ボードでタスクを足す」: そのマイルストーンで絞ったボードを開く（「＋ ここにタスクを追加」で足すと、そのマイルストーンに入る） */
   onAddOnBoard: (milestoneNumber: number) => void;
+  /** ローカルのプロジェクトか（完了の確かめに GitHub のことを書かない。7-6 #418） */
+  local?: boolean;
 }
 
 /** 量の数え方（見積もり／件数）。次に開いたときも同じ */
@@ -81,8 +86,8 @@ function keysBusy(e: KeyboardEvent): boolean {
  * ふと見たときに、前に見たときの量から今の量までバーが動く（HP なら減った分が飛ぶ）
  */
 export function MilestoneView({
-  milestones, issues, closedIssues, onCreateMilestone, onCreateIssue, onUpdateMilestone, onCloseMilestone, onReopenMilestone, onRefresh, onSelectIssue,
-  repoKey, quest, bar, onAddOnBoard,
+  milestones, closedMilestones, issues, closedIssues, onCreateMilestone, onCreateIssue, onUpdateMilestone, onCloseMilestone, onReopenMilestone, onRefresh, onSelectIssue,
+  repoKey, quest, bar, onAddOnBoard, local = false,
 }: MilestoneViewProps) {
   const unit = useEstimateUnit();
   const hp = bar === "hp" || (bar === "auto" && quest);
@@ -127,7 +132,10 @@ export function MilestoneView({
     }
   }
 
-  const stages = useMemo(() => buildStages(milestones, issues, closedIssues, mode, unit), [milestones, issues, closedIssues, mode, unit]);
+  const stages = useMemo(
+    () => buildStages(milestones, issues, closedIssues, mode, unit, closedMilestones),
+    [milestones, issues, closedIssues, mode, unit, closedMilestones],
+  );
   const at = useMemo(() => {
     const i = picked === null ? -1 : stages.findIndex((s) => s.ms.number === picked);
     return i >= 0 ? i : defaultStage(stages);
@@ -258,7 +266,8 @@ export function MilestoneView({
         <button type="button" onClick={() => setPlanOpen(true)} className="btn-sm">
           {tr("📋 見本の計画から作る…")}
         </button>
-        <button onClick={onRefresh} className="btn-sm">{tr("更新")}</button>
+        {/* PC の更新は ↻（タスク一覧と同じ。#314） */}
+        <button onClick={onRefresh} className="btn-sm" title={tr("更新")} aria-label={tr("更新")}>{isMobile ? tr("更新") : "↻"}</button>
         {(issues.length > 0 || closedIssues.length > 0) && (
           <span className="pace-mode ms-mode" role="group" aria-label={tr("数え方")} title={tr("バーと目安を見積もりで数えるか件数で数えるか（オーバービューのチームのペースと同じ）")}>
             {(["estimate", "count"] as PaceMode[]).map((m) => (
@@ -312,7 +321,8 @@ export function MilestoneView({
           <div className="ms-tasks">
             <div className="ms-tasks-head">
               <b>{quest ? tr("のこりのタスク {length}", { length: stage.open.length }) : tr("残り {length}", { length: stage.open.length })}</b>
-              <span>{quest ? tr("倒したタスク {length}", { length: stage.done.length }) : tr("終わった {length}", { length: stage.done.length })}</span>
+              {/* PC は、終わった数を出さない（下の「終わったタスク（5）」と同じ。#314） */}
+              {isMobile && <span>{quest ? tr("倒したタスク {length}", { length: stage.done.length }) : tr("終わった {length}", { length: stage.done.length })}</span>}
               <span className="grow" />
               {!stage.closed && (
                 <button type="button" className="btn-sm ms-to-board" onClick={() => onAddOnBoard(stage.ms.number)} title={tr("このマイルストーンのタスクを表示したボードを開きます。「＋ ここにタスクを追加」で足したタスクは、このマイルストーンに入ります")}>
@@ -335,7 +345,7 @@ export function MilestoneView({
             </div>
             {confirmClose && !stage.closed && (
               <div className="ms-confirm">
-                {trx("「{title}」を完了にします（GitHub のマイルストーンを閉じます）。", { title: stage.ms.title })}
+                {local ? trx("「{title}」を完了にします。", { title: stage.ms.title }) : trx("「{title}」を完了にします（GitHub のマイルストーンを閉じます）。", { title: stage.ms.title })}
                 {stage.open.length > 0 && tr(" まだ {length} 件のタスクが残っています（タスクはそのまま残ります）。", { length: stage.open.length })}
                 <span className="ms-confirm-actions">
                   <button type="button" className="btn-primary" disabled={busy} onClick={() => closeNow(stage)}>{tr("完了にする")}</button>
@@ -361,13 +371,13 @@ export function MilestoneView({
               <Burndown start={stage.range.start} end={stage.range.end} issues={[...stage.open, ...stage.done]} mode={mode} />
             )}
             <div className="ms-grid">
-              {stage.open.map((i) => <TicketCard key={i.number} issue={i} onSelect={onSelectIssue} />)}
+              {stage.open.map((i) => <TicketCard key={i.number} issue={i} onSelect={onSelectIssue} lean={!isMobile} />)}
             </div>
             {stage.done.length > 0 && (
               <>
                 <p className="ms-done-label">{quest ? tr("倒したタスク（{length}）", { length: stage.done.length }) : tr("終わったタスク（{length}）", { length: stage.done.length })}</p>
                 <div className="ms-grid ms-grid-done">
-                  {stage.done.map((i) => <TicketCard key={i.number} issue={i} onSelect={onSelectIssue} />)}
+                  {stage.done.map((i) => <TicketCard key={i.number} issue={i} onSelect={onSelectIssue} lean={!isMobile} />)}
                 </div>
               </>
             )}
@@ -398,7 +408,7 @@ function MainPanel({ stage, dir, quest, hp, repoKey, unit, paceText, over }: Mai
   // HP が減った回数（ボスを揺らす）
   const [hit, setHit] = useState(0);
   const fmt = (v: number) => formatAmount(v, stage.measure, unit);
-  const percent = stage.total > 0 ? Math.round(((stage.total - stage.remaining) / stage.total) * 100) : 0;
+  const percent = Math.round(doneRatio(stage.remaining, stage.total, stage.cleared) * 100);
   const days = daysLeftText(stage);
   const desc = descriptionText(stage.ms.description).split("\n")[0];
   const team = stageTeam(stage);
@@ -437,16 +447,19 @@ function MainPanel({ stage, dir, quest, hp, repoKey, unit, paceText, over }: Mai
             </>
           )}
           <span className="grow" />
-          <span>{stage.cleared ? (quest ? tr("倒した！") : tr("ぜんぶ終えました")) : quest ? tr("倒すまで 残り {length} 件", { length: stage.open.length }) : tr("残り {length} 件", { length: stage.open.length })}</span>
+          {/* PC は、残りの数を出さない（左の「5 / 12 件」と下の「残り 7」と同じ）。終えたときの知らせは出す（#314） */}
+          {(isMobile || stage.cleared) && (
+            <span>{stage.cleared ? (quest ? tr("倒した！") : tr("ぜんぶ終えました")) : quest ? tr("倒すまで 残り {length} 件", { length: stage.open.length }) : tr("残り {length} 件", { length: stage.open.length })}</span>
+          )}
         </div>
-        <StageMeter seenKey={`${repoKey}#${stage.ms.number}#${stage.measure}`} remaining={stage.remaining} total={stage.total} hp={hp} fmt={fmt} onHit={() => setHit((h) => h + 1)} />
+        <StageMeter seenKey={`${repoKey}#${stage.ms.number}#${stage.measure}`} remaining={stage.remaining} total={stage.total} hp={hp} cleared={stage.cleared} fmt={fmt} onHit={() => setHit((h) => h + 1)} />
         <div className="ms-facts">
           {hp && done > 0 && <span>{quest ? tr("与えたダメージ") : tr("終えた量")} <b>{fmt(done)}</b></span>}
           {paceText && <span className={over ? "over" : ""} title={tr("最近のマイルストーンで終えた量の平均（チームのペース）と比べています")}>{paceText}</span>}
         </div>
         {team.length > 0 && (
-          <div className="ms-party">
-            {quest ? tr("パーティ") : tr("チーム")}
+          <div className="ms-party" title={isMobile ? undefined : quest ? tr("パーティ") : tr("チーム")}>
+            {isMobile && (quest ? tr("パーティ") : tr("チーム"))}
             {team.map((u) => <Face key={u.login} login={u.login} url={u.avatar_url} />)}
           </div>
         )}

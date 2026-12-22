@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect, type CSSProperties } from "re
 import type { GitHubIssue, GitHubLabel, GitHubMilestone, BoardConfig, BoardColumn, BoardGenre, GitHubUser } from "../../lib/types";
 import { IssueSendState, SendingBird, isUnsent } from "../common/Sending";
 import { Buncho } from "../common/Buncho";
+import { EngawaLight } from "../common/SummerSky";
 import { isIdle } from "../../lib/idle";
 import { issueRef } from "../../lib/issueRef";
 import { PendingChip } from "../common/PendingChip";
@@ -15,11 +16,14 @@ import { MobileSheet, SheetRow } from "../common/MobileSheet";
 import { matchesLabelFilters, type LabelFilters } from "../../lib/taskList";
 import type { MilestoneFilter } from "../../lib/savedViews";
 import { closingIssues, listPulls, pullVerdicts } from "../../lib/pulls";
+import { isLocalProject } from "../../lib/project";
 import { issueForBranch } from "../../lib/branchName";
 import { isEnter, isEscape } from "../../lib/keys";
 import { inCategory, isSectionLabel, SECTION_PREFIX, sectionOf } from "../../lib/section";
+import { addedCategories } from "../../lib/labelCategory";
 import { isMobile as isPhone } from "../../lib/platform";
 import { tr } from "../../lib/i18n";
+import { pauseRemoteRefresh } from "../../lib/remoteRefresh";
 
 interface KanbanViewProps {
   owner: string;
@@ -102,6 +106,8 @@ const DESKS: Record<Theme, { name: string; count: string; drop: string; empty: s
   night: { name: tr("🌙 夜の机"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🕯️☕" },
   day: { name: tr("☀️ カフェのテーブル"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🌿☕" },
   spring: { name: tr("🌸 春の机"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🍡🍵" },
+  // 縁側の上の小物（蚊取り線香・ラムネ・うちわ）は App.css の絵
+  summer: { name: tr("🎇 縁側"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "" },
   winter: { name: tr("❄️ こたつ"), count: tr("自分の担当"), drop: tr("こたつに入れると自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🍊🍊" },
   kingyo: { name: tr("🎐 縁側"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🍉🍧" },
   // 文机の上の小物（手紙・一輪挿し・湯のみ）は App.css の絵
@@ -331,13 +337,15 @@ function AddHere({ look, open, target, onOpen, onClose, onAdd }: { look: Theme; 
       </div>
       <div className="bd-add-actions">
         {/* 押しても欄から離れない（離れると、空のときは閉じてしまう） */}
-        <button type="button" className="btn-primary btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={submit} disabled={!text.trim()}>
+        <button type="button" className="btn-primary btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={submit} disabled={!text.trim()}
+          title={isPhone ? undefined : tr("Enter で貼って続けて書けます")}>
           {tr("追加")}
         </button>
         <button type="button" className="btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={close}>
           {tr("やめる")}
         </button>
-        <small>{isPhone ? tr("追加したあとも、続けて書けます") : tr("Enter で貼って続けて書けます")}</small>
+        {/* PC は「Enter で貼って続けて書けます」を出さず、「追加」の title にする（7-10 #422） */}
+        {isPhone && <small>{tr("追加したあとも、続けて書けます")}</small>}
       </div>
     </div>
   );
@@ -370,8 +378,8 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
   }, [focus?.nonce]);
   const categoryNames: Record<string, string> = { "種別:": tr("種別"), [SECTION_PREFIX]: tr("セクション"), "優先:": tr("優先"), [ESTIMATE_PREFIX]: tr("見積") };
   const filterProps: TaskFilterProps = {
-    categories: Object.keys(categoryNames)
-      .map((prefix) => ({ prefix, name: categoryNames[prefix], labels: labels.filter((l) => inCategory(l.name, prefix)) }))
+    // 決まった区分のあとに、チームが足した区分（#282）
+    categories: [...Object.keys(categoryNames).map((prefix) => ({ prefix, name: categoryNames[prefix], labels: labels.filter((l) => inCategory(l.name, prefix)) })), ...addedCategories(labels)]
       .filter((c) => c.labels.length > 0),
     filters,
     onFiltersChange: setFilters,
@@ -388,10 +396,13 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
     showState: false,
   };
 
-  // つないだプルリク（説明の Closes #N・issue-N のブランチ）。読めなければ印を出さない
+  // つないだプルリク（説明の Closes #N・issue-N のブランチ）。読めなければ印を出さない。ローカルのプロジェクトにプルリクはない（4-7 #161）
   const [pullOf, setPullOf] = useState<Map<number, PullMark>>(new Map());
   useEffect(() => {
-    if (!owner || !repo) return;
+    if (!owner || !repo || isLocalProject(owner)) {
+      setPullOf(new Map());
+      return;
+    }
     let alive = true;
     const load = async () => {
       try {
@@ -456,6 +467,11 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
   // --- ドラッグ（PC。マウスで付箋を区画・タブへ） ---
   const [dragging, setDragging] = useState<number | null>(null);
   const [dragFrom, setDragFrom] = useState("");
+  // ドラッグしているあいだは、仲間の変更を読み直さない（付箋が手から離れないように。#269）
+  useEffect(() => {
+    pauseRemoteRefresh(dragging !== null);
+    return () => pauseRemoteRefresh(false);
+  }, [dragging]);
   const [over, setOver] = useState<string | null>(null);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const isDraggingRef = useRef(false);
@@ -726,7 +742,8 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
     <div className="bd-view" ref={viewRef}>
       <div className={`bd-toolbar${isPhone ? " toolbar m-compact" : ""}`}>
         <div className="search-bar bd-search">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Issue を検索...")} className="search-input" />
+          {/* PC はタスク一覧（#312）と同じ「検索」 */}
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={isPhone ? tr("Issue を検索...") : tr("検索")} className="search-input" />
           {query && (
             <button className="search-clear" onClick={() => setQuery("")}>
               ×
@@ -786,10 +803,12 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
             aria-selected={genre === g.key}
             className={`bd-tab${genre === g.key ? " on" : ""}${over === `@genre:${g.key}` && genre !== g.key ? " over" : ""}`}
             onClick={() => setGenre(g.key)}
+            title={isPhone ? undefined : g.about}
           >
             {g.icon} {g.label}
             <span className="bd-tab-n">{countOf(g.key)}</span>
-            <small>{dragging !== null && genre !== g.key ? tr("ここに落とすと移せます") : g.about}</small>
+            {/* PC は、区分の説明をツールチップへ。付箋を運んでいるあいだの知らせは出す（#315） */}
+            {(isPhone || (dragging !== null && genre !== g.key)) && <small>{dragging !== null && genre !== g.key ? tr("ここに落とすと移せます") : g.about}</small>}
           </button>
         ))}
       </div>
@@ -814,7 +833,12 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
                 <EstimateSumText sum={sumEstimates(list, unit)} showMissing={false} />
               </header>
               <div className="bd-notes">{list.map((issue) => slot(issue, "board"))}</div>
-              {list.length === 0 && addingTo !== col.key && <div className="bd-empty">{EMPTY_HINTS[col.key] ?? (isMobile ? tr("「移動」でここに移せます") : tr("ここへドラッグして貼ります"))}</div>}
+              {/* PC は、空の区画の文（どうすれば入るか）をツールチップへ。枠は残す（#315） */}
+              {list.length === 0 && addingTo !== col.key && (
+                <div className="bd-empty" title={isPhone ? undefined : EMPTY_HINTS[col.key] ?? (isMobile ? tr("「移動」でここに移せます") : tr("ここへドラッグして貼ります"))}>
+                  {isPhone ? EMPTY_HINTS[col.key] ?? (isMobile ? tr("「移動」でここに移せます") : tr("ここへドラッグして貼ります")) : null}
+                </div>
+              )}
               <AddHere look={look} open={addingTo === col.key} target={typeof milestone === "number" ? milestones.find((m) => m.number === milestone)?.title ?? null : null} onOpen={() => setAddingTo(col.key)} onClose={() => setAddingTo((cur) => (cur === col.key ? null : cur))} onAdd={(title) => addTask(col, title)} />
             </section>
           );
@@ -825,6 +849,7 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
           上の縁をつまんで上へ引くと広がり、区画ごとに折り返して並ぶ（#213）。スマホでも出す */}
       {currentUser && (
         <div ref={target("@desk")} className={`bd-desk desk-${look}${deskOpen ? " open" : ""}${deskPull !== null ? " pulling" : ""}${over === "@desk" ? " over" : ""}`} style={{ height: deskH }}>
+          {look === "summer" && <EngawaLight />}
           {/* 机の縁のでっぱり: 押すと一番上まで広がる（広げていれば、たたむ）。上下に引くと好きな高さに */}
           <button
             type="button"
@@ -837,11 +862,14 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
           >
             {deskOpen ? tr("▼ たたむ") : tr("▲ 広げる")}
           </button>
-          <div className="bd-desk-name">
+          {/* PC は「自分の担当 2」をツールチップへ（付箋が並んでいる。#315） */}
+          <div className="bd-desk-name" title={isPhone ? undefined : `${desk.count} ${myIssues.length}`}>
             <b>{desk.name}</b>
-            <small>
-              {desk.count} {myIssues.length}
-            </small>
+            {isPhone && (
+              <small>
+                {desk.count} {myIssues.length}
+              </small>
+            )}
           </div>
           <div className={`bd-desk-items${deskOpen ? ` look-${look}` : ""}`}>
             {myIssues.length === 0 && <span className="bd-desk-empty">{desk.empty}</span>}

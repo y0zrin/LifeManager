@@ -95,6 +95,13 @@ pub async fn git_publish_prepare(path: String, template: String, message: String
     blocking(move || publish::prepare(Path::new(&path), &template, &message)).await
 }
 
+/// まだ git でない作品のフォルダを git にする（はじめのブランチは main。作るときの「git init する」と同じ）。
+/// ローカルのプロジェクトのデータのフォルダ（.lifemanager）は、作品の git に入れない。もう git なら何もしない（7-3 #415）
+#[tauri::command]
+pub async fn git_init(path: String) -> Result<GitRun, String> {
+    blocking(move || publish::init_folder(Path::new(&path))).await
+}
+
 /// その URL にリポジトリがあるか（GitHub で作ったあとに確かめる）
 #[tauri::command]
 pub async fn git_remote_exists(url: String) -> Result<bool, String> {
@@ -187,6 +194,25 @@ pub async fn git_commit(path: String, messages: Vec<String>, amend: bool, allow_
             args.extend(["-m", m.as_str()]);
         }
         run(Path::new(&path), &args)
+    })
+    .await
+}
+
+/// まだコミットがない（git init したばかり）ときだけ、今のブランチに空の最初のコミットを作る。
+/// ブランチはコミットから作るので、これがないと作業のブランチを作れない。
+/// --only にパスを渡さないので、ステージしたものは入れない（ステージしたまま残る）。もうコミットがあれば何もしない（6-5 #359）
+#[tauri::command]
+pub async fn git_first_commit(path: String, message: String) -> Result<GitRun, String> {
+    let message = message.trim().to_string();
+    if message.is_empty() {
+        return Err("要約を入力してください".into());
+    }
+    blocking(move || {
+        let repo = Path::new(&path);
+        if run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok() {
+            return Ok(GitRun { command: String::new(), output: String::new() });
+        }
+        run(repo, &["commit", "--allow-empty", "--only", "-m", message.as_str()])
     })
     .await
 }

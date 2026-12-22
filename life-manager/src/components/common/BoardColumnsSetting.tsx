@@ -2,11 +2,16 @@ import { useEffect, useState } from "react";
 import type { BoardColumn, BoardConfig, BoardGenre, GitHubLabel } from "../../lib/types";
 import { BOARD_COUNT, BOARD_GENRES, boardColumns, genreOf } from "../../lib/board";
 import { tr, trx } from "../../lib/i18n";
+import { plainText } from "../../lib/splitNote";
 
 interface BoardColumnsSettingProps {
   boardConfig: BoardConfig | null;
   labels: GitHubLabel[];
   onSave: (config: BoardConfig) => Promise<void>;
+  /** 見れば分かる説明を出さず、title にする（PC の設定の画面。#318）。はじめは今のまま */
+  lean?: boolean;
+  /** ローカルのプロジェクトか（置き場の文に GitHub のことを書かない。7-6 #418） */
+  local?: boolean;
 }
 
 /** 区画ごとに、置くボードを書き出しておく（設定がない区画は、状態の名前から決まる） */
@@ -15,7 +20,7 @@ function withGenre(columns: BoardColumn[]): BoardColumn[] {
 }
 
 /** ボードの区画（どの状態を、どのボードに置くか・並び）。リポジトリの config/board.yaml に置き、チームで共有する */
-export function BoardColumnsSetting({ boardConfig, labels, onSave }: BoardColumnsSettingProps) {
+export function BoardColumnsSetting({ boardConfig, labels, onSave, lean = false, local = false }: BoardColumnsSettingProps) {
   const saved = withGenre(boardColumns(boardConfig));
   const savedText = JSON.stringify(saved);
   const [columns, setColumns] = useState<BoardColumn[]>(saved);
@@ -65,10 +70,13 @@ export function BoardColumnsSetting({ boardConfig, labels, onSave }: BoardColumn
 
   return (
     <div className="form-card" id="settings-board">
-      <h3 className="settings-section-title" style={{ marginBottom: "var(--space-xs)" }}>{tr("ボードの区画")}</h3>
-      <p className="settings-hint" style={{ marginBottom: "var(--space-sm)" }}>
-        {trx("状態ごとの区画をどのボード（📥 未整理・🔥 着手済み・🔍 確認待ち）に置くかと、並びを決めます。チームで一つの決まりです。リポジトリの <0>config/board.yaml</0> に置き、GitHub に送ります。", undefined, [<code />])}
-      </p>
+      <h3 className="settings-section-title" style={{ marginBottom: lean ? "var(--space-sm)" : "var(--space-xs)" }}
+        title={lean ? plainText(local ? tr("状態ごとの区画をどのボード（📥 未整理・🔥 着手済み・🔍 確認待ち）に置くかと、並びを決めます。チームで一つの決まりです。データのフォルダの <0>config/board.yaml</0> に置きます。") : tr("状態ごとの区画をどのボード（📥 未整理・🔥 着手済み・🔍 確認待ち）に置くかと、並びを決めます。チームで一つの決まりです。リポジトリの <0>config/board.yaml</0> に置き、GitHub に送ります。")) : undefined}>
+        {tr("ボードの区画")}
+      </h3>
+      {!lean && <p className="settings-hint" style={{ marginBottom: "var(--space-sm)" }}>
+        {local ? trx("状態ごとの区画をどのボード（📥 未整理・🔥 着手済み・🔍 確認待ち）に置くかと、並びを決めます。チームで一つの決まりです。データのフォルダの <0>config/board.yaml</0> に置きます。", undefined, [<code />]) : trx("状態ごとの区画をどのボード（📥 未整理・🔥 着手済み・🔍 確認待ち）に置くかと、並びを決めます。チームで一つの決まりです。リポジトリの <0>config/board.yaml</0> に置き、GitHub に送ります。", undefined, [<code />])}
+      </p>}
       <div className="board-cols">
         {columns.map((col, index) => (
           <div key={col.key} className="board-col-row">

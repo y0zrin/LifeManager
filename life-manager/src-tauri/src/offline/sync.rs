@@ -9,7 +9,7 @@ use crate::journal::generator;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
-use tauri::AppHandle;
+use crate::host::Host;
 
 /// 同時に 2 回送らないようにする
 static SYNC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -32,6 +32,12 @@ pub struct SyncResult {
 #[derive(Default)]
 struct Done {
     created: Option<(i64, i64)>,
+    /// マイルストーンを作れた（仮の番号 → 本当の番号。#272）
+    created_milestone: Option<(i64, i64)>,
+    /// 作った・変えたマイルストーン（手元の写しに入れる）
+    milestone: Option<Value>,
+    /// 子にした・外した（親の番号・子の id・つないだか。#273）
+    sub_issue: Option<(i64, i64, bool)>,
     issue: Option<Value>,
     comment: Option<(i64, Value)>,
     conflicts: Vec<Conflict>,
@@ -161,7 +167,7 @@ fn decide(number: i64, remote: &Value, changes: &Changes, base: Option<&Changes>
     }
 
     if let Some(local) = changes.milestone {
-        let remote_value = remote["milestone"]["number"].as_u64().unwrap_or(0) as u32;
+        let remote_value = remote["milestone"]["number"].as_i64().unwrap_or(0);
         let base_value = base.milestone.unwrap_or(0);
         match merge_value(&base_value, &local, &remote_value) {
             Merge::Keep => {}
@@ -275,7 +281,7 @@ async fn send_journal_notes(client: &GitHubClient, owner: &str, repo: &str, date
                     base: base.trim().to_string(),
                     message: String::new(),
                     kind: date.to_string(),
-                    retry: Some(Op::SaveJournalNotes { date: date.to_string(), notes, base: None, at: store::now() }),
+                    retry: Some(Op::SaveJournalNotes { date: date.to_string(), notes, base: None, at: store::now(), person: None }),
                 };
                 return Outcome::Done(Done { conflicts: vec![conflict], reads: vec![(read_key, remote_md)], ..Default::default() });
             }
@@ -287,10 +293,69 @@ async fn send_journal_notes(client: &GitHubClient, owner: &str, repo: &str, date
     }
 }
 
-async fn send(client: &GitHubClient, owner: &str, repo: &str, op: &Op) -> Outcome {
+/// 人のノートを書き換える（4-43 #340）。GitHub 側でも変えられていたら、行ごとにまとめ、まとめられなければ知らせる
+async fn send_person_notes(client: &GitHubClient, owner: &str, repo: &str, date: &str, person: &str, notes: &str, base: Option<&str>) -> Outcome {
+    let path = match generator::person_notes_path(date, person) {
+        Ok(path) => path,
+        Err(e) => return Outcome::Failed(e),
+    };
+    let remote = match client.get_contents(owner, repo, &path).await {
+        Ok((content, _)) => generator::tidy_notes(&content),
+        Err(e) if status_of(&e) == 404 => String::new(),
+        Err(e) => return classify(e),
+    };
+    let mut notes = generator::tidy_notes(notes);
+    if notes == remote {
+        return Outcome::Done(Done::default());
+    }
+    if let Some(base) = base.map(generator::tidy_notes).filter(|base| *base != remote) {
+        match merge_text(&base, &notes, &remote) {
+            Some(merged) => notes = merged,
+            None => {
+                let conflict = Conflict {
+                    id: 0,
+                    number: 0,
+                    title: format!("{} の日誌のノート", date),
+                    field: "journal".into(),
+                    local: notes.clone(),
+                    remote,
+                    base,
+                    message: String::new(),
+                    kind: date.to_string(),
+                    retry: Some(Op::SaveJournalNotes { date: date.to_string(), notes, base: None, at: store::now(), person: Some(person.to_string()) }),
+                };
+                return Outcome::Done(Done { conflicts: vec![conflict], ..Default::default() });
+            }
+        }
+    }
+    match generator::save_person_notes(client, owner, repo, date, person, &notes).await {
+        Ok(_) => Outcome::Done(Done::default()),
+        Err(e) => classify(e),
+    }
+}
+
+/// 子にする・外すときの子の id（写しになければ GitHub から読む）。親か子が仮の番号のまま（作れなかった）なら送れない（#273）
+async fn sub_issue_target(client: &GitHubClient, owner: &str, repo: &str, parent: i64, child: i64, known_id: Option<u64>) -> Result<u64, Outcome> {
+    if parent < 0 || child < 0 {
+        return Err(Outcome::Failed("GitHub に作れなかった Issue の親子です".into()));
+    }
+    if let Some(id) = known_id {
+        return Ok(id);
+    }
+    match client.get_issue(owner, repo, child as u32).await {
+        Ok(json) => parse(&json)["id"].as_u64().ok_or_else(|| Outcome::Failed(format!("{} の id が分かりません", super::issue_ref(child)))),
+        Err(e) => Err(classify(e)),
+    }
+}
+
+/// 送る。known_id は、子にする・外すときの子の id（写しから。なければ None）
+async fn send(client: &GitHubClient, owner: &str, repo: &str, op: &Op, known_id: Option<u64>) -> Outcome {
     match op {
         Op::CreateIssue { temp, title, body, labels, milestone, assignees, .. } => {
-            match client.create_issue(owner, repo, title, body, labels.clone(), *milestone, assignees.clone()).await {
+            if milestone.is_some_and(|m| m < 0) {
+                return Outcome::Failed("GitHub に作れなかったマイルストーンに入れる Issue です".into());
+            }
+            match client.create_issue(owner, repo, title, body, labels.clone(), milestone.map(|m| m as u32), assignees.clone()).await {
                 Ok(json) => {
                     let issue = parse(&json);
                     let real = issue["number"].as_i64().unwrap_or(0);
@@ -313,6 +378,10 @@ async fn send(client: &GitHubClient, owner: &str, repo: &str, op: &Op) -> Outcom
                 return Outcome::Done(Done { issue: Some(remote), conflicts, ..Default::default() });
             }
             let Changes { title, body, state, labels, milestone, assignees, state_reason, duplicate_issue_id } = to_send;
+            if milestone.is_some_and(|m| m < 0) {
+                return Outcome::Failed("GitHub に作れなかったマイルストーンへの変更です".into());
+            }
+            let milestone = milestone.map(|m| m as u32);
             match client.update_issue(owner, repo, n, title, body, state, labels, milestone, assignees, state_reason, duplicate_issue_id).await {
                 Ok(json) => Outcome::Done(Done { issue: Some(parse(&json)), conflicts, notify: Some(*number), ..Default::default() }),
                 Err(e) => classify(e),
@@ -328,13 +397,56 @@ async fn send(client: &GitHubClient, owner: &str, repo: &str, op: &Op) -> Outcom
             }
         }
         Op::SaveConfig { kind, json, base, .. } => send_config(client, owner, repo, kind, json, base.as_deref()).await,
-        Op::SaveJournalNotes { date, notes, base, .. } => {
+        Op::SaveJournalNotes { date, notes, base, person: Some(person), .. } => {
+            send_person_notes(client, owner, repo, date, person, notes, base.as_deref()).await
+        }
+        Op::SaveJournalNotes { date, notes, base, person: None, .. } => {
             send_journal_notes(client, owner, repo, date, notes, base.as_deref()).await
         }
-        Op::GenerateJournal { date, .. } => match generator::generate_journal(client, owner, repo, date).await {
-            Ok(md) => Outcome::Done(Done { reads: vec![(format!("journal:{}", date), md)], ..Default::default() }),
-            Err(e) => classify(e),
-        },
+        // 4-45 #345 より前の版が並べた「日誌を作る」。チーム全体の日誌はもう作らないので、何もせずに済ませる
+        Op::GenerateJournal { .. } => Outcome::Done(Done::default()),
+        Op::CreateMilestone { temp, title, description, due_on, .. } => {
+            match client.create_milestone(owner, repo, title, description, due_on.clone().filter(|d| !d.is_empty())).await {
+                Ok(json) => {
+                    let milestone = parse(&json);
+                    let real = milestone["number"].as_i64().unwrap_or(0);
+                    Outcome::Done(Done { created_milestone: Some((*temp, real)), milestone: Some(milestone), ..Default::default() })
+                }
+                Err(e) => classify(e),
+            }
+        }
+        Op::UpdateMilestone { number, title, description, due_on, state, .. } => {
+            if *number < 0 {
+                return Outcome::Failed("GitHub に作れなかったマイルストーンへの変更です".into());
+            }
+            match client
+                .update_milestone(owner, repo, *number as u32, title.clone(), description.clone(), due_on.clone(), state.clone())
+                .await
+            {
+                Ok(json) => Outcome::Done(Done { milestone: Some(parse(&json)), ..Default::default() }),
+                Err(e) => classify(e),
+            }
+        }
+        Op::AddSubIssue { parent, child, replace_parent, .. } => {
+            let id = match sub_issue_target(client, owner, repo, *parent, *child, known_id).await {
+                Ok(id) => id,
+                Err(outcome) => return outcome,
+            };
+            match client.add_sub_issue(owner, repo, *parent as u32, id, *replace_parent).await {
+                Ok(_) => Outcome::Done(Done { sub_issue: Some((*parent, id as i64, true)), ..Default::default() }),
+                Err(e) => classify(e),
+            }
+        }
+        Op::RemoveSubIssue { parent, child, .. } => {
+            let id = match sub_issue_target(client, owner, repo, *parent, *child, known_id).await {
+                Ok(id) => id,
+                Err(outcome) => return outcome,
+            };
+            match client.remove_sub_issue(owner, repo, *parent as u32, id).await {
+                Ok(_) => Outcome::Done(Done { sub_issue: Some((*parent, id as i64, false)), ..Default::default() }),
+                Err(e) => classify(e),
+            }
+        }
     }
 }
 
@@ -349,6 +461,14 @@ fn describe(op: &Op) -> (String, String) {
         }
         Op::SaveJournalNotes { date, .. } => (format!("{} の日誌", date), "日誌のノートの保存".into()),
         Op::GenerateJournal { date, .. } => (format!("{} の日誌", date), "日誌の作成".into()),
+        Op::CreateMilestone { title, .. } => (title.clone(), "マイルストーンの作成".into()),
+        Op::UpdateMilestone { title, .. } => (title.clone().unwrap_or_default(), "マイルストーンの変更".into()),
+        Op::AddSubIssue { parent, child, .. } => {
+            (String::new(), format!("{} を {} の子にする操作", super::issue_ref(*child), super::issue_ref(*parent)))
+        }
+        Op::RemoveSubIssue { parent, child, .. } => {
+            (String::new(), format!("{} を {} の子から外す操作", super::issue_ref(*child), super::issue_ref(*parent)))
+        }
     }
 }
 
@@ -368,19 +488,24 @@ fn failure(number: i64, title: String, message: String) -> Conflict {
 }
 
 /// 裏で送る（ほかの送信の途中なら、それが終わってから）
-pub fn spawn_flush(app: AppHandle, client: GitHubClient, owner: String, repo: String) {
+pub fn spawn_flush(app: Host, client: GitHubClient, owner: String, repo: String) {
     tauri::async_runtime::spawn(async move {
         let _ = flush(&app, &client, &owner, &repo).await;
     });
 }
 
 /// 送信待ちを前から順に送る。つながらない・GitHub が受け付けないときは、そこで止めて残りは待たせる
-pub async fn flush(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<SyncResult, String> {
+pub async fn flush(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -> Result<SyncResult, String> {
     let _guard = SYNC_LOCK.lock().await;
     let mut result = SyncResult::default();
     loop {
-        let Some(op) = store::read_store(app, owner, repo).outbox.first().cloned() else { break };
-        let outcome = send(client, owner, repo, &op).await;
+        let snapshot = store::read_store(app, owner, repo);
+        let Some(op) = snapshot.outbox.first().cloned() else { break };
+        let known_id = match &op {
+            Op::AddSubIssue { child, .. } | Op::RemoveSubIssue { child, .. } => store::issue_id(&snapshot, *child),
+            _ => None,
+        };
+        let outcome = send(client, owner, repo, &op, known_id).await;
         super::set_offline(app, matches!(outcome, Outcome::Offline));
         match outcome {
             Outcome::Offline => {
@@ -391,7 +516,7 @@ pub async fn flush(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &s
                 result.stopped = Some(message);
                 break;
             }
-            Outcome::Done(Done { created, issue, comment, conflicts, reads, notify }) => {
+            Outcome::Done(Done { created, created_milestone, milestone, sub_issue, issue, comment, conflicts, reads, notify }) => {
                 store::with_store(app, owner, repo, |s| {
                     // 送った 1 件を外す（ファイルが壊れて空になっていても止まらないように）
                     if !s.outbox.is_empty() {
@@ -400,6 +525,15 @@ pub async fn flush(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &s
                     if let Some((temp, real)) = created {
                         store::remap(s, temp, real);
                         result.mapping.insert(temp.to_string(), real);
+                    }
+                    if let Some((temp, real)) = created_milestone {
+                        store::remap_milestone(s, temp, real);
+                    }
+                    if let Some(m) = &milestone {
+                        store::note_milestone(s, m);
+                    }
+                    if let Some((parent, id, linked)) = sub_issue {
+                        store::note_sub_issue(s, parent, id, linked);
                     }
                     if let Some(issue) = &issue {
                         store::note_issue(s, issue);
@@ -431,10 +565,10 @@ pub async fn flush(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &s
                     let failed = s.outbox.remove(0);
                     let (title, what) = describe(&failed);
                     store::push_conflict(s, failure(failed.number(), title, format!("{}を送れませんでした: {}", what, message)));
-                    // 作れなかった Issue への変更・コメントも送れないので、一緒に外して知らせる
+                    // 作れなかった Issue への変更・コメント・親子も送れないので、一緒に外して知らせる
                     if let Op::CreateIssue { temp, .. } = failed {
-                        let orphans: Vec<Op> = s.outbox.iter().filter(|o| o.number() == temp).cloned().collect();
-                        s.outbox.retain(|o| o.number() != temp);
+                        let orphans: Vec<Op> = s.outbox.iter().filter(|o| o.refers_to(temp)).cloned().collect();
+                        s.outbox.retain(|o| !o.refers_to(temp));
                         for orphan in orphans {
                             let (title, what) = describe(&orphan);
                             store::push_conflict(s, failure(temp, title, format!("{}を送れませんでした（Issue を作れなかったため）", what)));
@@ -514,6 +648,28 @@ mod tests {
         // GitHub の側がもう閉じていれば、理由だけを送ることはしない
         let (send, _) = decide(5, &issue("closed"), &changes, Some(&base));
         assert!(send.is_empty());
+    }
+
+    // UT-37 の一部: 親か子が仮の番号のまま（作れなかった）なら、GitHub に聞かずに Failed で知らせる
+    #[test]
+    fn sub_issue_links_to_unsent_issues_fail() {
+        let client = GitHubClient::new("t".to_string());
+        let at = store::now();
+        for op in [
+            Op::AddSubIssue { parent: -1, child: 5, replace_parent: false, at: at.clone() },
+            Op::RemoveSubIssue { parent: 5, child: -2, at: at.clone() },
+        ] {
+            let outcome = tauri::async_runtime::block_on(send(&client, "o", "r", &op, None));
+            assert!(matches!(outcome, Outcome::Failed(ref m) if m.contains("親子")), "{:?}", op);
+        }
+    }
+
+    // UT-37 の一部: 写しに子の id があれば、GitHub に聞かずにその id を使う（このクライアントは通信できなくてもよい）
+    #[test]
+    fn sub_issue_uses_the_id_from_the_copy() {
+        let client = GitHubClient::new("t".to_string());
+        let id = tauri::async_runtime::block_on(sub_issue_target(&client, "o", "r", 10, 12, Some(120)));
+        assert!(matches!(id, Ok(120)));
     }
 
     #[test]

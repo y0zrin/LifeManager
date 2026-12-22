@@ -1,13 +1,11 @@
 //! リリース（一覧・作る・直す・ファイルを添える・ノートを作る）と、アクティビティ（リポジトリで起きたこと）。
 //! GitHub の大きな JSON を、画面で使う小さな形にする
+use crate::host::{Host, Session};
 use super::client::GitHubClient;
 use super::errors::{self, Permission};
 use serde_json::{json, Value};
-use tokio::sync::Mutex;
 
-type ClientState<'a> = tauri::State<'a, Mutex<Option<GitHubClient>>>;
-
-async fn client_of(state: &ClientState<'_>) -> Result<GitHubClient, String> {
+async fn client_of(state: &Session) -> Result<GitHubClient, String> {
     let guard = state.lock().await;
     return Ok(guard.as_ref().ok_or("トークンが未設定です")?.clone());
 }
@@ -90,7 +88,8 @@ fn content_type_of(name: &str) -> &'static str {
 
 /// リリースの一覧（新しい順。「最新」の印つき）
 #[tauri::command]
-pub async fn list_releases(state: ClientState<'_>, owner: String, repo: String) -> Result<Vec<Value>, String> {
+pub async fn list_releases(state: Session, owner: String, repo: String) -> Result<Vec<Value>, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let (list, latest) = tokio::join!(client.list_releases(&owner, &repo), client.latest_release(&owner, &repo));
     let list = parse(&list.map_err(|e| explain(&e, "リリースを読むこと"))?)?;
@@ -100,7 +99,8 @@ pub async fn list_releases(state: ClientState<'_>, owner: String, repo: String) 
 
 /// リリースのもとにするマイルストーン（閉じたものも。期日の新しい順）
 #[tauri::command]
-pub async fn release_milestones(state: ClientState<'_>, owner: String, repo: String) -> Result<Vec<Value>, String> {
+pub async fn release_milestones(state: Session, owner: String, repo: String) -> Result<Vec<Value>, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let list = parse(&client.list_all_milestones(&owner, &repo).await.map_err(|e| explain(&e, "マイルストーンを読むこと"))?)?;
     Ok(list
@@ -125,7 +125,8 @@ pub async fn release_milestones(state: ClientState<'_>, owner: String, repo: Str
 
 /// マイルストーンの閉じた Issue（リリースノートのもと。プルリクは除く）
 #[tauri::command]
-pub async fn milestone_closed_issues(state: ClientState<'_>, owner: String, repo: String, number: u32) -> Result<Vec<Value>, String> {
+pub async fn milestone_closed_issues(state: Session, owner: String, repo: String, number: u32) -> Result<Vec<Value>, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let list = parse(&client.list_milestone_closed_issues(&owner, &repo, number).await.map_err(|e| explain(&e, "Issue を読むこと"))?)?;
     Ok(list
@@ -153,13 +154,14 @@ pub async fn milestone_closed_issues(state: ClientState<'_>, owner: String, repo
 /// GitHub が作るリリースノート（前のタグから入ったプルリクと、手伝った人）
 #[tauri::command]
 pub async fn generate_release_notes(
-    state: ClientState<'_>,
+    state: Session,
     owner: String,
     repo: String,
     tag: String,
     target: String,
     previous: Option<String>,
 ) -> Result<Value, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let mut payload = json!({ "tag_name": tag, "target_commitish": target });
     if let Some(p) = previous.filter(|p| !p.is_empty()) {
@@ -172,7 +174,7 @@ pub async fn generate_release_notes(
 /// リリースを作る。latest は「最新にする」（下書き・試用版のときは GitHub の決まりで最新にならない）
 #[tauri::command]
 pub async fn create_release(
-    state: ClientState<'_>,
+    state: Session,
     owner: String,
     repo: String,
     tag: String,
@@ -183,6 +185,7 @@ pub async fn create_release(
     prerelease: bool,
     latest: bool,
 ) -> Result<Value, String> {
+    crate::data::github_only(&owner)?;
     let tag = tag.trim().to_string();
     if tag.is_empty() {
         return Err("タグの名前を入れてください".into());
@@ -201,10 +204,22 @@ pub async fn create_release(
     Ok(compact_release(&created, if latest && !draft && !prerelease { created["id"].as_u64() } else { None }))
 }
 
+/// 下書きを直すときは、今のタグと元にするブランチも送る。送らないと、GitHub がタグを untagged-… という仮の名前に付け替える（7-39 #505）
+fn keep_tag(payload: &mut serde_json::Map<String, Value>, current: &Value) {
+    if current["draft"] != true {
+        return;
+    }
+    for key in ["tag_name", "target_commitish"] {
+        if let Some(v) = current[key].as_str().filter(|v| !v.is_empty()) {
+            payload.insert(key.into(), json!(v));
+        }
+    }
+}
+
 /// リリースを直す（題名・ノート・下書き→公開・試用版・最新）
 #[tauri::command]
 pub async fn update_release(
-    state: ClientState<'_>,
+    state: Session,
     owner: String,
     repo: String,
     id: u64,
@@ -214,6 +229,7 @@ pub async fn update_release(
     prerelease: Option<bool>,
     latest: Option<bool>,
 ) -> Result<Value, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let mut payload = serde_json::Map::new();
     if let Some(n) = name {
@@ -232,13 +248,16 @@ pub async fn update_release(
         payload.insert("make_latest".into(), json!(if l { "true" } else { "false" }));
     }
     let what = if draft == Some(false) { "リリースを公開すること" } else { "リリースを直すこと" };
+    let current = parse(&client.get_release(&owner, &repo, id).await.map_err(|e| explain(&e, what))?)?;
+    keep_tag(&mut payload, &current);
     let updated = parse(&client.update_release(&owner, &repo, id, &Value::Object(payload)).await.map_err(|e| explain(&e, what))?)?;
     Ok(compact_release(&updated, None))
 }
 
 /// リリースにファイルを添える（この PC のファイル。名前はファイルの名前）
 #[tauri::command]
-pub async fn upload_release_asset(state: ClientState<'_>, owner: String, repo: String, release_id: u64, path: String) -> Result<Value, String> {
+pub async fn upload_release_asset(state: Session, owner: String, repo: String, release_id: u64, path: String) -> Result<Value, String> {
+    crate::data::github_only(&owner)?;
     let file = std::path::Path::new(&path);
     let name = file
         .file_name()
@@ -266,7 +285,8 @@ pub async fn upload_release_asset(state: ClientState<'_>, owner: String, repo: S
 
 /// マイルストーンを閉じる（リリースしたあとの片づけ）
 #[tauri::command]
-pub async fn close_milestone(state: ClientState<'_>, owner: String, repo: String, number: u32) -> Result<(), String> {
+pub async fn close_milestone(state: Session, owner: String, repo: String, number: u32) -> Result<(), String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     client
         .update_milestone(&owner, &repo, number, None, None, None, Some("closed".into()))
@@ -424,10 +444,19 @@ fn merge_recent_comments(events: &mut Vec<Value>, comments: &Value) {
 }
 
 /// アクティビティ: リポジトリで起きたこと（100 件）と、開いているプルリク（「あなたがすること」のもと）。
-/// 名前を呼ばれた・🆘 が遅れないよう、最近 14 日のコメント（50 件）も読んで足す
+/// つながらないときは、前に読んだもの（cached_at に読んだ時刻。#275）
 #[tauri::command]
-pub async fn activity_feed(state: ClientState<'_>, owner: String, repo: String) -> Result<Value, String> {
+pub async fn activity_feed(app: Host, state: Session, owner: String, repo: String) -> Result<Value, String> {
+    crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
+    let fetch = async { read_activity(&client, &owner, &repo).await.map(|v| v.to_string()) };
+    let (json, cached_at) = crate::offline::read_through_at(&app, &owner, &repo, "activity", fetch).await?;
+    return crate::offline::with_cached_at(&json, cached_at);
+}
+
+/// 名前を呼ばれた・🆘 が遅れないよう、最近 14 日のコメント（50 件）も読んで足す
+async fn read_activity(client: &GitHubClient, owner: &str, repo: &str) -> Result<Value, String> {
+    let (owner, repo) = (owner.to_string(), repo.to_string());
     let since = (chrono::Utc::now() - chrono::Duration::days(14)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     let (events, pulls, comments) = tokio::join!(
         client.list_repo_events(&owner, &repo),
@@ -571,6 +600,17 @@ fn apply_pull_titles(owner: &str, repo: &str, events: &mut [Value], open: &[Valu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // UT-149（1.1 単体テスト仕様書）: 下書きを直しても、タグの名前が残る（7-39 #505）
+    #[test]
+    fn keeps_the_tag_of_a_draft() {
+        let mut payload = serde_json::Map::new();
+        keep_tag(&mut payload, &json!({ "draft": true, "tag_name": "1.1.0", "target_commitish": "main" }));
+        assert_eq!(Value::Object(payload), json!({ "tag_name": "1.1.0", "target_commitish": "main" }));
+        let mut published = serde_json::Map::new();
+        keep_tag(&mut published, &json!({ "draft": false, "tag_name": "1.0.0", "target_commitish": "main" }));
+        assert!(published.is_empty());
+    }
 
     #[test]
     fn keeps_whole_help_comment_body() {

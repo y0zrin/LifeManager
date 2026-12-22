@@ -2,26 +2,18 @@
  "src/components/common/GitHubLogin.tsx": [
   "通信できませんでした"
  ],
- "src/components/common/IssueDetailModal.tsx": [
-  "種別",
-  "状態",
-  "優先",
-  "セクション"
- ],
  "src/components/common/LanguageSelect.tsx": [
   "言語 / Language / 语言 / 語言"
  ],
  "src/components/pulls/CreatePullDialog.tsx": [
   "${}## 何を変えたか\n- \n\n## どう確かめたか\n- \n"
  ],
- "src/components/views/TimelineView.tsx": [
-  "## ノート\n"
- ],
  "src/components/views/WorkView.tsx": [
   "作業を止めました。続きはブランチ「${}」にあります。",
   "作業を止めました。",
   "@${} さんに引き継ぎます。続きはブランチ「${}」にあります。",
   "@${} さんに引き継ぎます。",
+  "最初のコミット",
   "だれか"
  ],
  "src/hooks/github/useIssues.ts": [
@@ -44,6 +36,31 @@
  ],
  "src/lib/count.ts": [
   "${} つ"
+ ],
+ "src/lib/dailyReport.ts": [
+  "日",
+  "月",
+  "火",
+  "水",
+  "木",
+  "金",
+  "土",
+  "【日報】${} ${}",
+  "ノート:\n${}",
+  "ノート: ${}",
+  "終えたタスク: ${}",
+  "作ったメモ: ${}",
+  "進行中: ${} 件",
+  "明日の予定: ${}",
+  "- なし",
+  "## ノート",
+  "## 明日の予定",
+  "## 完了",
+  "## メモ",
+  "## 統計",
+  "- 完了: ${}",
+  "- 進行中: ${}",
+  "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\"><title>日誌_${}</title><style>${}</style></head><body>${}</body></html>"
  ],
  "src/lib/estimate.ts": [
   "時間",
@@ -72,6 +89,22 @@
   "[調べもの] ",
   "## 知りたいこと\n\n\n## わかったこと\n\n\n## 参考にしたもの\n"
  ],
+ "src/lib/journalMembers.ts": [
+  "重複",
+  "予定なし"
+ ],
+ "src/lib/journalNotes.ts": [
+  "## 明日の予定"
+ ],
+ "src/lib/labelCategory.ts": [
+  "種別",
+  "状態",
+  "優先",
+  "セクション",
+  "見積",
+  "分野",
+  "そのほか"
+ ],
  "src/lib/releases.ts": [
   "新しい機能",
   "直した不具合",
@@ -88,6 +121,9 @@
  "src/lib/sprint.ts": [
   "${}\n開始: ${}",
   "開始: ${}"
+ ],
+ "src/lib/workChoice.ts": [
+  "${} の作業中"
  ],
  "src/lib/workflowTemplates.ts": [
   "# ${}: ${}（Life Manager のひな形）\nname: ${}\n\non:\n  push:               # プッシュしたとき\n  pull_request:       # プルリクを出したときやコミットを足したとき\n  workflow_dispatch:  # 手で動かすとき（Life Manager の「▶ 手で実行」）\n\n# 同じブランチに続けてプッシュしたら、前の実行は止める（非公開のリポジトリで無料の時間を節約するため）\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: true\n",

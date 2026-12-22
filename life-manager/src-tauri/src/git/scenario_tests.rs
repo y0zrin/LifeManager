@@ -14,7 +14,7 @@ static ISOLATE: Once = Once::new();
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 /// 利用者の git の設定を読まないようにする（空の設定ファイルを「全体の設定」にし、システムの設定は読まない）
-pub(super) fn isolate_git_config() {
+pub(crate) fn isolate_git_config() {
     ISOLATE.call_once(|| {
         let dir = std::env::temp_dir().join(format!("lm-git-config-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
@@ -27,12 +27,12 @@ pub(super) fn isolate_git_config() {
 }
 
 /// テストごとの使い捨てフォルダ（終わったら消す）
-struct Sandbox {
+pub(crate) struct Sandbox {
     root: PathBuf,
 }
 
 impl Sandbox {
-    fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         isolate_git_config();
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let root = std::env::temp_dir().join(format!("lm-git-{}-{}-{}", name, std::process::id(), n));
@@ -41,7 +41,7 @@ impl Sandbox {
         Sandbox { root }
     }
 
-    fn dir(&self, name: &str) -> PathBuf {
+    pub fn dir(&self, name: &str) -> PathBuf {
         self.root.join(name)
     }
 }
@@ -52,20 +52,20 @@ impl Drop for Sandbox {
     }
 }
 
-fn block<T>(f: impl std::future::Future<Output = T>) -> T {
+pub(crate) fn block<T>(f: impl std::future::Future<Output = T>) -> T {
     tauri::async_runtime::block_on(f)
 }
 
-fn s(p: &Path) -> String {
+pub(crate) fn s(p: &Path) -> String {
     p.to_string_lossy().to_string()
 }
 
 /// 準備用に git を直接呼ぶ（失敗したらテストを止める）
-fn git(dir: &Path, args: &[&str]) -> String {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     run(dir, args).unwrap_or_else(|e| panic!("{}", e)).output
 }
 
-fn write(dir: &Path, file: &str, content: &str) {
+pub(crate) fn write(dir: &Path, file: &str, content: &str) {
     let path = dir.join(file);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).unwrap();
@@ -73,7 +73,7 @@ fn write(dir: &Path, file: &str, content: &str) {
     fs::write(path, content).unwrap();
 }
 
-fn read(dir: &Path, file: &str) -> String {
+pub(crate) fn read(dir: &Path, file: &str) -> String {
     fs::read_to_string(dir.join(file)).unwrap()
 }
 
@@ -84,14 +84,14 @@ fn configure(dir: &Path, name: &str) {
     git(dir, &["config", "core.autocrlf", "false"]);
 }
 
-fn init_repo(dir: &Path) {
+pub(crate) fn init_repo(dir: &Path) {
     fs::create_dir_all(dir).unwrap();
     git(dir, &["init", "-q", "-b", "main"]);
     configure(dir, "Aoki");
 }
 
 /// 画面から呼ぶのと同じコマンドで、ステージしてコミットする
-fn commit_all(dir: &Path, message: &str) {
+pub(crate) fn commit_all(dir: &Path, message: &str) {
     block(git_stage(s(dir), vec![".".into()])).unwrap();
     block(git_commit(s(dir), vec![message.into()], false, false)).unwrap();
 }
@@ -105,13 +105,13 @@ fn head(dir: &Path) -> String {
 }
 
 /// GitHub の代わりの空リポジトリと、A さん・B さんの作業フォルダ（どちらも main に最初のコミットがある）
-struct Team {
+pub(crate) struct Team {
     _sb: Sandbox,
-    a: PathBuf,
-    b: PathBuf,
+    pub a: PathBuf,
+    pub b: PathBuf,
 }
 
-fn team(name: &str) -> Team {
+pub(crate) fn team(name: &str) -> Team {
     let sb = Sandbox::new(name);
     let remote = sb.dir("remote.git");
     fs::create_dir_all(&remote).unwrap();
@@ -376,6 +376,39 @@ fn merge_conflict_is_reported_and_can_be_aborted_or_resolved() {
     assert_eq!(git(&t.a, &["log", "-1", "--format=%P"]).split_whitespace().count(), 2);
 }
 
+// 6-9 #369: git pull でぶつかると、競合の印の名前は 40 けたの番号になる。取り込む側が上流なら、状態に上流の名前を入れる
+#[test]
+fn pull_conflict_names_the_upstream_but_a_branch_merge_does_not() {
+    let t = team("pull-conflict-name");
+    write(&t.a, "shared.txt", "一行目\nA が変えた\n三行目\n");
+    commit_all(&t.a, "A が 2 行目を変える");
+    block(git_push(s(&t.a))).unwrap();
+    write(&t.b, "shared.txt", "一行目\nB が変えた\n三行目\n");
+    commit_all(&t.b, "B が 2 行目を変える");
+
+    assert!(block(git_pull(s(&t.b))).is_err());
+    let st = status(&t.b);
+    assert!(st.conflicted);
+    assert_eq!(st.operation.as_deref(), Some("merge"));
+    assert_eq!(st.merge_from.as_deref(), Some("origin/main"));
+    // 6-14 #389: git が用意したマージの文（MERGE_MSG の 1 行目）も入る
+    assert!(st.merge_message.as_deref().is_some_and(|m| m.starts_with("Merge branch 'main'")), "{:?}", st.merge_message);
+    // 印の名前は 40 けたの番号のまま（画面が名前に読み替える）
+    let marker = read(&t.b, "shared.txt").lines().find(|l| l.starts_with(">>>>>>> ")).unwrap().to_string();
+    assert_eq!(marker.trim_start_matches(">>>>>>> ").len(), 40, "{}", marker);
+    block(git_abort(s(&t.b), "merge".into())).unwrap();
+    assert_eq!(status(&t.b).merge_from, None);
+    assert_eq!(status(&t.b).merge_message, None);
+
+    // ブランチを取り込んでぶつかったときは、印にブランチの名前があるので入れない
+    diverge_on_line_two(&t.a);
+    assert!(block(git_merge(s(&t.a), "feature".into())).is_err());
+    let st = status(&t.a);
+    assert_eq!(st.operation.as_deref(), Some("merge"));
+    assert_eq!(st.merge_from, None);
+    assert_eq!(st.merge_message.as_deref(), Some("Merge branch 'feature'"));
+}
+
 #[test]
 fn modify_delete_conflict_is_reported() {
     let t = team("modify-delete");
@@ -488,6 +521,99 @@ fn stash_push_pop_drop_and_conflict_keeps_the_entry() {
     block(git_stash_drop(s(&t.a), 0)).unwrap();
     assert!(list_stashes(&t.a).unwrap().is_empty());
     assert!(!status(&t.a).conflicted);
+}
+
+/// プルが「この PC の変更が上書きされる」で止まる → 退避してからプル → 戻すとぶつかる（4-47 #351。UT-77）
+#[test]
+fn pull_stopped_by_local_changes_then_stash_pull_pop_conflicts() {
+    let t = team("pullstop");
+    // A が送った 2 行目の変更と、B のまだコミットしていない 2 行目の変更
+    write(&t.a, "shared.txt", "一行目\nA が送った\n三行目\n");
+    commit_all(&t.a, "2 行目を変える");
+    git(&t.a, &["push", "-q"]);
+    write(&t.b, "shared.txt", "一行目\nB の作業中\n三行目\n");
+
+    let err = block(git_pull(s(&t.b))).unwrap_err();
+    assert!(err.contains("Your local changes to the following files would be overwritten by merge:"), "{}", err);
+    assert!(err.lines().any(|l| l.starts_with(char::is_whitespace) && l.trim() == "shared.txt"), "{}", err);
+
+    block(git_stash_push(s(&t.b), "プルの前の変更".into())).unwrap();
+    block(git_pull(s(&t.b))).unwrap();
+    assert_eq!(read(&t.b, "shared.txt"), "一行目\nA が送った\n三行目\n");
+    let pop = block(git_stash_pop(s(&t.b), 0)).unwrap_err();
+    assert!(pop.contains("CONFLICT"), "{}", pop);
+    let st = status(&t.b);
+    assert!(st.conflicted);
+    assert!(st.operation.is_none(), "{:?}", st.operation);
+    assert!(st.files.iter().any(|f| f.path == "shared.txt" && f.unstaged == "U"), "{:?}", st.files.iter().map(|f| (&f.path, &f.staged, &f.unstaged)).collect::<Vec<_>>());
+    let list = list_stashes(&t.b).unwrap();
+    assert_eq!(list.len(), 1, "ぶつかったら退避は残る");
+    assert!(list[0].message.ends_with(": プルの前の変更"), "{}", list[0].message);
+
+    // 直してステージしたら、退避を消せる
+    write(&t.b, "shared.txt", "一行目\nA が送った・B の作業中\n三行目\n");
+    block(git_stage(s(&t.b), vec!["shared.txt".into()])).unwrap();
+    assert!(!status(&t.b).conflicted);
+    block(git_stash_drop(s(&t.b), 0)).unwrap();
+    assert!(list_stashes(&t.b).unwrap().is_empty());
+}
+
+/// まだ追加していないファイルが、GitHub の側で足されたファイルと同じ名前のときも、プルは止まる（4-47 #351。UT-77）
+#[test]
+fn pull_stopped_by_untracked_file_then_stash_pull_pop_keeps_the_entry() {
+    let t = team("pullstop-untracked");
+    write(&t.a, "stage.csv", "slime,120,400\n");
+    commit_all(&t.a, "ステージを足す");
+    git(&t.a, &["push", "-q"]);
+    write(&t.b, "stage.csv", "bat,80,300\n");
+
+    let err = block(git_pull(s(&t.b))).unwrap_err();
+    assert!(err.contains("The following untracked working tree files would be overwritten by merge:"), "{}", err);
+    assert!(err.lines().any(|l| l.starts_with(char::is_whitespace) && l.trim() == "stage.csv"), "{}", err);
+
+    block(git_stash_push(s(&t.b), "プルの前の変更".into())).unwrap();
+    block(git_pull(s(&t.b))).unwrap();
+    assert_eq!(read(&t.b, "stage.csv"), "slime,120,400\n");
+    // 同じ名前のファイルがもうあるので、退避は戻せない（git は退避を残す）
+    let pop = block(git_stash_pop(s(&t.b), 0)).unwrap_err();
+    assert!(!pop.contains("CONFLICT"), "{}", pop);
+    assert_eq!(list_stashes(&t.b).unwrap().len(), 1, "{}", pop);
+    assert_eq!(read(&t.b, "stage.csv"), "slime,120,400\n");
+}
+
+// 作業をするの札（4-46 #350）: 日本語の名前のブランチを離れるときに「ブランチ の作業中」で退避し、
+// 戻ったときに、その退避を見つけて戻す。画面は %gs が「On ブランチ: 印」とそのまま一致するもので探す
+#[test]
+fn work_chip_stash_is_found_by_its_exact_message_and_popped_on_return() {
+    let t = team("work-chip");
+    let jump = "プレイヤーのジャンプを作る";
+    let sound = "ジャンプの効果音";
+    block(git_switch(s(&t.a), jump.into(), true, None)).unwrap();
+    write(&t.a, "shared.txt", "一行目\nジャンプを高く\n三行目\n");
+    write(&t.a, "jump.wav", "音\n");
+
+    // 離れる: 退避してから、ほかの作業のブランチを作る
+    let mark = format!("{} の作業中", jump);
+    block(git_stash_push(s(&t.a), mark.clone())).unwrap();
+    block(git_switch(s(&t.a), sound.into(), true, Some("main".into()))).unwrap();
+    // 4-47 の退避（プルの前の変更）も、同じブランチにある
+    write(&t.a, "sound.txt", "効果音\n");
+    block(git_stash_push(s(&t.a), "プルの前の変更".into())).unwrap();
+    let stashes = list_stashes(&t.a).unwrap();
+    let want = format!("On {}: {}", jump, mark);
+    let found: Vec<_> = stashes.iter().filter(|e| e.message == want).collect();
+    assert_eq!(found.len(), 1, "{:?}", stashes.iter().map(|e| &e.message).collect::<Vec<_>>());
+    assert!(stashes.iter().any(|e| e.message == format!("On {}: プルの前の変更", sound)));
+
+    // 戻る: 切り替えてから、見つけた番号の退避を戻す
+    block(git_switch(s(&t.a), jump.into(), false, None)).unwrap();
+    let index = list_stashes(&t.a).unwrap().iter().find(|e| e.message == want).unwrap().index;
+    block(git_stash_pop(s(&t.a), index)).unwrap();
+    assert_eq!(read(&t.a, "shared.txt"), "一行目\nジャンプを高く\n三行目\n");
+    assert_eq!(read(&t.a, "jump.wav"), "音\n");
+    let left = list_stashes(&t.a).unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].message, format!("On {}: プルの前の変更", sound));
 }
 
 // ---------------------------------------------------------------- ブランチ・タグ・取り消し
@@ -670,6 +796,19 @@ fn folder_check_matches_the_github_project() {
     assert!(!check_folder(&t.a, "someone", "LifeManager").matches_project);
     let sb = Sandbox::new("not-repo");
     assert!(!check_folder(&sb.root, "y0zrin", "LifeManager").is_repo);
+}
+
+// UT-26: owner が _local なら origin がなくても通る。git でないフォルダは通らない（4-8 #162）
+#[test]
+fn folder_check_passes_local_projects_without_origin() {
+    let t = team("folder-local");
+    git(&t.a, &["remote", "remove", "origin"]);
+    let c = check_folder(&t.a, "_local", "action-game");
+    assert!(c.is_repo && c.matches_project && c.remote_url.is_none());
+    assert!(!check_folder(&t.a, "y0zrin", "LifeManager").matches_project);
+    let sb = Sandbox::new("not-repo-local");
+    let c = check_folder(&sb.root, "_local", "action-game");
+    assert!(!c.is_repo && !c.matches_project);
 }
 
 #[test]
@@ -870,4 +1009,42 @@ fn gitignore_can_be_read_and_saved() {
     assert_eq!(block(git_gitignore_read(s(&dir))).unwrap().text, "a\n");
     block(git_gitignore_write(s(&dir), "a\nb\n".into())).unwrap();
     assert_eq!(read(&dir, ".gitignore"), "a\r\nb\r\n");
+}
+
+#[test]
+fn a_folder_without_commits_gets_an_empty_first_commit_and_can_start_work() {
+    // git init したばかり（コミットがない）のフォルダ。ステージしたファイルと、まだ記録していないファイルがある（6-5 #359）
+    let sb = Sandbox::new("first-commit");
+    let dir = sb.dir("w");
+    init_repo(&dir);
+    write(&dir, "a.txt", "a\n");
+    write(&dir, "b.txt", "b\n");
+    block(git_stage(s(&dir), vec!["a.txt".into()])).unwrap();
+    assert_eq!(status(&dir).head, "");
+    // ブランチはコミットから作るので、コミットがないと作れない
+    assert!(block(git_switch(s(&dir), "work".into(), true, Some("main".into()))).is_err());
+
+    let r = block(git_first_commit(s(&dir), "最初のコミット".into())).unwrap();
+    assert_eq!(r.command, "git commit --allow-empty --only -m 最初のコミット");
+    assert_eq!(git(&dir, &["log", "--format=%s"]).trim(), "最初のコミット");
+    // 最初のコミットは空。ステージしたものはステージしたまま、記録していないものはそのまま
+    assert_eq!(git(&dir, &["ls-tree", "-r", "--name-only", "HEAD"]).trim(), "");
+    let st = status(&dir);
+    assert_eq!(st.branch, "main");
+    assert!(st.files.iter().any(|f| f.path == "a.txt" && f.staged == "A"), "{:?}", st.files);
+    assert!(st.files.iter().any(|f| f.path == "b.txt" && f.unstaged == "?"), "{:?}", st.files);
+
+    // もうコミットがあれば何もしない
+    let again = block(git_first_commit(s(&dir), "最初のコミット".into())).unwrap();
+    assert!(again.command.is_empty());
+    assert_eq!(git(&dir, &["rev-list", "--count", "HEAD"]).trim(), "1");
+    assert!(block(git_first_commit(s(&dir), "  ".into())).is_err());
+
+    // main から作業のブランチを作って、あとで main に戻ってマージできる
+    block(git_switch(s(&dir), "work".into(), true, Some("main".into()))).unwrap();
+    assert_eq!(status(&dir).branch, "work");
+    block(git_commit(s(&dir), vec!["a を足す".into()], false, false)).unwrap();
+    block(git_switch(s(&dir), "main".into(), false, None)).unwrap();
+    git(&dir, &["merge", "--no-edit", "work"]);
+    assert_eq!(git(&dir, &["log", "--format=%s"]).trim(), "a を足す\n最初のコミット");
 }

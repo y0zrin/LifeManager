@@ -1,5 +1,7 @@
 import type { GanttTask, GanttViewConfig, GanttBarColors } from "./ganttTypes";
+import { arrowProgress, revealFraction, type RevealState } from "./ganttReveal";
 import { arrowKey, type ArrowPlan } from "./ganttArrows";
+import { barPart } from "./ganttDrag";
 import { DEFAULT_BAR_COLORS } from "./ganttTypes";
 import { tr } from "./i18n";
 
@@ -140,6 +142,27 @@ export function routeDependency(o: {
   return { points: [[fromX, fromY], [x1, fromY], [x1, gutterY], [x2, gutterY], [x2, toY], [toX, toY]], head: "right" };
 }
 
+/** 折れ線の頭から、全体の長さの f（0〜1）までの分（矢印を経路に沿って伸ばすため。#304） */
+export function polylinePrefix(points: [number, number][], f: number): [number, number][] {
+  if (f >= 1 || points.length < 2) return points;
+  const lens = points.slice(1).map((q, k) => Math.hypot(q[0] - points[k][0], q[1] - points[k][1]));
+  let left = Math.max(0, f) * lens.reduce((a, b) => a + b, 0);
+  const out: [number, number][] = [points[0]];
+  for (let k = 0; k < lens.length; k++) {
+    const [px, py] = points[k];
+    const [qx, qy] = points[k + 1];
+    if (left > lens[k]) {
+      out.push(points[k + 1]);
+      left -= lens[k];
+      continue;
+    }
+    const t = lens[k] === 0 ? 0 : left / lens[k];
+    out.push([px + (qx - px) * t, py + (qy - py) * t]);
+    break;
+  }
+  return out;
+}
+
 /** 折れ線を、角を丸めて引く */
 function strokeRounded(ctx: CanvasRenderingContext2D, points: [number, number][], radius: number) {
   ctx.beginPath();
@@ -160,6 +183,14 @@ function strokeRounded(ctx: CanvasRenderingContext2D, points: [number, number][]
 export function dateToDays(dateStr: string): number {
   const [y, m, d] = dateStr.split("-").map(Number);
   return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+}
+
+/** 描いた帯の右端（x2 は終わりの日の右）。期限を過ぎた帯は、赤い延長と、外に出る「+3d」の字まで。仮の帯と閉じた帯は延長を描かない */
+export function barReach(task: GanttTask, x2: number, pixelsPerDay: number, todayDays: number): number {
+  const late = task.tentative || task.state === "closed" ? 0 : todayDays - dateToDays(task.endDate!);
+  if (late <= 0) return x2;
+  const w = late * pixelsPerDay;
+  return x2 + w + (w > 25 ? 0 : 26);
 }
 
 function formatDate(dateStr: string): string {
@@ -273,6 +304,8 @@ export class GanttRenderer {
     arrowPlan: ArrowPlan | null = null,
     /** 矢印は選んだタスク（focus）に出入りするものだけ（スマホと同じ。選んでいなければ出さない） */
     onlyFocused = false,
+    /** 帯が伸びて出る動き（#215・#304）。見えた帯の伸びはじめる時刻と、今の時刻。矢印は、先行が伸びきって後続が伸びはじめてから */
+    reveal: { state: RevealState; now: number } | null = null,
   ): EdgeExit[] {
     const ctx = this.ctx;
     ctx.save();
@@ -283,8 +316,8 @@ export class GanttRenderer {
     this.drawDeadline(config, scrollX, canvasHeight);
     // 乗せたタスクの先行・後続（帯に印を付け、ほかを薄くする）
     const rel = focus === null ? null : relatedOf(tasks, focus);
-    this.drawBars(tasks, config, scrollX, scrollY, canvasWidth, startRow, endRow, criticalPath, barColors ?? DEFAULT_BAR_COLORS, showCPLabel ?? false, rel);
-    const exits = this.drawDependencyArrows(tasks, config, scrollX, scrollY, startRow, endRow, canvasWidth, canvasHeight, focus, arrowPlan, onlyFocused);
+    this.drawBars(tasks, config, scrollX, scrollY, canvasWidth, startRow, endRow, criticalPath, barColors ?? DEFAULT_BAR_COLORS, showCPLabel ?? false, rel, reveal);
+    const exits = this.drawDependencyArrows(tasks, config, scrollX, scrollY, startRow, endRow, canvasWidth, canvasHeight, focus, arrowPlan, onlyFocused, reveal);
     this.drawHeader(config, scrollX, canvasWidth);
 
     ctx.restore();
@@ -294,6 +327,26 @@ export class GanttRenderer {
   dateToX(dateStr: string, config: GanttViewConfig, scrollX: number): number {
     const days = dateToDays(dateStr) - dateToDays(config.startDate);
     return days * config.pixelsPerDay - scrollX;
+  }
+
+  /** 画面に見えている帯のタスク（行が見出しの下の見えるところにかかり、横は帯の左の端〜描いた右の端が画面にかかる）。帯が伸びて出る動きに使う（#304） */
+  visibleTasks(tasks: GanttTask[], config: GanttViewConfig, scrollX: number, scrollY: number, canvasWidth: number, canvasHeight: number, startRow: number, endRow: number): GanttTask[] {
+    const barHeight = config.rowHeight * 0.6;
+    const barMargin = (config.rowHeight - barHeight) / 2;
+    const now = new Date();
+    const todayDays = dateToDays(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`);
+    const out: GanttTask[] = [];
+    for (let i = startRow; i < endRow && i < tasks.length; i++) {
+      const t = tasks[i];
+      if (!t.startDate || !t.endDate) continue;
+      const y = this.rowToY(i, config, scrollY) + barMargin;
+      if (y + barHeight <= config.headerHeight || y >= canvasHeight) continue;
+      const x1 = this.dateToX(t.startDate, config, scrollX);
+      const x2 = this.dateToX(t.endDate, config, scrollX) + config.pixelsPerDay;
+      if (barReach(t, x2, config.pixelsPerDay, todayDays) <= 0 || x1 >= canvasWidth) continue;
+      out.push(t);
+    }
+    return out;
   }
 
   rowToY(rowIndex: number, config: GanttViewConfig, scrollY: number): number {
@@ -502,12 +555,14 @@ export class GanttRenderer {
     barColors: GanttBarColors = DEFAULT_BAR_COLORS,
     showCPLabel: boolean = false,
     rel: Related | null = null,
+    reveal: { state: RevealState; now: number } | null = null,
   ) {
     const ctx = this.ctx;
     const barHeight = config.rowHeight * 0.6;
     const barMargin = (config.rowHeight - barHeight) / 2;
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const todayDays = dateToDays(todayStr);
 
     for (let i = startRow; i < endRow && i < tasks.length; i++) {
       const task = tasks[i];
@@ -517,13 +572,23 @@ export class GanttRenderer {
       const x2 = this.dateToX(task.endDate, config, scrollX) + config.pixelsPerDay;
       const y = this.rowToY(i, config, scrollY) + barMargin;
       const barWidth = x2 - x1;
+      // 描いた帯の右端（期限を過ぎた帯は、赤い延長と「+3d」の字まで）
+      const reach = barReach(task, x2, config.pixelsPerDay, todayDays);
 
-      // Skip if off screen
-      if (x2 < 0 || x1 > canvasWidth) continue;
+      // 画面の外なら飛ばす。予定の分が左の外でも、赤い延長が入っていれば描く（#303）
+      if (reach < 0 || x1 > canvasWidth) continue;
 
       // タスクに乗せているときは、乗せたタスクと先行・後続のほかを薄くし、乗せたタスクと相手に枠を付ける
       const mark = rel === null ? null : task.issueNumber === rel.focus ? this.colors.textPrimary : rel.preds.has(task.issueNumber) ? this.colors.ganttPred : rel.succs.has(task.issueNumber) ? this.colors.ganttSucc : null;
+      // 伸びて出ている途中なら、伸びた所までだけ描く（#215）。期限を過ぎた赤い延長も一緒に伸ばす（予定の分だけを伸ばすと、延長が最後にぱっと出る。#301）
+      const shown = reveal === null ? 1 : revealFraction(reveal.state, task.issueNumber, reveal.now);
+      if (shown <= 0) continue;
       ctx.save();
+      if (shown < 1) {
+        ctx.beginPath();
+        ctx.rect(x1 - 3, y - 14, (reach - x1) * shown + 3, barHeight + 18);
+        ctx.clip();
+      }
       if (rel !== null && mark === null) ctx.globalAlpha = 0.4;
       this.drawOneBar(task, config, scrollX, x1, x2, y, barHeight, barWidth, todayStr, criticalPath, barColors, showCPLabel);
       ctx.restore();
@@ -621,7 +686,8 @@ export class GanttRenderer {
         ctx.font = "bold 9px sans-serif";
         ctx.textAlign = "left";
         if (delayWidth > 25) {
-          ctx.fillText(`+${delayDays}d`, delayX + 3, y + barHeight / 2 + 3);
+          // 延長の左の端が画面の外なら、字を画面の左の端に寄せる（延長の右の端からはみ出さないところまで。#303）
+          ctx.fillText(`+${delayDays}d`, Math.min(Math.max(delayX, 0), delayX + delayWidth - 25) + 3, y + barHeight / 2 + 3);
         } else {
           ctx.textAlign = "left";
           ctx.fillStyle = barColors.blocked;
@@ -655,6 +721,7 @@ export class GanttRenderer {
     focus: number | null,
     plan: ArrowPlan | null,
     onlyFocused: boolean,
+    reveal: { state: RevealState; now: number } | null,
   ): EdgeExit[] {
     const ctx = this.ctx;
     const taskIndex = new Map<number, number>();
@@ -668,13 +735,7 @@ export class GanttRenderer {
     // 見えている帯の右端（期限を過ぎた帯は、赤い延長と、外に出る「+3d」の字まで）
     const now = new Date();
     const todayDays = dateToDays(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`);
-    const visibleEnd = (t: GanttTask) => {
-      const x = this.dateToX(t.endDate!, config, scrollX) + config.pixelsPerDay;
-      const late = t.state === "closed" ? 0 : todayDays - dateToDays(t.endDate!);
-      if (late <= 0) return x;
-      const w = late * config.pixelsPerDay;
-      return x + w + (w > 25 ? 0 : 26);
-    };
+    const visibleEnd = (t: GanttTask) => barReach(t, this.dateToX(t.endDate!, config, scrollX) + config.pixelsPerDay, config.pixelsPerDay, todayDays);
     // 行ごとの帯の左右（あいだの行の帯にかからない縦の道を探すため）
     const spans = tasks.map((t) => (t.startDate && t.endDate ? [this.dateToX(t.startDate, config, scrollX), visibleEnd(t)] : null));
 
@@ -693,6 +754,8 @@ export class GanttRenderer {
       partner: number;
       /** 頭の分を手前で止める前の道すじ（画面の端から出るところを求める） */
       route: [number, number][];
+      /** 経路に沿ってどこまで伸びているか（0〜1。帯が伸びて出る動き。#304） */
+      grow: number;
     }[] = [];
     for (let i = 0; i < tasks.length; i++) {
       const task = tasks[i];
@@ -707,6 +770,9 @@ export class GanttRenderer {
         const key = arrowKey(depNum, task.issueNumber);
         const focused = focus !== null && (depNum === focus || task.issueNumber === focus);
         if (onlyFocused && !focused) continue;
+        // 帯が伸びて出ている途中は、先行が伸びきって後続が伸びはじめてから、経路に沿って伸ばす（#304）
+        const grow = reveal === null ? 1 : arrowProgress(reveal.state, depNum, task.issueNumber, reveal.now);
+        if (grow <= 0) continue;
         // 余計な矢印（ほかの矢印で、もう順番が決まっている）は、そのタスクに乗せたときだけ描く
         if (plan?.redundant.has(key) && !focused) continue;
 
@@ -761,6 +827,7 @@ export class GanttRenderer {
           redundant: plan?.redundant.has(key) ?? false,
           partner: kind === "pred" ? depNum : task.issueNumber,
           route: points,
+          grow,
         });
       }
     }
@@ -786,7 +853,9 @@ export class GanttRenderer {
     ctx.strokeStyle = this.colors.bgPrimary;
     ctx.globalAlpha = 0.75;
     ctx.lineWidth = 4.5;
-    for (const a of arrows) strokeRounded(ctx, a.points, 5);
+    // 伸びている途中の矢印は、伸びたところまで（頭は伸びきってから）
+    const lineOf = (a: (typeof arrows)[number]) => (a.grow < 1 ? polylinePrefix(a.points, a.grow) : a.points);
+    for (const a of arrows) strokeRounded(ctx, lineOf(a), 5);
 
     // 線と頭。タスクに乗っているときは、そのタスクに出入りする矢印を濃く・太くし、ほかは薄く（どれとどれがつながっているか追えるように）
     const draw = (a: (typeof arrows)[number]) => {
@@ -797,8 +866,9 @@ export class GanttRenderer {
       ctx.lineWidth = a.focused ? 2.25 : 1.5;
       if (a.broken) ctx.setLineDash([4, 3]);
       else if (a.redundant) ctx.setLineDash([6, 4]);
-      strokeRounded(ctx, a.points, 5);
+      strokeRounded(ctx, lineOf(a), 5);
       ctx.setLineDash([]);
+      if (a.grow < 1) return;
       const [x, y] = a.tip;
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -832,7 +902,7 @@ export class GanttRenderer {
     };
     if (!barShown(focus)) return exits;
     for (const a of arrows) {
-      if (a.kind === null || barShown(a.partner)) continue;
+      if (a.kind === null || a.grow < 1 || barShown(a.partner)) continue;
       // 乗せたタスクの側から、相手のほうへたどり、画面の外へ出るところ
       const pts = a.kind === "succ" ? a.route : [...a.route].reverse();
       for (let k = 0; k + 1 < pts.length; k++) {
@@ -889,7 +959,6 @@ export class GanttRenderer {
     // ヘッダー領域はスキップ
     if (canvasY < config.headerHeight) return null;
 
-    const EDGE = 6;
     const rowIndex = Math.floor((canvasY - config.headerHeight + scrollY) / config.rowHeight);
     if (rowIndex < 0 || rowIndex >= tasks.length) return null;
 
@@ -907,9 +976,7 @@ export class GanttRenderer {
 
     if (canvasX < x1 || canvasX > x2) return null;
 
-    if (canvasX <= x1 + EDGE) return { taskIndex: rowIndex, part: "resize-start" };
-    if (canvasX >= x2 - EDGE) return { taskIndex: rowIndex, part: "resize-end" };
-    return { taskIndex: rowIndex, part: "move" };
+    return { taskIndex: rowIndex, part: barPart(canvasX, x1, x2) };
   }
 
   /** ピクセルX座標を日付文字列に変換 */

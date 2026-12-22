@@ -133,22 +133,75 @@ pub fn same_json(a: &str, b: &str) -> bool {
     }
 }
 
-/// 一覧（JSON の配列）を、足したもの・外したものだけ当ててまとめる（リマインダー・保存した見方。どちらの変更も残る）
+/// 一覧（JSON の配列）を、足したもの・外したものだけ当ててまとめる（どちらの変更も残る）。
+/// 名前のあるもの（ルーチン・通知・見方）を両方で書き換えていたら、local のほうにする（同じ名前のものを 2 つにしない。7-43）
 pub fn merge_lists(base: &str, local: &str, remote: &str) -> Option<String> {
     let parse = |s: &str| serde_json::from_str::<Vec<Value>>(s).ok();
     let (base, local, remote) = (parse(base)?, parse(local)?, parse(remote)?);
     let mut merged: Vec<Value> = remote.into_iter().filter(|r| !(base.contains(r) && !local.contains(r))).collect();
     for added in local.iter().filter(|l| !base.contains(l)) {
-        if !merged.contains(added) {
-            merged.push(added.clone());
+        if merged.contains(added) {
+            continue;
+        }
+        let same = |x: &Value| x["name"].is_string() && x["name"] == added["name"];
+        match merged.iter_mut().find(|m| same(m) && !base.contains(m) && base.iter().any(same)) {
+            Some(theirs) => *theirs = added.clone(),
+            None => merged.push(added.clone()),
         }
     }
     serde_json::to_string(&merged).ok()
 }
 
+/// 保存する一覧に、画面が読んだあとでコマンドやほかの人が変えた分を当てはめる（7-40 #508）。
+/// base は画面が読んだときの一覧（None なら当てはめない）、content は今のファイル
+pub fn keep_others(kind: &Kind, content: Option<&str>, base: Option<&str>, json: &str) -> Result<String, String> {
+    let Some(base) = base else { return Ok(json.to_string()) };
+    // 書いて読み直した形にそろえて比べる（画面で作ったばかりのものは、省いた項目の書き方が違う）
+    let form = |s: &str| write_part(kind, None, s).and_then(|yaml| read_part(kind, Some(&yaml)));
+    // 今のファイルが壊れていれば、これまでどおり書き直す
+    let Ok(now) = read_part(kind, content) else { return Ok(json.to_string()) };
+    let base = form(base)?;
+    if same_json(&base, &now) {
+        return Ok(json.to_string());
+    }
+    Ok(merge_lists(&base, &form(json)?, &now).unwrap_or_else(|| json.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // UT-162: アプリを開いているあいだにコマンドが足したルーチンは、アプリで保存しても残る（7-40）
+    #[test]
+    fn saving_a_list_keeps_what_others_changed() {
+        let routines = kind("routines").unwrap();
+        let one = |name: &str, more: &str| format!(r#"{{"name":"{}","schedule":{{"frequency":"daily","time":"09:00"{}}},"issue":{{"title":"{}","labels":[]}}}}"#, name, more, name);
+        let list = |all: &[&String]| format!("[{}]", all.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(","));
+        let file = |json: &str| write_part(routines, None, json).unwrap();
+        let names = |json: &str| serde_json::from_str::<Vec<Value>>(json).unwrap().iter().map(|r| r["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let (a, b, cli) = (one("a", ""), one("b", ""), one("cli", ""));
+        // 画面は [a] を読んだ。そのあとコマンドが cli を足した
+        let now = file(&list(&[&a, &cli]));
+        assert_eq!(names(&keep_others(routines, Some(&now), Some(&list(&[&a])), &list(&[&a, &b])).unwrap()), ["a", "cli", "b"]);
+        // a を外す・a を書き換える
+        assert_eq!(names(&keep_others(routines, Some(&now), Some(&list(&[&a])), "[]").unwrap()), ["cli"]);
+        let later = one("a", r#","days":["mon"]"#);
+        let changed = keep_others(routines, Some(&now), Some(&list(&[&a])), &list(&[&later])).unwrap();
+        assert!(names(&changed) == ["cli", "a"] && changed.contains("mon"));
+        // 両方で同じ a を書き換えていたら、保存するほうの 1 つにする（7-43）
+        let theirs = file(&list(&[&one("a", r#","days":["fri"]"#), &cli]));
+        let both = keep_others(routines, Some(&theirs), Some(&list(&[&a])), &list(&[&later])).unwrap();
+        assert!(names(&both) == ["a", "cli"] && both.contains("mon") && !both.contains("fri"), "{}", both);
+        // だれも変えていなければ、並びもそのまま。base がなければ、全部を書き直す
+        assert_eq!(names(&keep_others(routines, Some(&file(&list(&[&a, &b]))), Some(&list(&[&a, &b])), &list(&[&b, &a])).unwrap()), ["b", "a"]);
+        assert_eq!(names(&keep_others(routines, Some(&now), None, &list(&[&b])).unwrap()), ["b"]);
+        // 画面で作ったばかりのもの（null の項目がある）も、同じものだと分かる
+        let fresh = one("a", r#","days":null,"start_date":null"#);
+        assert_eq!(names(&keep_others(routines, Some(&now), Some(&list(&[&fresh])), "[]").unwrap()), ["cli"]);
+        // ファイルがない・壊れている
+        assert_eq!(names(&keep_others(routines, None, Some("[]"), &list(&[&a])).unwrap()), ["a"]);
+        assert_eq!(names(&keep_others(routines, Some("routines: ["), Some("[]"), &list(&[&a])).unwrap()), ["a"]);
+    }
 
     #[test]
     fn changing_schedules_keeps_event_settings_in_the_same_file() {

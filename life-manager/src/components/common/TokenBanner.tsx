@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { checkToken, expiryOf, EXPIRY_WARN_DAYS } from "../../lib/auth";
 import { THIS_DEVICE } from "../../lib/platform";
+import { isLocalProject } from "../../lib/project";
 import { tr, jaOf } from "../../lib/i18n";
 
 interface TokenBannerProps {
@@ -17,7 +18,8 @@ export function TokenBanner({ owner, repo, onOpenSettings }: TokenBannerProps) {
   useEffect(() => {
     setText(null);
     setClosed(false);
-    if (!owner || !repo) return;
+    // ローカルのプロジェクトはトークンを使わない（GitHub でログインしていなくても使える。4-7 #161 の残り・4-9 #163 で見つけた）
+    if (!owner || !repo || isLocalProject(owner)) return;
     let alive = true;
     checkToken({ owner, repo, repos: [] })
       .then((report) => {

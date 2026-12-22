@@ -10,6 +10,14 @@ export interface IssueTemplate {
   body: string;
 }
 
+/**
+ * 作る欄のラベルの初めの値。開いたとき・テンプレートを外したとき・作ったあとの片付けで同じにする
+ * （作ったあとに空へ戻していたので、続けて作ると 2 つ目からラベルが付かなかった。6-6 #360）
+ */
+export function newIssueLabels(): string[] {
+  return ["種別:イシュー", "状態:未整理"];
+}
+
 /** リポジトリにまだテンプレートがないときの見本（「このリポジトリに置く」で、この 3 つをファイルにする） */
 export const BUILTIN_TEMPLATES: IssueTemplate[] = [
   {

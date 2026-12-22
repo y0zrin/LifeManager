@@ -4,6 +4,7 @@ import { checkToken, expiryOf, EXPIRY_WARN_DAYS, KIND_LABELS, listAccounts, SIGN
 import { isEscape } from "../../lib/keys";
 import { THIS_DEVICE } from "../../lib/platform";
 import { tr, trx } from "../../lib/i18n";
+import { copyText } from "../../lib/clipboard";
 
 interface AccountMenuProps {
   /** ログインしている人の名前（トークンを読めない・つながっていないときは、これだけを出す） */
@@ -107,7 +108,7 @@ export function AccountMenu({ login, onOpenTokens, onSignOut, onOpenAccounts }: 
 
   async function copyName() {
     try {
-      await navigator.clipboard.writeText(name);
+      await copyText(name);
       setCopied(true);
     } catch {
       // コピーできなくても、名前は出ている
@@ -140,7 +141,8 @@ export function AccountMenu({ login, onOpenTokens, onSignOut, onOpenAccounts }: 
         <Avatar url={report?.avatar_url} name={name} />
         <span className="account-who">
           <span className="account-name">{name}</span>
-          {expiry && (
+          {/* 期限は、近いとき・切れているときだけ出す（いつもはメニューの中で見る。#311） */}
+          {expiry && warn && (
             <span className={`account-sub${warn ? " warn" : ""}`}>
               {expiry.days < 0 ? tr("期限 {date}（切れています）", { date: shortDate }) : tr("期限 {date}（あと {days} 日）", { date: shortDate, days: expiry.days })}
             </span>
@@ -201,6 +203,21 @@ export function AccountMenu({ login, onOpenTokens, onSignOut, onOpenAccounts }: 
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** ローカルのプロジェクトの使う人（GitHub のアカウントはないので、名前だけを出す。押してもメニューは出さない。4-7 #161） */
+export function LocalPerson({ name }: { name: string }) {
+  if (!name) return null;
+  return (
+    <div className="account">
+      <div className="account-button account-button--local" title={tr("このプロジェクトを使う人（git の名前）")}>
+        <Avatar name={name} />
+        <span className="account-who">
+          <span className="account-name">{name}</span>
+        </span>
+      </div>
     </div>
   );
 }

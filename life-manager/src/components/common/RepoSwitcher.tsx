@@ -3,6 +3,7 @@ import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { isMobile } from "../../lib/platform";
 import { isEscape } from "../../lib/keys";
 import type { Project } from "../../lib/types";
+import { isLocalProject } from "../../lib/project";
 import { repoKey as keyOf, useRepoFolderActions } from "../../hooks/useRepoFolderActions";
 import { tr } from "../../lib/i18n";
 
@@ -106,7 +107,7 @@ export function RepoSwitcher({ projects, owner, repo, folders, onSwitch, onRemov
     <div className="repo-switcher" ref={rootRef}>
       <button type="button" ref={buttonRef} className={`repo-switch${isOpen ? " open" : ""}`} onClick={toggle}
         title={tr("リポジトリを切り替える・追加する")} aria-haspopup={onOpenPicker ? "dialog" : "menu"} aria-expanded={isOpen}>
-        <span className="repo-switch-icon" aria-hidden="true">📦</span>
+        <span className="repo-switch-icon" aria-hidden="true">{isLocalProject(owner) ? "📁" : "📦"}</span>
         <span className="repo-switch-name">{label}</span>
         <span className="repo-switch-chev" aria-hidden="true">▾</span>
       </button>
@@ -141,22 +142,25 @@ export function RepoSwitcher({ projects, owner, repo, folders, onSwitch, onRemov
                   </div>
                   {menuFor === k && (
                     <div className="repo-row-menu" role="menu">
+                      {/* ローカルのプロジェクトのフォルダは、作ったときのフォルダのまま（変える・外す・クローンは出さない。4-7 #161） */}
                       {!isMobile &&
                         (folder ? (
                           <>
-                            <button type="button" role="menuitem" onClick={async () => closeMenuIf(await pickFolder(p))}>{tr("📁 この PC のフォルダを変える…")}</button>
+                            {!isLocalProject(p) && <button type="button" role="menuitem" onClick={async () => closeMenuIf(await pickFolder(p))}>{tr("📁 この PC のフォルダを変える…")}</button>}
                             <button type="button" role="menuitem" onClick={() => revealItemInDir(folder).catch((e) => setNote({ key: k, kind: "error", text: String(e) }))}>
                               {tr("🗂 エクスプローラーで表示")}
                             </button>
-                            <button type="button" role="menuitem" onClick={async () => closeMenuIf(await clearFolder(p))}>{tr("フォルダの設定を外す（フォルダは消えません）")}</button>
+                            {!isLocalProject(p) && <button type="button" role="menuitem" onClick={async () => closeMenuIf(await clearFolder(p))}>{tr("フォルダの設定を外す（フォルダは消えません）")}</button>}
                           </>
-                        ) : (
+                        ) : isLocalProject(p) ? null : (
                           <>
                             <button type="button" role="menuitem" onClick={async () => closeMenuIf(await clone(p))}>{tr("⬇ この PC にクローンする…")}</button>
                             <button type="button" role="menuitem" onClick={async () => closeMenuIf(await pickFolder(p))}>{tr("📁 この PC のフォルダを選ぶ…")}</button>
                           </>
                         ))}
-                      <button type="button" role="menuitem" onClick={() => openUrl(`https://github.com/${k}`).catch(() => {})}>{tr("↗ GitHub で開く")}</button>
+                      {!isLocalProject(p) && (
+                        <button type="button" role="menuitem" onClick={() => openUrl(`https://github.com/${k}`).catch(() => {})}>{tr("↗ GitHub で開く")}</button>
+                      )}
                       {isCurrent ? (
                         <span className="repo-row-menu-note">{tr("今のリポジトリは一覧から外せません（ほかに切り替えてから）")}</span>
                       ) : confirmRemove === k ? (

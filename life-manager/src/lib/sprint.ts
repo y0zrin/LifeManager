@@ -60,8 +60,10 @@ export interface SprintRange {
 
 export function sprintRange(ms: Pick<GitHubMilestone, "description" | "due_on" | "created_at">): SprintRange {
   const written = writtenStartDate(ms.description);
-  const start = written ?? (ms.created_at ? dateOfDay(dayOfIso(ms.created_at)) : null);
   const end = ms.due_on ? ms.due_on.substring(0, 10) : null;
+  const created = ms.created_at ? dateOfDay(dayOfIso(ms.created_at)) : null;
+  // 開始日を書いていないとき、作った日が期限より後（過去の分をあとから作った・GitHub へ移した）なら、始まりは分からないものにする（6-30 #411）
+  const start = written ?? (created && !(end && created > end) ? created : null);
   const days = start && end ? dayOfDate(end) - dayOfDate(start) + 1 : null;
   return { start, written: written !== null, end, days: days !== null && days > 0 ? days : null };
 }

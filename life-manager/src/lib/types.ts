@@ -60,7 +60,16 @@ export interface GitHubIssue {
 /** 閉じ方（GitHub の「Close as …」と同じ） */
 export type CloseReason = "completed" | "not_planned" | "duplicate";
 
+/** GitHub に書いた結果。書けたら null、書けなかったらそのわけ（画面に出す文）。呼んだ側は、null のときだけ先へ進む（7-34） */
+export type WriteFailure = string | null;
+
 /** Issue の変更の履歴（GitHub のタイムライン）の 1 件。使う項目だけ */
+/** 変更の履歴と、前に読んだものを出したときの読んだ時刻（つながっているときは null。時刻が分からない前の写しは ""。#274） */
+export interface TimelineResult {
+  events: TimelineEvent[];
+  cachedAt: string | null;
+}
+
 export interface TimelineEvent {
   event: string;
   id?: number;
@@ -107,8 +116,8 @@ export interface GitHubComment {
 
 /** 送信待ちの 1 件 */
 export interface PendingItem {
-  /** Issue の操作・設定の保存・日誌 */
-  kind: "issue" | "config" | "journal";
+  /** Issue の操作・設定の保存・日誌・マイルストーン（#272） */
+  kind: "issue" | "config" | "journal" | "milestone";
   /** Issue の番号（Issue の操作でなければ 0） */
   number: number;
   title: string;
@@ -265,6 +274,13 @@ export interface Project {
   owner: string;
   repo: string;
   name: string;
+  /** 種類。ないのは github（1.0 までの形）。local は owner が `_local`、repo が名前（lib/project.ts） */
+  kind?: "github" | "local";
+  /** ローカルのプロジェクトの、作品のフォルダ */
+  path?: string;
+  /** GitHub へ移したローカルのプロジェクト（読むだけ）と、移した先（owner/repo。4-9 #163） */
+  migrated?: boolean;
+  migrated_to?: string;
 }
 
 // --- git（PC のみ。スマホ版では使わない） ---
@@ -323,6 +339,10 @@ export interface GitStatus {
   conflicted: boolean;
   /** 途中で止まっている操作（競合を直して続けるか、中止するのを待っている） */
   operation: GitOperation | null;
+  /** マージで取り込んでいるのが上流のブランチのとき、その名前（origin/main など。git pull でぶつかったとき。6-9 #369） */
+  merge_from?: string | null;
+  /** マージの途中のとき、git が用意したコミットの文（MERGE_MSG）の 1 行目。要約の欄に初めから入れる（6-14 #389） */
+  merge_message?: string | null;
 }
 
 export type GitOperation = "merge" | "rebase" | "cherry-pick" | "revert";

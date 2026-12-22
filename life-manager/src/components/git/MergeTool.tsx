@@ -40,7 +40,8 @@ function SideBox({ side, label, lines, state, order, onUse }: {
       <pre className="mt-lines">{lines.length > 0 ? lines.join("\n") : <span className="mt-empty">{tr("（この側では、ここは消されています）")}</span>}</pre>
       {onUse && (
         <button type="button" className={`mt-use mt-use--${side}`} onClick={onUse}>
-          {side === "ours" ? tr("✔ 今のブランチの方を使う") : tr("✔ 取り込む側を使う")}
+          {/* 箱の見出しに側の名前（操作ごとに変わる。退避を戻したときは「今のファイル」など）が出ているので、ボタンは「こちら」と呼ぶ（6-13） */}
+          {tr("✔ こちらを使う")}
         </button>
       )}
     </div>
@@ -60,6 +61,9 @@ export function MergeTool({ folder, file, status, actions, busy }: MergeToolProp
   const [draft, setDraft] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
 
+  // 同じファイルのまま途中の操作が変わった（マージを中止してリベースを始めた）・リベースで次のコミットに進んだときも読み直す（6-25）
+  const operation = status.operation;
+  const head = status.head;
   useEffect(() => {
     let alive = true;
     setData(null);
@@ -72,10 +76,10 @@ export function MergeTool({ folder, file, status, actions, busy }: MergeToolProp
     return () => {
       alive = false;
     };
-  }, [folder, file, reloadSeq]);
+  }, [folder, file, reloadSeq, operation, head]);
 
   const parsed = useMemo(() => (data && !data.binary && !data.missing ? parseConflict(data.text) : null), [data]);
-  const names = sideNames(status.operation, status.branch, parsed?.hunks[0] ?? null);
+  const names = sideNames(status.operation, status.branch, parsed?.hunks[0] ?? null, status.merge_from);
   const hunks = parsed?.hunks ?? [];
   const done = hunks.filter((h) => choices[h.index]).length;
   const resolved = parsed ? buildResolved(parsed, choices) : null;
@@ -97,10 +101,10 @@ export function MergeTool({ folder, file, status, actions, busy }: MergeToolProp
   const wholeSideButtons = (
     <>
       <button type="button" className="btn-sm" disabled={busy} onClick={() => actions.takeConflictSide(file, "ours", names.ours)}>
-        {tr("まるごと今のブランチの方に…")}
+        {tr("まるごと{sideLabel}に…", { sideLabel: names.ours })}
       </button>
       <button type="button" className="btn-sm" disabled={busy} onClick={() => actions.takeConflictSide(file, "theirs", names.theirs)}>
-        {tr("まるごと取り込む側に…")}
+        {tr("まるごと{sideLabel}に…", { sideLabel: names.theirs })}
       </button>
     </>
   );

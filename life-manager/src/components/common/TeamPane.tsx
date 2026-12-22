@@ -5,6 +5,8 @@ import {
 } from "../../lib/team";
 import { InvitesForMe } from "./InvitesForMe";
 import { tr, trx } from "../../lib/i18n";
+import { slotText, withoutSlot } from "../../lib/splitNote";
+import { copyText } from "../../lib/clipboard";
 
 /** アプリのダウンロード先（参加の案内に書く） */
 const DOWNLOAD_URL = "https://github.com/y0zrin/LifeManager/releases/latest";
@@ -15,6 +17,8 @@ interface TeamPaneProps {
   repo: string;
   /** ログインしている人 */
   login: string;
+  /** 見れば分かる説明を出さず、title にする（PC の設定の画面。#318）。はじめは今のまま */
+  lean?: boolean;
 }
 
 type Result = { name: string; outcome: InviteOutcome };
@@ -42,7 +46,7 @@ function resultText({ name, outcome }: Result): { mark: string; tone: string; te
  * 設定 → 接続。自分宛ての招待（参加する）、今のリポジトリへの招待（管理者だけ。名前をまとめて貼って送る）、
  * 送った招待（取り消す・送り直す）、メンバーの一覧（管理者は、その行で確かめてから外せる）
  */
-export function TeamPane({ owner, repo, login }: TeamPaneProps) {
+export function TeamPane({ owner, repo, login, lean = false }: TeamPaneProps) {
   const [overview, setOverview] = useState<TeamOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -78,7 +82,7 @@ export function TeamPane({ owner, repo, login }: TeamPaneProps) {
 
   async function copy(value: string, key: string) {
     try {
-      await navigator.clipboard.writeText(value);
+      await copyText(value);
       setCopied(key);
       setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
     } catch {
@@ -183,19 +187,23 @@ export function TeamPane({ owner, repo, login }: TeamPaneProps) {
         <>
           {overview.admin ? (
             <div className="form-card team-card">
-              <h3 className="team-h">
-                {trx("{owner}/{repo} に招待する <0>あなたはこのリポジトリの管理者です</0>", { owner, repo }, [<small />])}
+              {/* lean: 見出しの小さな説明は title へ（#318） */}
+              <h3 className="team-h" title={lean ? slotText(tr("{owner}/{repo} に招待する <0>あなたはこのリポジトリの管理者です</0>", { owner, repo }), 0) ?? undefined : undefined}>
+                {lean
+                  ? withoutSlot(tr("{owner}/{repo} に招待する <0>あなたはこのリポジトリの管理者です</0>", { owner, repo }), 0)
+                  : trx("{owner}/{repo} に招待する <0>あなたはこのリポジトリの管理者です</0>", { owner, repo }, [<small />])}
               </h3>
               {overview.invitations_error && <p className="token-error team-error">{overview.invitations_error}</p>}
               <div className="team-guide">
                 <div className="team-guide-head">
                   <b>{tr("メンバーに送る「参加の案内」")}</b>
-                  <button type="button" className="btn-sm" onClick={() => copy(joinGuide, "guide")}>
+                  <button type="button" className="btn-sm" onClick={() => copy(joinGuide, "guide")}
+                    title={lean ? tr("チャット、メール、授業のページなどに貼ります。届いた名前を下に貼って招待します。") : undefined}>
                     {copied === "guide" ? tr("✔ コピーしました") : tr("案内をコピー")}
                   </button>
                 </div>
                 <pre className="team-guide-text">{joinGuide}</pre>
-                <p className="team-note">{tr("チャット、メール、授業のページなどに貼ります。届いた名前を下に貼って招待します。")}</p>
+                {!lean && <p className="team-note">{tr("チャット、メール、授業のページなどに貼ります。届いた名前を下に貼って招待します。")}</p>}
               </div>
               <textarea
                 className="team-names"
@@ -203,10 +211,11 @@ export function TeamPane({ owner, repo, login }: TeamPaneProps) {
                 placeholder={tr("メンバーから届いた GitHub の名前を貼る（何人でも）\n例: sato-taro, baba-yui")}
                 onChange={(e) => setText(e.target.value)}
                 disabled={sending !== null}
+                title={lean ? tr("改行、カンマ、空白で区切れます") : undefined}
               />
               <div className="team-form">
                 <span className="team-note">
-                  {tr("改行、カンマ、空白で区切れます")}
+                  {!lean && tr("改行、カンマ、空白で区切れます")}
                   {parsed.names.length > 0 &&
                     (parsed.invalid.length > 0
                       ? tr("（{n} 人・名前に使えない文字 {bad} 件）", { n: parsed.names.length, bad: parsed.invalid.length })
@@ -225,7 +234,8 @@ export function TeamPane({ owner, repo, login }: TeamPaneProps) {
                   ) : (
                     <span className="team-note" title={tr("個人のリポジトリでは招待した人はみな書き込みの権限になります")}>{tr("権限: 書き込み")}</span>
                   )}
-                  <button type="button" className="btn-primary" disabled={parsed.names.length === 0 || sending !== null} onClick={send}>
+                  <button type="button" className="btn-primary" disabled={parsed.names.length === 0 || sending !== null} onClick={send}
+                    title={lean ? tr("GitHub に送る内容: PUT /repos/{owner}/{repo}/collaborators/名前（1 人ずつ）", { owner, repo }) : undefined}>
                     {sending ?? tr("招待を送る")}
                   </button>
                 </span>
@@ -242,7 +252,7 @@ export function TeamPane({ owner, repo, login }: TeamPaneProps) {
                   })}
                 </ul>
               )}
-              <div className="team-cmd">{trx("GitHub に送る内容: PUT /repos/{owner}/{repo}/collaborators/名前（1 人ずつ）", { owner, repo })}</div>
+              {!lean && <div className="team-cmd">{trx("GitHub に送る内容: PUT /repos/{owner}/{repo}/collaborators/名前（1 人ずつ）", { owner, repo })}</div>}
             </div>
           ) : (
             <div className="form-card team-card">
@@ -257,8 +267,10 @@ export function TeamPane({ owner, repo, login }: TeamPaneProps) {
           <div className="team-two">
             {overview.admin && (
               <div className="form-card team-card">
-                <h3 className="team-h">
-                  {trx("送った招待 <0>まだ受けていない（{INVITATION_DAYS} 日で切れます）</0>", { INVITATION_DAYS }, [<small />])}
+                <h3 className="team-h" title={lean ? slotText(tr("送った招待 <0>まだ受けていない（{INVITATION_DAYS} 日で切れます）</0>", { INVITATION_DAYS }), 0) ?? undefined : undefined}>
+                  {lean
+                    ? withoutSlot(tr("送った招待 <0>まだ受けていない（{INVITATION_DAYS} 日で切れます）</0>", { INVITATION_DAYS }), 0)
+                    : trx("送った招待 <0>まだ受けていない（{INVITATION_DAYS} 日で切れます）</0>", { INVITATION_DAYS }, [<small />])}
                 </h3>
                 {overview.invitations_error ? (
                   <p className="team-note">{tr("読めませんでした（上の「招待する」の欄を見てください）。")}</p>
@@ -293,8 +305,9 @@ export function TeamPane({ owner, repo, login }: TeamPaneProps) {
             )}
             {overview.push && (
               <div className="form-card team-card">
-                <h3 className="team-h">
-                  {trx("メンバー <0>このリポジトリを使える人</0>", undefined, [<small />])}
+                <h3 className="team-h"
+                  title={lean ? [slotText(tr("メンバー <0>このリポジトリを使える人</0>"), 0), overview.admin ? null : tr("メンバーを外せるのはこのリポジトリの管理者です。")].filter(Boolean).join("\n") : undefined}>
+                  {lean ? withoutSlot(tr("メンバー <0>このリポジトリを使える人</0>"), 0) : trx("メンバー <0>このリポジトリを使える人</0>", undefined, [<small />])}
                 </h3>
                 {overview.members_error && <p className="token-error">{overview.members_error}</p>}
                 {overview.members.map((m) => {
@@ -310,7 +323,8 @@ export function TeamPane({ owner, repo, login }: TeamPaneProps) {
                       {m.role_name && <span className="team-role">{ROLE_LABELS[m.role_name] ?? m.role_name}</span>}
                       {canRemove && removing !== m.login && (
                         <button type="button" className="btn-sm team-remove" disabled={removeBusy}
-                          onClick={() => { setRemoving(m.login); setRemoved(null); setRemoveError(null); }}>
+                          onClick={() => { setRemoving(m.login); setRemoved(null); setRemoveError(null); }}
+                          title={lean ? `${tr("外した人はこのリポジトリを使えなくなります（書いた Issue やコメントは残ります）。もう一度招待すれば戻せます。")}\n${tr("GitHub に送る内容: DELETE /repos/{owner}/{repo}/collaborators/名前", { owner, repo })}` : undefined}>
                           {tr("外す")}
                         </button>
                       )}
@@ -336,12 +350,13 @@ export function TeamPane({ owner, repo, login }: TeamPaneProps) {
                   </p>
                 )}
                 {removeError && <p className="token-error">{removeError}</p>}
-                <p className="team-note">
+                {/* lean: 外したときの説明と GitHub に送る内容は「外す」の title へ（押したあとの確かめの欄にも同じ注意が出る）。外せない人への説明は見出しの title へ（#318） */}
+                {!lean && <p className="team-note">
                   {overview.admin
                     ? tr("外した人はこのリポジトリを使えなくなります（書いた Issue やコメントは残ります）。もう一度招待すれば戻せます。")
                     : tr("メンバーを外せるのはこのリポジトリの管理者です。")}
-                </p>
-                {overview.admin && <div className="team-cmd">{trx("GitHub に送る内容: DELETE /repos/{owner}/{repo}/collaborators/名前", { owner, repo })}</div>}
+                </p>}
+                {!lean && overview.admin && <div className="team-cmd">{trx("GitHub に送る内容: DELETE /repos/{owner}/{repo}/collaborators/名前", { owner, repo })}</div>}
               </div>
             )}
           </div>

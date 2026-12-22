@@ -29,8 +29,8 @@ interface MergeBoxProps {
   closes: number[];
   /** 読み直す（詳細と一覧） */
   onChanged: () => void;
-  /** マージした（Closes で閉じた Issue を読み直す） */
-  onMerged?: () => void;
+  /** マージした（Closes で閉じる Issue の番号。読み直して、状態のラベルを外す） */
+  onMerged?: (closes: number[]) => void;
   /** 競合を、この PC の作業フォルダで直す（作業フォルダがあるときだけ） */
   onFixLocally?: () => void;
   /** ブランチの先頭のコミットのチェック（読めないときは null） */
@@ -47,18 +47,11 @@ function loadMethod(): MergeMethod {
   }
 }
 
-/**
- * 長く残すブランチ（版の名前 0.9.0・v1.2・release/1.0、develop など）。マージしたあとも残すことが多いので、
- * 「マージしたらブランチを消す」を、はじめは外しておく（作業のブランチ issue-3・feature/… は、はじめから消す）
- */
-export function keepsBranch(name: string): boolean {
-  return /^v?\d+(\.\d+)+(-[\w.]+)?$/i.test(name) || /^(release|releases|hotfix)\//i.test(name) || /^(develop|development|dev|staging|production|master|main|gh-pages)$/i.test(name);
-}
-
 /** マージの箱（会話のいちばん下）。マージできるか・レビューの判断・マージの仕方・閉じる。マージしたあとは、ブランチの片づけ */
 export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChanged, onMerged, onFixLocally, checks, onOpenCheck }: MergeBoxProps) {
   const [method, setMethodState] = useState<MergeMethod>(loadMethod);
-  const [deleteBranch, setDeleteBranch] = useState(() => !keepsBranch(pull.head));
+  // 「マージしたら GitHub のブランチを消す」は、どのブランチでも、はじめは外しておく（消したいときだけ入れる。#296）
+  const [deleteBranch, setDeleteBranch] = useState(false);
   const [confirming, setConfirming] = useState<"merge" | "close" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +61,7 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
     setConfirming(null);
     setError(null);
     setNote(null);
+    setDeleteBranch(false);
   }, [pull.number]);
 
   const allowed: MergeMethod[] = info
@@ -112,7 +106,7 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
       celebrateDone(`#${pull.number}`, button, tr("#{number} をマージしました{also}", { number: pull.number, also }));
       if (result.branch_error) setNote(tr("マージしました。{branch_error}", { branch_error: result.branch_error }));
       onChanged();
-      onMerged?.();
+      onMerged?.(closes);
     });
 
   // --- マージしたあと・閉じたあと ---

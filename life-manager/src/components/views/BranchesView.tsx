@@ -13,9 +13,12 @@ import {
   type BranchEntry,
 } from "../../lib/history";
 import { easeScrollTo } from "../../lib/motion";
+import { decideSwipe, movedEnough } from "../../lib/swipe";
 import type { GitActions } from "../../hooks/useGitActions";
 import { BranchPicker } from "../git/BranchPicker";
 import { tr, trx, listSep } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
+import { usePopReveal } from "../../hooks/usePopReveal";
 
 interface BranchesViewProps {
   history: GitHistory;
@@ -35,6 +38,8 @@ interface BranchesViewProps {
   /** コミット・ブランチの操作のメニュー（右クリック・「⋯」） */
   onCommitMenu: (pos: MenuPos, commit: GitCommit) => void;
   onBranchMenu: (pos: MenuPos, entry: BranchEntry) => void;
+  /** false: ローカルのプロジェクト。GitHub の印（未プッシュ・未公開・GitHub の位置など）とフェッチ・プルを出さない（4-8 #162） */
+  remote: boolean;
 }
 
 type MenuPos = { x: number; y: number };
@@ -57,13 +62,14 @@ const PEEK_PAGE = 0.86;
 /** 真ん中からの離れぐあい（ページ何枚分か）に合わせた薄さ。名前も履歴も同じ */
 const fade = (d: number) => Math.max(0, 1 - Math.min(1, Math.abs(d)) * 0.45 - Math.max(0, Math.abs(d) - 1) * 0.5);
 
-export function roleOf(e: BranchEntry, local: boolean): string {
+export function roleOf(e: BranchEntry, local: boolean, lean = false): string {
   const parts: string[] = [];
   if (e.isDefault) parts.push(tr("既定のブランチ"));
-  if (e.isCurrent) parts.push(tr("チェックアウト中"));
+  // lean（PC）: 今のブランチは上の帯に出ているので「チェックアウト中」を出さない。ほかに何もなければ空（#317）
+  if (e.isCurrent && !lean) parts.push(tr("チェックアウト中"));
   if (local && !e.onPc) parts.push(tr("GitHub にだけある"));
   if (local && e.onPc && !e.onGitHub) parts.push(tr("この PC にだけある"));
-  return parts.join(tr("・")) || tr("ブランチ");
+  return parts.join(tr("・")) || (lean ? "" : tr("ブランチ"));
 }
 
 /** ブランチ画面: ブランチごとのページを左右にスライドして見る。名前の帯はスライドに合わせて大きさが変わる。
@@ -121,6 +127,8 @@ export function BranchesView(props: BranchesViewProps) {
     if (!el || !lay.page) return;
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => setPos(el.scrollLeft / lay.page));
+    // マウスで引いているあいだは選ばない（離したときに決める）
+    if (drag.current?.moved) return;
     // 指やホイールで動かして止まったら、そのページのブランチを選んだことにする
     window.clearTimeout(settleTimer.current);
     settleTimer.current = window.setTimeout(() => {
@@ -142,6 +150,56 @@ export function BranchesView(props: BranchesViewProps) {
     },
     [entries, onSelect],
   );
+
+  // マウスで横に引いて、となりのブランチへ（#258）。見ているブランチを変えるだけで、チェックアウトはしない
+  // （したいときは「このブランチに切り替える」）。指とトラックパッドは、ページの箱の横スクロールで移る
+  const drag = useRef<{ id: number; x: number; y: number; left: number; moved: boolean } | null>(null);
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("button, a, input, textarea, select, [contenteditable]")) return;
+    const el = pagerRef.current;
+    if (!el || !lay.page) return;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left: el.scrollLeft, moved: false };
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    const el = pagerRef.current;
+    if (!d || !el || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.moved) {
+      if (!movedEnough(dx, dy)) return;
+      // 縦に動かしたとき（履歴を読む・字を選ぶ）は引かない
+      if (Math.abs(dy) > Math.abs(dx)) {
+        drag.current = null;
+        return;
+      }
+      d.moved = true;
+      stopAnim.current?.();
+      window.clearTimeout(settleTimer.current);
+      el.setPointerCapture(e.pointerId);
+      el.classList.add("dragging");
+    }
+    el.scrollLeft = d.left - dx;
+  };
+  const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    const el = pagerRef.current;
+    drag.current = null;
+    if (!d || !el || !d.moved) return;
+    el.classList.remove("dragging");
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    // 離したあとの click（左右のページを押して移る）を 1 回止める
+    const swallow = (ev: MouseEvent) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+    };
+    window.addEventListener("click", swallow, { capture: true, once: true });
+    window.setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+    const step = decideSwipe(e.clientX - d.x, lay.page);
+    if (step !== 0 && entries[index + step]) go(index + step);
+    else stopAnim.current = easeScrollTo(el, { left: index * lay.page });
+  };
 
   // 名前の帯の上でホイールを回すと、隣のブランチへ（下・右に回すと次、上・左で前）。
   // 1 目盛りで 1 本。トラックパッドの細かい動きはためてから動かし、勢いで何本も飛ばないよう少し間を空ける。
@@ -185,6 +243,8 @@ export function BranchesView(props: BranchesViewProps) {
   }, [go, index]);
 
   const local = props.history.source === "local";
+  // GitHub と比べる印を出すか（この PC の git を読んでいて、ローカルのプロジェクトでないとき）
+  const withRemote = local && props.remote;
   const defaultEntry = entries.find((e) => e.isDefault) ?? null;
   const near = Math.round(pos);
 
@@ -216,8 +276,11 @@ export function BranchesView(props: BranchesViewProps) {
                   props.onBranchMenu({ x: ev.clientX, y: ev.clientY }, e);
                 }}
                 className={`bv-name${i === index ? " on" : ""}`}
+                title={e.name}
                 style={{
                   left: `calc(50% + ${d * NAME_STEP * 100}%)`,
+                  // 幅は名前の間の 1.2 倍まで（まん中は 1 倍・となりは 0.62 倍の大きさなので、重ならない。入りきらない分は「…」。6-18）
+                  maxWidth: `calc(${NAME_STEP * 120}% - 12px)`,
                   transform: `translateX(-50%) scale(${0.62 + 0.38 * k})`,
                   opacity: fade(d),
                 }}
@@ -229,7 +292,7 @@ export function BranchesView(props: BranchesViewProps) {
             );
           })}
         </div>
-        <div className="bv-role">{roleOf(entries[index], local)}</div>
+        <div className="bv-role">{roleOf(entries[index], withRemote, !isMobile)}</div>
         <button
           type="button"
           className="bv-edge r"
@@ -244,7 +307,7 @@ export function BranchesView(props: BranchesViewProps) {
             entries={entries}
             selected={entries[index].name}
             byHash={props.byHash}
-            local={local}
+            local={withRemote}
             onPick={onSelect}
             onMenu={props.onBranchMenu}
           />
@@ -255,6 +318,10 @@ export function BranchesView(props: BranchesViewProps) {
         className={`bv-pager${cols ? " cols" : ""}${compact ? " compact" : ""}`}
         ref={pagerRef}
         onScroll={onScroll}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
         style={lay.page ? { paddingInline: (lay.w - lay.page) / 2, ["--bv-page" as string]: `${lay.page}px` } : undefined}
       >
         {entries.map((e, i) => {
@@ -277,11 +344,13 @@ export function BranchesView(props: BranchesViewProps) {
                     status={e.isCurrent ? props.status : null}
                     actions={props.actions}
                     focusCommit={i === index ? props.focusCommit : null}
+                    current={i === index}
                     onFocusHandled={props.onFocusHandled}
                     onOpenWork={props.onOpenWork}
                     onOpenOverview={props.onOpenOverview}
                     onCommitMenu={props.onCommitMenu}
                     onBranchMenu={props.onBranchMenu}
+                    remote={props.remote}
                   />
                 )}
               </div>
@@ -305,11 +374,14 @@ interface BranchPageProps {
   status: GitStatus | null;
   actions: GitActions | null;
   focusCommit: string | null;
+  /** 見ているページか（開いたとき・となりから移ってきたときに、下から上へぽこぽこ出す。#293） */
+  current: boolean;
   onFocusHandled: () => void;
   onOpenWork: () => void;
   onOpenOverview: () => void;
   onCommitMenu: (pos: MenuPos, commit: GitCommit) => void;
   onBranchMenu: (pos: MenuPos, entry: BranchEntry) => void;
+  remote: boolean;
 }
 
 const BranchPage = memo(function BranchPage({
@@ -320,13 +392,17 @@ const BranchPage = memo(function BranchPage({
   status,
   actions,
   focusCommit,
+  current,
   onFocusHandled,
   onOpenWork,
   onOpenOverview,
   onCommitMenu,
   onBranchMenu,
+  remote: remoteProject,
 }: BranchPageProps) {
   const local = history.source === "local";
+  // GitHub と比べる印・ボタン（ローカルのプロジェクトでは出さない。4-8 #162）
+  const remote = local && remoteProject;
   const chain = useMemo(() => firstParentChain(byHash, entry.tip, MAX_CHAIN), [byHash, entry.tip]);
   const vsDefault = useMemo(
     () => (defaultEntry && !entry.isDefault ? aheadBehind(byHash, entry.tip, defaultEntry.tip) : null),
@@ -338,7 +414,7 @@ const BranchPage = memo(function BranchPage({
     const map = new Map<string, { kind: string; name: string }[]>();
     for (const r of history.refs) {
       if (r.kind === "branch" && r.name === entry.name) continue;
-      if (r.kind === "remote" && r.name !== `origin/${entry.name}`) continue;
+      if (r.kind === "remote" && (!remoteProject || r.name !== `origin/${entry.name}`)) continue;
       if (r.kind === "remote" && r.hash === entry.tip) continue;
       const chip = r.kind === "remote" ? { kind: "remote", name: tr("GitHub の位置") } : { kind: r.kind, name: r.name };
       map.set(r.hash, [...(map.get(r.hash) ?? []), chip]);
@@ -371,6 +447,8 @@ const BranchPage = memo(function BranchPage({
 
   // 全体図から来たら、そのコミットまで動かして目立たせる（まとめの中なら開く）
   const scrollRef = useRef<HTMLDivElement>(null);
+  // 見ているページになったら、見えている行を下から上へぽこぽこ出す（#293。全体図からコミットへ寄るときは出さない）
+  usePopReveal(scrollRef, ".c-row", current, !!focusCommit);
   useEffect(() => {
     if (!focusCommit) return;
     const box = scrollRef.current;
@@ -428,11 +506,11 @@ const BranchPage = memo(function BranchPage({
     <div className="bv-scroll" ref={scrollRef}>
       <div className="p-info">
         <div className="p-chips">
-          {info && info.ahead > 0 && <span className="chip warn" title={tr("まだ GitHub に送っていないコミット")}>{trx("↑{ahead} 未プッシュ", { ahead: info.ahead })}</span>}
-          {info && info.behind > 0 && <span className="chip warn" title={tr("GitHub にあって、まだ取り込んでいないコミット")}>{trx("↓{behind} 未プル", { behind: info.behind })}</span>}
-          {info?.gone && <span className="chip ng">{tr("GitHub で削除済み")}</span>}
-          {local && entry.onPc && !entry.onGitHub && !info?.gone && <span className="chip muted">{tr("未公開")}</span>}
-          {local && !entry.onPc && <span className="chip muted">{tr("GitHub にだけある")}</span>}
+          {remoteProject && info && info.ahead > 0 && <span className="chip warn" title={tr("まだ GitHub に送っていないコミット")}>{trx("↑{ahead} 未プッシュ", { ahead: info.ahead })}</span>}
+          {remoteProject && info && info.behind > 0 && <span className="chip warn" title={tr("GitHub にあって、まだ取り込んでいないコミット")}>{trx("↓{behind} 未プル", { behind: info.behind })}</span>}
+          {remoteProject && info?.gone && <span className="chip ng">{tr("GitHub で削除済み")}</span>}
+          {remote && entry.onPc && !entry.onGitHub && !info?.gone && <span className="chip muted">{tr("未公開")}</span>}
+          {remote && !entry.onPc && <span className="chip muted">{tr("GitHub にだけある")}</span>}
           {entry.isCurrent && changes > 0 && (
             <button type="button" className="chip wip-link" onClick={onOpenWork}>
               {trx("✎ 作業中の変更 {changes} → 作業をする", { changes })}
@@ -440,13 +518,14 @@ const BranchPage = memo(function BranchPage({
           )}
           <span className="p-actions">
             {/* GitHub で消されたブランチ: この PC にあるものから、GitHub にもう一度作る */}
-            {local && actions && info?.gone && entry.onPc && (
+            {remote && actions && info?.gone && entry.onPc && (
               <button type="button" className="btn-sm" onClick={() => actions.pushBranch(entry)} title={`git push -u origin ${entry.name}`}>
                 {tr("⬆ GitHub にもう一度送る")}
               </button>
             )}
-            {/* 見ているブランチを、切り替えずにフェッチ・プル（作業フォルダは今のブランチのまま） */}
-            {local && actions && entry.onGitHub && (
+            {/* 見ているブランチを、切り替えずにフェッチ・プル（作業フォルダは今のブランチのまま）。
+                PC の今のブランチは、上の帯のフェッチ・プルと同じなので出さない（#317） */}
+            {remote && actions && entry.onGitHub && (isMobile || !entry.isCurrent) && (
               <>
                 <button type="button" className="btn-sm" onClick={() => actions.fetchBranch(entry)} title={tr("git fetch origin {name}（GitHub の {name} を読むだけ）", { name: entry.name })}>
                   {tr("⟳ フェッチ")}

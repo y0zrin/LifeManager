@@ -1,12 +1,15 @@
 // つないでいるリポジトリ・ログイン・プロジェクト（リポジトリ）の一覧・自分
 import { useState, useCallback } from "react";
 import { invoke } from "../../lib/invoke";
+import { keepSame } from "../../lib/keepSame";
 import type { Project } from "../../lib/types";
 import { tr } from "../../lib/i18n";
 
 export function useSession() {
   const [connected, setConnected] = useState(false);
-  const [status, setStatus] = useState("");
+  // 知らせの文と、出すたびに増える番号（同じ文が続けて出たことも、スマホの知らせで見分ける。7-33）
+  const [{ status, statusNo }, putStatus] = useState({ status: "", statusNo: 0 });
+  const setStatus = useCallback((next: string) => putStatus((p) => ({ status: next, statusNo: p.statusNo + 1 })), []);
   const [owner, setOwner] = useState("");
   const [repo, setRepo] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
@@ -40,7 +43,7 @@ export function useSession() {
   async function loadProjects() {
     try {
       const result = await invoke("list_projects");
-      setProjects(JSON.parse(result as string));
+      setProjects(keepSame(JSON.parse(result as string)));
     } catch (e) {
       console.error(e);
     }
@@ -112,7 +115,7 @@ export function useSession() {
   }
 
   return {
-    connected, setConnected, status, setStatus, owner, setOwner, repo, setRepo,
+    connected, setConnected, status, statusNo, setStatus, owner, setOwner, repo, setRepo,
     projects, needsReload, setNeedsReload, currentUser, setCurrentUser, reloadNonce, bumpReload,
     friendlyError, loadCurrentUser, loadProjects, addProject, removeProject, setProjectToken,
     setRepoConfig, loadToken,

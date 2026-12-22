@@ -14,6 +14,12 @@ const EXPIRED_NOTICE_KEY: &str = "login-expired";
 /// 最後に鍵を新しくしようとした記録（鍵そのものは入れない）
 const REFRESH_NOTE_KEY: &str = "login-refresh-note";
 
+/// アプリとコマンド（lifemanager）で、鍵を新しくする順番を待つ（返したものを離すと終わる）。更新の鍵は 1 回しか使えないので、
+/// 同時に新しくすると、片方が断られてログインが消える。待ったあとは、鍵を読み直して、もう新しくなっていればそれを使う
+async fn wait_other_processes() -> Option<std::fs::File> {
+    tokio::task::spawn_blocking(|| crate::process_lock::hold("login")).await.ok()?
+}
+
 fn project_key(owner: &str, repo: &str) -> String {
     format!("project-token-{}/{}", owner, repo)
 }
@@ -197,6 +203,7 @@ pub async fn fresh_default() -> Option<String> {
         return default_token();
     }
     let _guard = REFRESHING.lock().await;
+    let _other = wait_other_processes().await;
     // 待っているあいだに、ほかで新しくした・消したかもしれない
     let record = login_record()?;
     match freshness(&record, now()) {
@@ -219,6 +226,7 @@ pub async fn fresh_default() -> Option<String> {
 /// （更新の鍵も断られたら、ログインの鍵を消す＝ログインし直し）
 pub async fn recover_rejected(used: &str) -> Option<String> {
     let _guard = REFRESHING.lock().await;
+    let _other = wait_other_processes().await;
     let current = default_token()?;
     if current != used {
         return Some(current);
@@ -244,6 +252,7 @@ pub async fn recover_rejected(used: &str) -> Option<String> {
 /// 新しくできなくても、今の鍵は期限まで使えるので、ログインの鍵は消さない
 pub async fn refresh_login_now() -> Result<RefreshNote, String> {
     let _guard = REFRESHING.lock().await;
+    let _other = wait_other_processes().await;
     let record = login_record().ok_or("「GitHub でログイン」の鍵ではないので、新しくできません")?;
     refresh_now(&record, "manual", false).await;
     last_refresh().ok_or_else(|| "結果を読めませんでした".to_string())
@@ -306,7 +315,7 @@ fn note_refresh(why: &str, result: &str, message: Option<String>) {
 }
 
 /// 最後に鍵を新しくしようとした記録
-pub fn last_refresh() -> Option<RefreshNote> {
+fn last_refresh() -> Option<RefreshNote> {
     serde_json::from_str(&read(REFRESH_NOTE_KEY)?).ok()
 }
 
@@ -471,32 +480,87 @@ pub fn saved_projects_of(login: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// 今の場所の、使うリポジトリの一覧と開いているリポジトリを、login の分としてしまい、今の場所は空にする
+/// 一覧を、アカウントの分（GitHub のプロジェクト）と、この PC の分（ローカルのプロジェクト。アカウントといっしょにはしまわない。1.1）に分ける
+fn split_local(projects: Option<serde_json::Value>) -> (Option<serde_json::Value>, Vec<serde_json::Value>) {
+    let Some(serde_json::Value::Array(list)) = projects else { return (projects, Vec::new()) };
+    let (local, github): (Vec<_>, Vec<_>) = list.into_iter().partition(|p| p["owner"].as_str().map(crate::local::is_local).unwrap_or(false));
+    return (Some(serde_json::Value::Array(github)), local);
+}
+
+/// しまってあった一覧に、この PC の分（ローカルのプロジェクト）を足す。どちらもなければ None
+fn with_local(saved: Option<serde_json::Value>, local: Vec<serde_json::Value>) -> Option<serde_json::Value> {
+    if local.is_empty() {
+        return saved;
+    }
+    let mut list = saved.and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    for p in local {
+        if !list.iter().any(|q| q["owner"] == p["owner"] && q["repo"] == p["repo"]) {
+            list.push(p);
+        }
+    }
+    return Some(serde_json::Value::Array(list));
+}
+
+/// 一覧に GitHub のプロジェクトがあるか（ローカルのプロジェクトは、この PC のものなので数えない。7-20）
+fn has_github_projects(projects: Option<serde_json::Value>) -> bool {
+    split_local(projects).0.and_then(|v| v.as_array().map(|list| !list.is_empty())).unwrap_or(false)
+}
+
+/// 一覧の最初のプロジェクト（持ち主・名前）
+fn first_project(projects: Option<serde_json::Value>) -> Option<(String, String)> {
+    let first = projects?.as_array()?.first()?.clone();
+    Some((first["owner"].as_str()?.to_string(), first["repo"].as_str()?.to_string()))
+}
+
+/// 一覧を戻したときに開くプロジェクト。しまったときに開いていたもの（ローカルのプロジェクトは、まだ一覧にあるときだけ）、
+/// 分からなければ一覧の最初。決めないと、鍵と一覧があるのに何も開いていない空の画面になる（7-20・7-23）
+fn project_to_open(owner: Option<String>, repo: Option<String>, projects: Option<serde_json::Value>) -> Option<(String, String)> {
+    if let (Some(o), Some(r)) = (owner, repo) {
+        let listed = projects
+            .as_ref()
+            .and_then(|v| v.as_array())
+            .is_some_and(|list| list.iter().any(|p| p["owner"].as_str() == Some(&o) && p["repo"].as_str() == Some(&r)));
+        if listed || !crate::local::is_local(&o) {
+            return Some((o, r));
+        }
+    }
+    first_project(projects)
+}
+
+/// 今の場所の、使うリポジトリの一覧と開いているリポジトリを、login の分としてしまい、今の場所は空にする。
+/// ローカルのプロジェクトは、この PC のものなので、一覧に残す（開いていたのがローカルのプロジェクトなら、その持ち主と名前だけをしまう。戻したときに開く。7-23）
 fn put_away_projects_of(login: &str) -> Result<(), String> {
-    let projects = read(PROJECTS_KEY).and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok());
+    let (projects, local) = split_local(read(PROJECTS_KEY).and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok()));
     let saved = SavedProjects { projects, owner: read(OWNER_KEY), repo: read(REPO_KEY) };
     write(&account_projects_key(login), &serde_json::to_string(&saved).map_err(|e| e.to_string())?)?;
-    delete(PROJECTS_KEY);
+    match with_local(None, local) {
+        Some(p) => write(PROJECTS_KEY, &p.to_string())?,
+        None => delete(PROJECTS_KEY),
+    }
     delete(OWNER_KEY);
     delete(REPO_KEY);
     Ok(())
 }
 
-/// login の分としてしまってある一覧を、今の場所に戻す（なければ空にする）
+/// login の分としてしまってある一覧を、今の場所に戻す（なければ空にする）。今の場所のローカルのプロジェクトは残す。開くプロジェクトも決める
 fn bring_back_projects_of(login: &str) -> Result<(), String> {
     let key = account_projects_key(login);
     let saved: SavedProjects = read(&key).and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default();
-    match saved.projects {
+    let (_, local) = split_local(read(PROJECTS_KEY).and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok()));
+    let projects = with_local(saved.projects, local);
+    match &projects {
         Some(p) => write(PROJECTS_KEY, &p.to_string())?,
         None => delete(PROJECTS_KEY),
     }
-    match saved.owner {
-        Some(o) => write(OWNER_KEY, &o)?,
-        None => delete(OWNER_KEY),
-    }
-    match saved.repo {
-        Some(r) => write(REPO_KEY, &r)?,
-        None => delete(REPO_KEY),
+    match project_to_open(saved.owner, saved.repo, projects) {
+        Some((o, r)) => {
+            write(OWNER_KEY, &o)?;
+            write(REPO_KEY, &r)?;
+        }
+        None => {
+            delete(OWNER_KEY);
+            delete(REPO_KEY);
+        }
     }
     delete(&key);
     Ok(())
@@ -550,9 +614,9 @@ pub fn adopt(login: &str) -> Result<bool, String> {
     if read(&account_projects_key(login)).is_none() {
         return Ok(false);
     }
-    // 今の場所に一覧があれば（前の版で使っていた PC）、そちらを使う（しまってある一覧は消さずに残す）
-    let active_empty = read(PROJECTS_KEY).is_none_or(|json| serde_json::from_str::<Vec<serde_json::Value>>(&json).map(|v| v.is_empty()).unwrap_or(true));
-    if !active_empty {
+    // 今の場所に GitHub のプロジェクトがあれば（前の版で使っていた PC）、そちらを使う（しまってある一覧は消さずに残す）。
+    // ローカルのプロジェクトは、ログアウトしても今の場所に残るので数えない（数えると、ローカルのプロジェクトがある PC では戻らない。7-20）
+    if has_github_projects(read(PROJECTS_KEY).and_then(|json| serde_json::from_str(&json).ok())) {
         return Ok(false);
     }
     bring_back_projects_of(login)?;
@@ -587,6 +651,84 @@ pub fn drop_duplicate_project_tokens(projects: &[(String, String)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // UT-62（1.1 単体テスト仕様書）: 鍵をしまう場所の名前は変えない（変えると、ログインが切れたように見える）。コマンドも同じ鍵を使う（変更 23）
+    #[test]
+    fn keeps_the_names_of_the_keys() {
+        assert_eq!((DEFAULT_KEY, LOGIN_KEY, REFRESH_NOTE_KEY), ("github-token", "github-login", "login-refresh-note"));
+    }
+
+    // UT-136（1.1 単体テスト仕様書）: 鍵を新しくするのは、プロセスをまたいで 1 つずつ（変更 23）
+    #[tokio::test]
+    async fn waits_for_the_other_process() {
+        let first = wait_other_processes().await.expect("ロックのファイルを作れる");
+        let mut second = Box::pin(wait_other_processes());
+        assert!(tokio::time::timeout(std::time::Duration::from_millis(200), &mut second).await.is_err());
+        drop(first);
+        assert!(tokio::time::timeout(std::time::Duration::from_secs(10), second).await.is_ok());
+    }
+
+    // ローカルのプロジェクトは、アカウントをしまう・戻すときに一覧に残る（4-2 #157）
+    #[test]
+    fn local_projects_stay_on_this_pc() {
+        let all = serde_json::json!([
+            { "owner": "y0zrin", "repo": "game", "name": "y0zrin/game" },
+            { "owner": "_local", "repo": "game", "name": "game", "kind": "local", "path": "D:/works/game" },
+        ]);
+        let (github, local) = split_local(Some(all.clone()));
+        assert_eq!(github, Some(serde_json::json!([all[0].clone()])));
+        assert_eq!(local, vec![all[1].clone()]);
+        assert_eq!(split_local(None), (None, Vec::new()));
+
+        // 戻すとき: しまってあった分のうしろに、今の場所のローカルのプロジェクト（重なりは 1 つ）
+        assert_eq!(with_local(github.clone(), local.clone()), Some(all.clone()));
+        assert_eq!(with_local(Some(all.clone()), local.clone()), Some(all.clone()));
+        assert_eq!(with_local(None, local.clone()), Some(serde_json::json!([all[1].clone()])));
+        assert_eq!(with_local(github.clone(), Vec::new()), github);
+        assert_eq!(with_local(None, Vec::new()), None);
+    }
+
+    // UT-110（1.1 単体テスト仕様書）: ログインし直したときに一覧を戻すかは、GitHub のプロジェクトだけで決める。開くのは一覧の最初（7-20）
+    #[test]
+    fn adopts_even_with_local_projects() {
+        let github = serde_json::json!({ "owner": "y0zrin", "repo": "game", "name": "y0zrin/game" });
+        let local = serde_json::json!({ "owner": "_local", "repo": "note", "name": "note", "kind": "local", "path": "D:/works/note" });
+        // ローカルのプロジェクトだけなら、GitHub のプロジェクトはない（戻してよい）
+        assert!(!has_github_projects(Some(serde_json::json!([local.clone()]))));
+        assert!(!has_github_projects(Some(serde_json::json!([]))));
+        assert!(!has_github_projects(None));
+        // GitHub のプロジェクトが 1 つでもあれば、そちらを使う（戻さない）
+        assert!(has_github_projects(Some(serde_json::json!([local.clone(), github.clone()]))));
+        assert!(has_github_projects(Some(serde_json::json!([github.clone()]))));
+
+        assert_eq!(first_project(Some(serde_json::json!([github.clone(), local.clone()]))), Some(("y0zrin".to_string(), "game".to_string())));
+        assert_eq!(first_project(Some(serde_json::json!([local.clone()]))), Some(("_local".to_string(), "note".to_string())));
+        assert_eq!(first_project(Some(serde_json::json!([]))), None);
+        assert_eq!(first_project(None), None);
+    }
+
+    // UT-112（1.1 単体テスト仕様書）: アカウントの一覧を戻したときに開くプロジェクト（7-23）
+    #[test]
+    fn opens_a_project_after_bringing_back() {
+        let game = serde_json::json!({ "owner": "y0zrin", "repo": "game" });
+        let note = serde_json::json!({ "owner": "_local", "repo": "note", "kind": "local" });
+        let all = Some(serde_json::json!([game.clone(), note.clone()]));
+        let open = |o: &str, r: &str| Some((o.to_string(), r.to_string()));
+        let at = |o: &str, r: &str| (Some(o.to_string()), Some(r.to_string()));
+        // 開いていたものに戻る（GitHub も、ローカルも）
+        let (o, r) = at("y0zrin", "game");
+        assert_eq!(project_to_open(o, r, all.clone()), open("y0zrin", "game"));
+        let (o, r) = at("_local", "note");
+        assert_eq!(project_to_open(o, r, all.clone()), open("_local", "note"));
+        // ローカルのプロジェクトが、しまっているあいだに一覧から外れていたら、一覧の最初
+        let (o, r) = at("_local", "gone");
+        assert_eq!(project_to_open(o, r, all.clone()), open("y0zrin", "game"));
+        // 何を開いていたか分からなければ、一覧の最初
+        assert_eq!(project_to_open(None, None, all.clone()), open("y0zrin", "game"));
+        assert_eq!(project_to_open(None, None, Some(serde_json::json!([note]))), open("_local", "note"));
+        // 一覧が空なら、開くものはない
+        assert_eq!(project_to_open(None, None, None), None);
+    }
 
     #[test]
     fn cleans_pasted_tokens() {

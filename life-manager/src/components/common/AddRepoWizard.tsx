@@ -12,9 +12,10 @@ import { PublishDialog } from "./PublishDialog";
 import { RepoAccess } from "./RepoAccess";
 import { TokenReportView } from "./TokenReportView";
 import { tr, trx } from "../../lib/i18n";
+import { LocalSetup } from "./LocalSetup";
 
 interface AddRepoWizardProps {
-  /** GitHub にログインしている人（新しく作る・手元のフォルダを上げるときの持ち主） */
+  /** GitHub にログインしている人（新しく作る・手元のフォルダを上げるときの持ち主）。ローカルのプロジェクトを開いているときは ""（ログインしているアカウントを読む） */
   login: string;
   /** もう追加してあるリポジトリ（一覧で「追加済み」と出す） */
   projects: Project[];
@@ -22,11 +23,13 @@ interface AddRepoWizardProps {
   onSetLocalFolder: (owner: string, repo: string, path: string) => Promise<void>;
   /** 追加したリポジトリに切り替える */
   onSwitch: (owner: string, repo: string) => Promise<void>;
+  /** GitHub なしで使う（ローカルのプロジェクトを作った・開いた。PC だけ。1.1） */
+  onAddLocal?: (project: Project) => Promise<void>;
   onNotify: (text: string) => void;
   onClose: () => void;
 }
 
-type Step = "choose" | "remote" | "local" | "create";
+type Step = "choose" | "remote" | "local" | "create" | "localProject";
 
 /** クローンする置き場所（前に選んだところを覚えておく） */
 const PARENT_KEY = "clone-parent";
@@ -68,12 +71,16 @@ const onTop = (node: ReactNode) => createPortal(node, document.querySelector("ma
  * GitHub にある（一覧から選ぶ・URL を貼る。この PC にクローンもできる）／この PC にある（フォルダを選ぶ。GitHub になければ上げる）／
  * 新しく作る（作る → Life Manager に許可 → この PC に。CreateRepoFlow）。追加したら、そのリポジトリに切り替える
  */
-export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder, onSwitch, onNotify, onClose }: AddRepoWizardProps) {
+export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder, onSwitch, onAddLocal, onNotify, onClose }: AddRepoWizardProps) {
   const [step, setStep] = useState<Step>("choose");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // だれで入っているか（GitHub でログインなら、Life Manager に許可する案内を出す）
   const { me, byLogin, installUrl, installations, reloadInstallations } = useLoginInfo();
+  // 上げる・クローンするときの GitHub のログイン名（ローカルのプロジェクトを開いているときは、ログインしているアカウント。6-8 #367）
+  const account = login || me?.login || "";
+  // 一覧を読めなかったエラーは「GitHub にある」の段にだけ出す
+  const [repoError, setRepoError] = useState<string | null>(null);
   // GitHub にある
   const [repos, setRepos] = useState<UserRepo[] | null>(null);
   const [query, setQuery] = useState("");
@@ -104,9 +111,10 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
   const loadRepos = async () => {
     try {
       setRepos(await listUserRepos());
+      setRepoError(null);
     } catch (e) {
       setRepos([]);
-      setError(tr("使えるリポジトリを読めませんでした（{String}）。URL を貼っても選べます", { String: String(e) }));
+      setRepoError(tr("使えるリポジトリを読めませんでした（{String}）。URL を貼っても選べます", { String: String(e) }));
     }
   };
   useEffect(() => {
@@ -175,7 +183,7 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
       const label = displayName.trim() || `${target.owner}/${target.repo}`;
       let folder: string | undefined;
       if (useClone) {
-        const result = await git.cloneUrl(parent, `https://github.com/${target.owner}/${target.repo}`, login);
+        const result = await git.cloneUrl(parent, `https://github.com/${target.owner}/${target.repo}`, account);
         folder = result.path;
       }
       await finish(target.owner, target.repo, label, folder, token.trim() || undefined);
@@ -207,7 +215,7 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
   if (publishing) {
     return onTop(
       <PublishDialog
-        login={login}
+        login={account}
         initialFolder={localFolder || undefined}
         onBack={() => setPublishing(false)}
         onDone={async (o, r, path) => {
@@ -288,6 +296,16 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
                   <span>{tr("GitHub に空のリポジトリ（README つき）を作ります。")}{isMobile ? "" : tr("この PC にも持ってこられます")}</span>
                 </span>
               </button>
+              {!isMobile && onAddLocal && (
+                <button type="button" className="wizard-choice" onClick={() => setStep("localProject")}
+                  title={tr("GitHub のアカウントがなくても、タスク・ボード・ガント・日誌と、この PC の git を使えます。あとから GitHub へ移せます")}>
+                  <span className="wizard-choice-icon" aria-hidden="true">📁</span>
+                  <span className="wizard-choice-body">
+                    <b>{tr("GitHub なしで使う")}</b>
+                    <span>{tr("この PC だけ")}</span>
+                  </span>
+                </button>
+              )}
             </div>
             <div className="git-dialog-actions">
               <button type="button" className="btn-sm" onClick={onClose}>{tr("やめる")}</button>
@@ -352,6 +370,19 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
           </>
         )}
 
+        {step === "localProject" && onAddLocal && (
+          <>
+            <h3>{tr("GitHub なしで使う")}</h3>
+            <LocalSetup
+              onCancel={() => setStep("choose")}
+              onDone={async (project) => {
+                await onAddLocal(project);
+                onClose();
+              }}
+            />
+          </>
+        )}
+
         {step === "local" && (
           <>
             <h3>{tr("この PC のフォルダを選ぶ")}</h3>
@@ -413,6 +444,7 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
           </p>
         )}
         {error && step !== "create" && <p className="git-dialog-error">{error}</p>}
+        {repoError && step === "remote" && <p className="git-dialog-error">{repoError}</p>}
 
         {(step === "remote" || step === "local") && (
           <div className="git-dialog-actions add-project-actions">

@@ -16,6 +16,8 @@ interface PublishDialogProps {
   onBack: () => void;
   /** 上げ終わった（プロジェクトに登録し、作業フォルダにする） */
   onDone: (owner: string, repo: string, path: string) => Promise<void>;
+  /** 何のために上げるか。migrate はローカルのプロジェクトを GitHub へ移す途中（終わったら、タスクを移す段へ。4-9 #163） */
+  purpose?: "add" | "migrate";
 }
 
 const TEMPLATES: { value: git.GitignoreTemplate; label: string }[] = [
@@ -38,7 +40,7 @@ function repoNameOf(path: string): string {
 }
 
 /** 手元のフォルダを GitHub に上げる（記録を始める → GitHub に空のリポジトリを作る → つないで送る →（ログインなら）Life Manager に許可） */
-export function PublishDialog({ login, initialFolder, onBack, onDone }: PublishDialogProps) {
+export function PublishDialog({ login, initialFolder, onBack, onDone, purpose = "add" }: PublishDialogProps) {
   const [step, setStep] = useState(0);
   const [folder, setFolder] = useState("");
   const [state, setState] = useState<git.FolderState | null>(null);
@@ -145,7 +147,9 @@ export function PublishDialog({ login, initialFolder, onBack, onDone }: PublishD
     step === 1
       ? tr("作ったので次へ")
       : step === lastStep
-        ? tr("プロジェクトに追加して閉じる")
+        ? purpose === "migrate"
+          ? tr("次へ（タスクを移す）")
+          : tr("プロジェクトに追加して閉じる")
         : step === 0 && state && prepareCommands.length === 0
           ? tr("次へ")
           : tr("実行して次へ");
@@ -274,9 +278,9 @@ export function PublishDialog({ login, initialFolder, onBack, onDone }: PublishD
         {step === lastStep && (
           <>
             <p className="local-folder-message local-folder-message--ok">{byLogin ? tr("✔ GitHub に上げました。Life Manager で使えます。") : tr("✔ GitHub に上げました。")}</p>
-            <p className="git-dialog-message">
+            {purpose === "add" && <p className="git-dialog-message">
               {trx("「プロジェクトに追加して閉じる」で、{trim}/{trim2} をプロジェクトに登録し、このフォルダを作業フォルダにします。", { trim: owner.trim(), trim2: name.trim() })}
-            </p>
+            </p>}
             {!byLogin && (
               <p className="git-dialog-note">
                 {tr("Issue やタスクも使うときは、トークンがこのリポジトリを使えるようにしてください（設定 → トークン）。")}
@@ -301,7 +305,7 @@ export function PublishDialog({ login, initialFolder, onBack, onDone }: PublishD
         <div className="git-dialog-actions add-project-actions">
           {step <= 2 && (
             <button type="button" className="link-button" disabled={busy} onClick={() => (step === 0 ? onBack() : setStep(step - 1))}>
-              {step === 0 ? tr("← 追加の画面に戻る") : tr("← 前へ")}
+              {step > 0 ? tr("← 前へ") : purpose === "migrate" ? tr("← やめる") : tr("← 追加の画面に戻る")}
             </button>
           )}
           {step !== allowStep && (

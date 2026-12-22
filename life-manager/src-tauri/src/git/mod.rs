@@ -9,10 +9,12 @@ pub mod history;
 mod ignore;
 pub mod media;
 pub mod publish;
-mod runner;
+pub(crate) mod runner;
 mod setup;
 mod status;
 mod watch;
 
+pub(crate) use status::RepoStatus;
+
 #[cfg(test)]
-mod scenario_tests;
+pub(crate) mod scenario_tests;

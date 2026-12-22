@@ -1,16 +1,16 @@
 import { Fragment, useState, useRef, useEffect, useMemo, useContext, useCallback, type ReactNode } from "react";
-import type { GitHubIssue, GitHubLabel, GitHubMilestone, GitHubUser } from "../../lib/types";
+import type { GitHubIssue, GitHubLabel, GitHubMilestone, GitHubUser, WriteFailure } from "../../lib/types";
 import { IssueCard } from "../common/IssueCard";
 import { IssueTable } from "../common/IssueTable";
 import { TaskFilterButton, TaskFilterChips, TaskFilterGroups, clearAll, filterCount, type TaskFilterProps } from "../common/TaskFilterButton";
 import { MobileSheet, SheetRow } from "../common/MobileSheet";
 import { isMobile } from "../../lib/platform";
 import { SavedViewsMenu } from "../common/SavedViewsMenu";
-import { EstimatePicker, EstimateSumText, useEstimateUnit } from "../common/EstimateChip";
+import { EstimatePicker, EstimateSumText, estimateTotalText, useEstimateUnit } from "../common/EstimateChip";
 import { BulkBar, type BulkAction } from "../common/BulkBar";
 import { IssueIndexContext } from "../common/SubIssueMarks";
 import { TemplatePicker } from "../common/TemplatePicker";
-import { BUILTIN_TEMPLATES, type IssueTemplate } from "../../lib/issueTemplates";
+import { BUILTIN_TEMPLATES, newIssueLabels, type IssueTemplate } from "../../lib/issueTemplates";
 import { serializeGanttDates, withGanttDates } from "../../lib/ganttParser";
 import { localToday, plansFor, type TentativePlan } from "../../lib/ganttSchedule";
 import { isSending, issueRef } from "../../lib/issueRef";
@@ -25,8 +25,12 @@ import {
   type GroupKey, type LabelFilters, type ListMode, type SortKey,
 } from "../../lib/taskList";
 import { Avatar } from "../common/Avatar";
-import { inCategory, SECTION_PREFIX } from "../../lib/section";
-import { tr, trx, jaOf, labelText } from "../../lib/i18n";
+import { groupHeading, inCategory, SECTION_PREFIX } from "../../lib/section";
+import { addedCategories } from "../../lib/labelCategory";
+import { tr, trx } from "../../lib/i18n";
+import { isLoadError } from "../../lib/statusLine";
+import { followMeAssignees } from "../../lib/project";
+import { followAssignee, rememberAssignee, startAssignee } from "../../lib/assigneeMemory";
 
 /** 並び・まとめ方・カード／表は、次に開いたときも同じにする */
 const SORT_STORE = "task-list-sort";
@@ -95,6 +99,8 @@ function bulkMessage(action: BulkAction, n: number): string {
 }
 
 interface DashboardViewProps {
+  /** 今のプロジェクト（owner/repo。選んだ担当者を、プロジェクトごとに覚える） */
+  project: string;
   /** この人の担当で開く（オーバービューのメンバーの今から。#246）。使ったら onAssigneeRequestHandled */
   assigneeRequest?: { login: string; at: number } | null;
   onAssigneeRequestHandled?: () => void;
@@ -106,12 +112,12 @@ interface DashboardViewProps {
   currentUser: string;
   filters: LabelFilters;
   onFiltersChange: (filters: LabelFilters) => void;
-  onClose: (n: number) => Promise<void> | void;
-  onReopen: (n: number) => Promise<void> | void;
+  onClose: (n: number) => Promise<WriteFailure>;
+  onReopen: (n: number, undo?: boolean) => Promise<WriteFailure>;
   onPromote: (n: number) => void;
-  onStatusChange: (n: number, status: string) => Promise<void> | void;
+  onStatusChange: (n: number, status: string) => Promise<WriteFailure>;
   /** ラベル・マイルストーン・担当をまとめて変えるときに使う */
-  onUpdateIssue: (n: number, updates: IssueUpdates) => Promise<void>;
+  onUpdateIssue: (n: number, updates: IssueUpdates) => Promise<WriteFailure>;
   /** Issue テンプレート（.github/ISSUE_TEMPLATE）を読む・置く */
   onListTemplates: () => Promise<IssueTemplate[]>;
   onAddTemplates: (templates: IssueTemplate[]) => Promise<IssueTemplate[]>;
@@ -156,7 +162,7 @@ function loadSplit(): number {
 }
 
 export function DashboardView({
-  issues, closedIssues, labels, milestones, collaborators, currentUser, filters, onFiltersChange,
+  project, issues, closedIssues, labels, milestones, collaborators, currentUser, filters, onFiltersChange,
   onClose, onReopen, onPromote, onStatusChange, onUpdateIssue, onListTemplates, onAddTemplates,
   onCreateIssue, onRefresh, onSelectIssue, onAddReminder, savedViews, onSaveViews, stateOrder, onEnsureEstimateLabel, status,
   splitCapable = false, onSplitChange, selectedIssue = null, detail, assigneeRequest = null, onAssigneeRequestHandled,
@@ -166,7 +172,7 @@ export function DashboardView({
   const [showIssueForm, setShowIssueForm] = useState(false);
   const [issueTitle, setIssueTitle] = useState("");
   const [issueBody, setIssueBody] = useState("");
-  const [issueSelectedLabels, setIssueSelectedLabels] = useState<string[]>(["種別:イシュー", "状態:未整理"]);
+  const [issueSelectedLabels, setIssueSelectedLabels] = useState<string[]>(newIssueLabels);
   const [issueMilestone, setIssueMilestone] = useState<number | undefined>(undefined);
   const [issueAssignees, setIssueAssignees] = useState<string[]>(currentUser ? [currentUser] : []);
   const [issueReminderDatetime, setIssueReminderDatetime] = useState("");
@@ -189,7 +195,21 @@ export function DashboardView({
   useEffect(() => {
     setIssueMilestone(undefined);
   }, [milestones]);
-  const [assigneeFilter, setAssigneeFilter] = useState(currentUser || "");
+  const [assigneeFilter, setAssigneeFilter] = useState(() => startAssignee(project, currentUser || ""));
+  // 自分で選んだときは覚えて、ほかの画面から戻ったときもそのままにする（7-24）
+  const chooseAssignee = (login: string) => {
+    rememberAssignee(project, login, currentUser || "");
+    setAssigneeFilter(login);
+  };
+  // 自分の名前が変わったら（プロジェクトを切り替えた・名前を読み終えた）、前の自分を指していた絞り込みと作る欄の担当を、今の自分にする（6-3 #357）
+  const meBefore = useRef(currentUser);
+  useEffect(() => {
+    const before = meBefore.current;
+    meBefore.current = currentUser;
+    if (before === currentUser) return;
+    setAssigneeFilter((f) => followAssignee(project, f, before || "", currentUser || ""));
+    setIssueAssignees((a) => followMeAssignees(a, before, currentUser));
+  }, [currentUser]);
   // オーバービューのメンバーの今で人を押したとき: その人の担当の、開いているタスク（#246）
   useEffect(() => {
     if (!assigneeRequest) return;
@@ -249,7 +269,7 @@ export function DashboardView({
     if (titleUntouched) setIssueTitle(t?.title ?? "");
     if (bodyUntouched) setIssueBody(t?.body ?? "");
     else if (t) setTemplateNote(tr("本文に書いた内容があるので、テンプレートの本文は入れませんでした。本文を消してから選ぶと入ります"));
-    setIssueSelectedLabels(t && t.labels.length > 0 ? t.labels : ["種別:イシュー", "状態:未整理"]);
+    setIssueSelectedLabels(t && t.labels.length > 0 ? t.labels : newIssueLabels());
     setAppliedTemplate(t);
   }
 
@@ -306,7 +326,7 @@ export function DashboardView({
     setIssueTitle("");
     setIssueBody("");
     setIssueMilestone(undefined);
-    setIssueSelectedLabels([]);
+    setIssueSelectedLabels(newIssueLabels());
     setIssueAssignees(currentUser ? [currentUser] : []);
     setIssueReminderDatetime("");
     setIssueGanttStart("");
@@ -500,7 +520,7 @@ export function DashboardView({
   /** 保存した見方を当てる（「自分」は開いた人に読み替える） */
   function applyView(v: SavedView) {
     onFiltersChange(v.filters);
-    setAssigneeFilter(v.assignee === ME ? currentUser : v.assignee);
+    chooseAssignee(v.assignee === ME ? currentUser : v.assignee);
     setMilestoneFilter(v.milestone ?? null);
     setStateFilter(v.state);
     changeSort(v.sort);
@@ -510,13 +530,13 @@ export function DashboardView({
 
   // 「フィルタ」にまとめた絞り込み（種別・セクション・状態・優先・見積のラベル、担当者、マイルストーン、表示）
   const filterProps: TaskFilterProps = {
-    categories: categories
-      .map((cat) => ({ prefix: cat, name: categoryLabels[cat], labels: labels.filter((l) => inCategory(l.name, cat)) }))
+    // 決まった区分のあとに、チームが足した区分（#282）
+    categories: [...categories.map((cat) => ({ prefix: cat, name: categoryLabels[cat], labels: labels.filter((l) => inCategory(l.name, cat)) })), ...addedCategories(labels)]
       .filter((c) => c.labels.length > 0),
     filters,
     onFiltersChange,
     assignee: assigneeFilter,
-    onAssigneeChange: setAssigneeFilter,
+    onAssigneeChange: chooseAssignee,
     currentUser,
     collaborators,
     milestone: milestoneFilter,
@@ -547,16 +567,18 @@ export function DashboardView({
     setBulkDone(null);
     let done = 0;
     let failed = 0;
+    let lastWhy = "";
     // まとめて完了にしたものは、知らせの「元に戻す」で開き直せる（#232）
     const closedNow: number[] = [];
     for (const issue of targets) {
       setBulkBusy(tr("{v} / {length} 件目…", { v: done + failed + 1, length: targets.length }));
-      try {
-        await applyBulk(action, issue, plans);
+      const why = await applyBulk(action, issue, plans);
+      if (why === null) {
         done++;
         if (action.kind === "close") closedNow.push(issue.number);
-      } catch {
+      } else {
         failed++;
+        lastWhy = why;
       }
     }
     setBulkBusy(null);
@@ -564,18 +586,19 @@ export function DashboardView({
     setBulkDone(
       bulkMessage(action, done) +
         (skipped ? tr("（{skipped} 件は日程があるか見積もりがないので、そのまま）", { skipped }) : "") +
-        (failed ? tr("（{failed} 件はできませんでした。上の知らせを見てください）", { failed }) : ""),
+        (failed ? tr("（{failed} 件はできませんでした。{lastWhy}）", { failed, lastWhy }) : ""),
     );
     if (action.kind === "close" && done > 0) {
       celebrateDone(tr("{done} 件", { done }), undefined, undefined, () => {
         void (async () => {
-          for (const n of closedNow) await onReopen(n);
+          for (const n of closedNow) await onReopen(n, true);
         })();
       });
     }
   }
 
-  async function applyBulk(action: BulkAction, issue: GitHubIssue, plans: Map<number, TentativePlan> | null) {
+  /** 1 件に行う。変えるところがなければ、できたものとする */
+  async function applyBulk(action: BulkAction, issue: GitHubIssue, plans: Map<number, TentativePlan> | null): Promise<WriteFailure> {
     const names = issue.labels.map((l) => l.name);
     switch (action.kind) {
       case "close":
@@ -585,25 +608,25 @@ export function DashboardView({
       case "status":
         return onStatusChange(issue.number, action.label);
       case "label": {
-        if (names.includes(action.label)) return;
+        if (names.includes(action.label)) return null;
         // 優先は 1 つだけ（付け替える）
         const kept = action.label.startsWith("優先:") ? names.filter((n) => !n.startsWith("優先:")) : names;
         return onUpdateIssue(issue.number, { labels: [...kept, action.label] });
       }
       case "milestone":
-        if ((issue.milestone?.number ?? null) === action.number) return;
+        if ((issue.milestone?.number ?? null) === action.number) return null;
         return onUpdateIssue(issue.number, { milestone: action.number });
       case "assignee":
         return onUpdateIssue(issue.number, { assignees: action.login ? [action.login] : [] });
       case "estimate":
         {
           const e = estimateOf(issue);
-          if (action.value === null ? e === null : e?.unit === unit && e.value === action.value) return;
+          if (action.value === null ? e === null : e?.unit === unit && e.value === action.value) return null;
           return onUpdateIssue(issue.number, { labels: withEstimate(names, action.value, unit) });
         }
       case "schedule": {
         const p = plans?.get(issue.number);
-        if (!p) return;
+        if (!p) return null;
         return onUpdateIssue(issue.number, { body: withGanttDates(issue.body, p.start, p.end) });
       }
     }
@@ -619,7 +642,7 @@ export function DashboardView({
           <Fragment key={g.title || "all"}>
             {g.title && (
               <div className="task-group-head">
-                {trx("{title}<0>{length} 件</0>", { title: labelText(g.title), length: g.rows.length }, [<span />])}
+                {trx("{title}<0>{length} 件</0>", { title: groupHeading(g.title), length: g.rows.length }, [<span />])}
                 <EstimateSumText sum={sumEstimates(g.rows.map((r) => r.issue), unit)} />
               </div>
             )}
@@ -637,7 +660,7 @@ export function DashboardView({
           </Fragment>
         ))
       )}
-      {filteredIssues.length === 0 && status && (jaOf(status).includes("見つかりません") || jaOf(status).includes("認証エラー") || jaOf(status).includes("アクセス拒否")) ? (
+      {filteredIssues.length === 0 && status && isLoadError(status) ? (
         <div className="error-message">
           <p className="error-message__title">⚠️ {status}</p>
           <p className="error-message__detail">{tr("設定画面でリポジトリやトークンを確認してください。")}</p>
@@ -650,13 +673,13 @@ export function DashboardView({
 
   return (
     // 表のときは、列が入るように横いっぱいに使う
-    <div className={`content${splitActive ? " task-split-page" : mode === "table" ? " task-table-page" : ""}`}>
+    <div className={`content${splitActive ? " task-split-page" : mode === "table" ? " task-table-page" : ""}${selecting ? " task-picking" : ""}`}>
       {/* 検索・絞り込み（メモの投入は、画面の下の角の 📝 か Ctrl+M から）。スマホは検索・絞り込み・＋ だけにして、ほかは下から出る板へ */}
       <div className={`toolbar task-toolbar${isMobile ? " m-compact" : ""}`}>
         <div className="search-bar">
           <input value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={tr("Issue を検索...")}
+            placeholder={isMobile ? tr("Issue を検索...") : tr("検索")}
             className="search-input" />
           {searchQuery && (
             <button className="search-clear" onClick={() => setSearchQuery("")}>×</button>
@@ -681,22 +704,29 @@ export function DashboardView({
             </button>
           ))}
         </span>
-        <select value={group} className="select-sm" aria-label={tr("まとめる")} onChange={(e) => changeGroup(e.target.value as GroupKey)}>
-          {(Object.keys(GROUP_LABELS) as GroupKey[]).map((k) => (
-            <option key={k} value={k}>{trx("まとめる: {GROUP_LABELS}", { GROUP_LABELS: GROUP_LABELS[k] })}</option>
-          ))}
-        </select>
-        <select value={sortKey} className="select-sm" aria-label={tr("並び")} onChange={(e) => changeSort(e.target.value as SortKey)}>
-          {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
-            <option key={k} value={k}>{trx("並び: {SORT_LABELS}", { SORT_LABELS: SORT_LABELS[k] })}</option>
-          ))}
-        </select>
-        <SavedViewsMenu views={savedViews} current={currentView} onApply={applyView} onSave={onSaveViews} milestoneTitle={milestoneTitle} />
-        <span className="issue-count task-list-count">
+        {/* 並び・まとめる・保存した見方は「見方 ▾」の 1 つに（#311） */}
+        <SavedViewsMenu views={savedViews} current={currentView} onApply={applyView} onSave={onSaveViews} milestoneTitle={milestoneTitle}
+          extra={
+            <>
+              <span>{tr("並び")}</span>
+              <select value={sortKey} className="select-sm" aria-label={tr("並び")} onChange={(e) => changeSort(e.target.value as SortKey)}>
+                {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+                  <option key={k} value={k}>{SORT_LABELS[k]}</option>
+                ))}
+              </select>
+              <span>{tr("まとめる")}</span>
+              <select value={group} className="select-sm" aria-label={tr("まとめる")} onChange={(e) => changeGroup(e.target.value as GroupKey)}>
+                {(Object.keys(GROUP_LABELS) as GroupKey[]).map((k) => (
+                  <option key={k} value={k}>{GROUP_LABELS[k]}</option>
+                ))}
+              </select>
+            </>
+          } />
+        {/* 見積の合計は、件数の title へ */}
+        <span className="issue-count task-list-count" title={estimateTotalText(sumEstimates(filteredIssues, unit))}>
           {trx("{length} 件", { length: filteredIssues.length })}
-          <EstimateSumText sum={sumEstimates(filteredIssues, unit)} showMissing={false} />
         </span>
-        <button onClick={onRefresh} className="btn-sm">{tr("更新")}</button>
+        <button onClick={onRefresh} className="btn-sm" title={tr("更新")} aria-label={tr("更新")}>↻</button>
         <button onClick={() => setShowIssueForm(!showIssueForm)} className="btn-sm">
           {showIssueForm ? "×" : tr("+ イシュー作成")}
         </button>
@@ -918,7 +948,7 @@ export function DashboardView({
           </div>
           <div className="task-split-grip" role="separator" aria-orientation="vertical" title={tr("ドラッグで幅を変える")} onMouseDown={startDrag} />
           <div className="task-split-detail">
-            {detail ?? <p className="task-split-empty">{tr("タスクを選ぶとここに詳細が出ます（↑↓ で上下のタスクへ）")}</p>}
+            {detail}
           </div>
         </div>
       ) : (

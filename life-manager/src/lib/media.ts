@@ -1,6 +1,7 @@
 // メディアビューワー: ファイルの種類・中身の読み方（この PC の作業フォルダ・この PC の git・GitHub）・スプライトシートの分け方の推測
 import { invoke } from "./invoke";
 import { tr, jaOf } from "./i18n";
+import { isLocalProject } from "./project";
 
 export type MediaKind = "image" | "audio" | "video" | "model" | "code" | "text" | "csv" | "markdown" | "html" | "pdf" | "other";
 
@@ -146,7 +147,8 @@ async function readCommitBytes(file: MediaFile, s: Extract<MediaSource, { kind: 
     } catch (e) {
       // この PC の git にそのコミットがない（まだ取ってきていない）ときは GitHub から。LFS・大きすぎるとき・GitHub を知らないときは、そのまま知らせる
       const msg = String(e);
-      if (msg.includes("LFS") || jaOf(msg).includes("大きすぎる") || !s.owner || !s.repo) throw e;
+      // ローカルのプロジェクトは GitHub にない（4-8 #162）
+      if (msg.includes("LFS") || jaOf(msg).includes("大きすぎる") || !s.owner || !s.repo || isLocalProject(s.owner)) throw e;
     }
   }
   if (!s.owner || !s.repo) throw new Error(tr("ファイルを読む場所がありません"));

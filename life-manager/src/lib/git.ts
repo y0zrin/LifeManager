@@ -2,6 +2,7 @@
 import { invoke } from "./invoke";
 import type { GitBranch, GitFolderCheck, GitHistory, GitOperation, GitRun, GitSetupStatus, GitStash, GitStatus, WatchFinding } from "./types";
 import { rememberGitFailure } from "./gitFailure";
+import { listSep, tr } from "./i18n";
 
 // --- 準備 ---
 export const gitVersion = () => invoke<string>("git_version");
@@ -85,6 +86,10 @@ export const unstage = (path: string, files: string[]) => invoke<GitRun>("git_un
 /** messages の 1 つ目が要約、2 つ目からは説明の段落 */
 export const commit = (path: string, messages: string[], amend: boolean, allowEmpty: boolean) =>
   invoke<GitRun>("git_commit", { path, messages, amend, allowEmpty });
+/** まだコミットがないときだけ、今のブランチに空の最初のコミットを作る（ステージしたものは入れない。6-5 #359） */
+export const firstCommit = (path: string, message: string) => invoke<GitRun>("git_first_commit", { path, message });
+/** まだ git でないフォルダを git にする（git init -b main。7-3 #415） */
+export const initRepo = (path: string) => invoke<GitRun>("git_init", { path });
 export const push = (path: string) => invoke<GitRun>("git_push", { path });
 export const pull = (path: string) => invoke<GitRun>("git_pull", { path });
 export const fetch = (path: string) => invoke<GitRun>("git_fetch", { path });
@@ -209,6 +214,29 @@ export function pushBehindLine(message: string): string | null {
   return /non-fast-forward/.test(message) ? "" : null;
 }
 
+/**
+ * プルが「この PC の変更が上書きされる」で止まったとき、止まったファイルを返す（4-47 #351）。
+ * 「Your local changes to the following files would be overwritten by merge:」と
+ * 「The following untracked working tree files would be overwritten by merge:」（merge のほかに checkout も）の下の、
+ * 空白で始まる行がファイル。ほかの止まり方は null
+ */
+export function pullBlockedFiles(message: string): string[] | null {
+  const files: string[] = [];
+  let found = false;
+  let inList = false;
+  for (const line of message.split(/\r?\n/)) {
+    if (/would be overwritten by (merge|checkout):\s*$/.test(line)) {
+      found = true;
+      inList = true;
+    } else if (inList && /^\s+\S/.test(line)) {
+      files.push(line.trim());
+    } else {
+      inList = false;
+    }
+  }
+  return found ? files : null;
+}
+
 /** git のメッセージから、競合したファイルを読み取る（CONFLICT (content): Merge conflict in menu.txt など） */
 export function conflictFilesIn(message: string): string[] {
   const files: string[] = [];
@@ -217,6 +245,63 @@ export function conflictFilesIn(message: string): string[] {
     if (m) files.push(m[1].replace(/ deleted in .*$/, "").trim());
   }
   return files;
+}
+
+/** 戻してぶつかった退避の覚え（直し終えたら消す）。message は退避の文。
+ *  date があるとき（「退避中」から手で戻したとき）は、文と日時が同じものを探す。ないときは、文が「: {message}」で終わるもの（6-15 #391） */
+export interface PoppedStash {
+  message: string;
+  date?: string;
+}
+
+/**
+ * マージの途中は、git が用意したマージの文（MERGE_MSG の 1 行目）を要約の欄に入れておく（6-14 #389）。
+ * 入れた文は mergeFill に覚える。マージが終わった（中止した）とき、要約がその文のままなら消す。
+ * 消したら、そのマージの間はもう入れない（6-26 #403）。変えることがなければ null
+ */
+export function applyMergeFill<T extends { summary: string; mergeFill?: string | null }>(draft: T, mergeMessage: string | null): T | null {
+  const filled = draft.mergeFill ?? null;
+  if (mergeMessage === filled) return null;
+  if (!mergeMessage) return { ...draft, mergeFill: null, summary: draft.summary === filled ? "" : draft.summary };
+  // 要約が空か、前のマージで入れた文のままなら、今のマージの文にする
+  const keep = draft.summary.trim() !== "" && draft.summary !== filled;
+  return { ...draft, mergeFill: mergeMessage, summary: keep ? draft.summary : mergeMessage };
+}
+
+/** 戻してぶつかった退避を、今の退避の一覧から探す（6-15 #391） */
+export function findPoppedStash(stashes: GitStash[], popped: PoppedStash): GitStash | null {
+  const date = popped.date;
+  const found =
+    date !== undefined
+      ? stashes.find((s) => s.message === popped.message && s.date === date)
+      : stashes.find((s) => s.message.endsWith(`: ${popped.message}`));
+  return found ?? null;
+}
+
+/**
+ * 退避を戻せなかったわけを、日本語の文にする（6-16 #393）。よく起きる 2 つだけ。ほかは null（git の文のまま出す）
+ * - 「{file} already exists, no checkout」: 退避していた新しいファイルと同じ名前のファイルが、もうフォルダにある
+ * - 「Your local changes to the following files would be overwritten by merge:」の下のファイル: 今の変更が、退避の中身で上書きされる
+ *   （追加していないファイルの「untracked working tree files would be overwritten」は、プルでも出るので扱わない）
+ */
+export function stashPopFailure(message: string): string | null {
+  const existing: string[] = [];
+  for (const line of message.split(/\r?\n/)) {
+    const m = /^(.+) already exists, no checkout$/.exec(line.trim());
+    if (m) existing.push(m[1].trim());
+  }
+  if (existing.length > 0) {
+    return tr("退避していた新しいファイル（{files}）と同じ名前のファイルが、もうフォルダにあるので戻せませんでした。そのファイルを消すか名前を変えてから、「退避中」から戻します", {
+      files: existing.join(listSep()),
+    });
+  }
+  const overwritten = /Your local changes to the following files would be overwritten/.test(message) ? pullBlockedFiles(message) : null;
+  if (overwritten && overwritten.length > 0) {
+    return tr("今の変更（{files}）が退避の中身で上書きされるので、戻せませんでした。先にコミットするか退避してから、「退避中」から戻します", {
+      files: overwritten.join(listSep()),
+    });
+  }
+  return null;
 }
 
 // --- 途中で止まった操作 ---
@@ -250,6 +335,11 @@ export function commitArgs(messages: string[], amend: boolean, allowEmpty: boole
  * バックエンドのエラーを「実行したコマンド」と「git のメッセージ」に分ける。
  * git の実行に失敗したときは 1 行目がコマンドになっている
  */
+/** git のエラーが「git のリポジトリでない」か（作品のフォルダが、まだ git init していないとき。7-3 #415） */
+export function isNotRepoError(message: string | null | undefined): boolean {
+  return !!message && /not a git repository/i.test(message);
+}
+
 export function splitGitError(e: unknown): { command?: string; message: string } {
   // 画面の側で投げたエラー（Error）は、頭に「Error: 」を付けずに文だけ見せる
   const text = e instanceof Error ? e.message : String(e);

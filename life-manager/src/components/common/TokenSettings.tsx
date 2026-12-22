@@ -35,6 +35,8 @@ interface TokenSettingsProps {
   /** トークンを変えたあと（今のプロジェクトを読み直す） */
   onChanged: () => Promise<void>;
   onSignOut: () => Promise<void>;
+  /** 見れば分かる説明を出さず、title にする（PC の設定の画面。#318）。はじめは今のまま */
+  lean?: boolean;
 }
 
 type Check = { loading: boolean; report?: TokenReport; error?: string };
@@ -63,7 +65,7 @@ const ICON = { ok: "🟢", warn: "🟡", ng: "🔴", wait: "⚪" };
  * 設定 → トークン。いつものトークン（だれ・種類・期限）と、プロジェクトごとにどのトークンを使っていて使えるかを 1 か所で見せ、
  * 入れ替える（GitHub でログインし直す・トークンを入れる）、プロジェクト専用にする・いつものに戻す、ログアウトができる
  */
-export function TokenSettings({ projects, onChanged, onSignOut }: TokenSettingsProps) {
+export function TokenSettings({ projects, onChanged, onSignOut, lean = false }: TokenSettingsProps) {
   const [clientId, setClientId] = useState("");
   const [installUrl, setInstallUrl] = useState("");
   const [installations, setInstallations] = useState<Installation[] | null>(null);
@@ -258,7 +260,10 @@ export function TokenSettings({ projects, onChanged, onSignOut }: TokenSettingsP
 
       {/* プロジェクトごと */}
       <div className="token-projects">
-        <div className="token-projects-title">{tr("プロジェクトごとに使うトークン")}</div>
+        <div className="token-projects-title"
+          title={lean ? tr("プロジェクトで使うトークンは「このプロジェクト専用 → いつもの」の順に決まります。チームの人のトークンは使わず、それぞれが自分のアカウントでログインします。リーダーはリポジトリに招待するだけです。") : undefined}>
+          {tr("プロジェクトごとに使うトークン")}
+        </div>
         <table>
           <thead>
             <tr>
@@ -312,9 +317,9 @@ export function TokenSettings({ projects, onChanged, onSignOut }: TokenSettingsP
           </tbody>
         </table>
       </div>
-      <p className="settings-hint">
+      {!lean && <p className="settings-hint">
         {tr("プロジェクトで使うトークンは「このプロジェクト専用 → いつもの」の順に決まります。チームの人のトークンは使わず、それぞれが自分のアカウントでログインします。リーダーはリポジトリに招待するだけです。")}
-      </p>
+      </p>}
 
       {dialog &&
         onTop(

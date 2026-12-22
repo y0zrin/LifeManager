@@ -44,6 +44,12 @@ pub struct RepoStatus {
     pub conflicted: bool,
     /// 途中で止まっている操作（"merge" / "rebase" / "cherry-pick" / "revert"）。競合を直して続けるか、中止するのを待っている
     pub operation: Option<String>,
+    /// マージの途中で、取り込む側（MERGE_HEAD）が上流のブランチと同じときの、上流の名前（origin/main など）。
+    /// git pull でぶつかると、競合の印には 40 けたの番号しか書かれないので、画面はこの名前で出す（6-9 #369）
+    pub merge_from: Option<String>,
+    /// マージの途中のとき、git が用意したコミットの文（.git/MERGE_MSG）の 1 行目（# で始まる行は除く）。
+    /// コミットの要約の欄に、初めから入れておく（6-14 #389）
+    pub merge_message: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -77,7 +83,8 @@ pub struct FolderCheck {
     /// リポジトリのいちばん上のフォルダ（選んだのが中のフォルダでも、ここを保存する）
     pub top_level: String,
     pub remote_url: Option<String>,
-    /// origin が、このプロジェクトの GitHub リポジトリ（owner/repo）を指している
+    /// origin が、このプロジェクトの GitHub リポジトリ（owner/repo）を指している。
+    /// ローカルのプロジェクト（owner が _local）は origin を見ず、git のリポジトリなら true（4-8 #162）
     pub matches_project: bool,
 }
 
@@ -117,7 +124,33 @@ pub fn read_status(repo: &Path) -> Result<RepoStatus, String> {
         .map(|r| r.output.trim().trim_start_matches("origin/").to_string())
         .filter(|b| !b.is_empty());
     st.operation = operation_in_progress(repo);
+    if st.operation.as_deref() == Some("merge") {
+        st.merge_from = merge_from_upstream(repo, st.upstream.as_deref());
+        st.merge_message = merge_message(repo);
+    }
     Ok(st)
+}
+
+/// git が用意したマージのコミットの文（.git/MERGE_MSG）の 1 行目。空の行と # で始まる行（競合したファイルの一覧など）は飛ばす
+fn merge_message(repo: &Path) -> Option<String> {
+    let dir = run(repo, &["rev-parse", "--absolute-git-dir"]).ok()?.output.trim().to_string();
+    let bytes = std::fs::read(Path::new(&dir).join("MERGE_MSG")).ok()?;
+    return first_message_line(&String::from_utf8_lossy(&bytes));
+}
+
+fn first_message_line(text: &str) -> Option<String> {
+    return text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')).map(str::to_string);
+}
+
+/// マージで取り込んでいるコミット（MERGE_HEAD）が上流のブランチの先頭と同じなら、上流の名前（git pull でぶつかったとき）
+fn merge_from_upstream(repo: &Path, upstream: Option<&str>) -> Option<String> {
+    let upstream = upstream?;
+    let merging = run(repo, &["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]).ok()?.output.trim().to_string();
+    let tip = run(repo, &["rev-parse", "--verify", "--quiet", "@{upstream}"]).ok()?.output.trim().to_string();
+    if merging.is_empty() || merging != tip {
+        return None;
+    }
+    Some(upstream.to_string())
 }
 
 /// 途中で止まっている操作を、.git の中の印（MERGE_HEAD など）から調べる
@@ -193,6 +226,8 @@ fn parse_status(out: &str) -> RepoStatus {
         files: Vec::new(),
         conflicted: false,
         operation: None,
+        merge_from: None,
+        merge_message: None,
     };
     let mut entries = out.split('\0');
     while let Some(entry) = entries.next() {
@@ -403,11 +438,12 @@ pub fn check_folder(path: &Path, owner: &str, repo: &str) -> FolderCheck {
         }
     };
     let remote_url = run(path, &["remote", "get-url", "origin"]).ok().map(|r| r.output.trim().to_string());
-    let matches_project = remote_url
-        .as_deref()
-        .and_then(github_repo_of)
-        .map(|(o, r)| o == owner.to_lowercase() && r == repo.to_lowercase())
-        .unwrap_or(false);
+    let matches_project = crate::local::is_local(owner)
+        || remote_url
+            .as_deref()
+            .and_then(github_repo_of)
+            .map(|(o, r)| o == owner.to_lowercase() && r == repo.to_lowercase())
+            .unwrap_or(false);
     FolderCheck { is_repo: true, top_level, remote_url, matches_project }
 }
 
@@ -508,5 +544,15 @@ mod tests {
         assert_eq!(github_repo_of("git@github.com:y0zrin/LifeManager.git"), expected);
         assert_eq!(github_repo_of("ssh://git@github.com/y0zrin/LifeManager.git"), expected);
         assert_eq!(github_repo_of("https://gitlab.com/y0zrin/LifeManager.git"), None);
+    }
+
+    // UT-90（6-14 #389）: マージの文は、空の行と # の行（競合したファイルの一覧）を飛ばした 1 行目
+    #[test]
+    fn merge_message_is_the_first_line_that_is_not_a_comment() {
+        let text = "\n# 先頭の説明\nMerge branch 'main' of github.com:team/game\n\n# Conflicts:\n#\tshared.txt\n";
+        assert_eq!(first_message_line(text).as_deref(), Some("Merge branch 'main' of github.com:team/game"));
+        assert_eq!(first_message_line("Merge branch 'feature'\r\n"), Some("Merge branch 'feature'".to_string()));
+        assert_eq!(first_message_line("# Conflicts:\n#\ta.txt\n"), None);
+        assert_eq!(first_message_line(""), None);
     }
 }

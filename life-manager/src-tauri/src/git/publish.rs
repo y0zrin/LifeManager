@@ -92,18 +92,44 @@ pub struct FolderState {
 
 const MAX_COUNTED_FILES: u32 = 100_000;
 
-fn count_files(dir: &Path, count: &mut u32) {
+/// git init（はじめのブランチは main）。古い git（2.28 より前）は -b を知らないので、作ってから名前を main にする
+pub fn init_main(path: &Path) -> Result<GitRun, String> {
+    return match run(path, &["init", "-b", "main"]) {
+        Ok(r) => Ok(r),
+        Err(_) => {
+            let r = run(path, &["init"])?;
+            run(path, &["symbolic-ref", "HEAD", "refs/heads/main"])?;
+            Ok(r)
+        }
+    };
+}
+
+/// まだ git でない作品のフォルダを git にする（init_main）。ローカルのプロジェクトのデータのフォルダ（.lifemanager）は、
+/// 作品の git に入れない（.git/info/exclude に足す）。もう .git があれば何もしない（7-3 #415）
+pub fn init_folder(path: &Path) -> Result<GitRun, String> {
+    if path.join(".git").exists() {
+        return Ok(GitRun { command: String::new(), output: String::new() });
+    }
+    let r = init_main(path)?;
+    if path.join(crate::local::DATA_DIR).is_dir() {
+        crate::local::record::ensure_exclude(path);
+    }
+    return Ok(r);
+}
+
+/// 記録に入るファイルを数える。.git と、いちばん上のデータのフォルダ（.lifemanager。最初のコミットに入らない）は数えない（6-19 #379）
+fn count_files(dir: &Path, count: &mut u32, top: bool) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         if *count >= MAX_COUNTED_FILES {
             return;
         }
         let path = entry.path();
-        if entry.file_name() == ".git" {
+        if entry.file_name() == ".git" || (top && entry.file_name() == crate::local::DATA_DIR) {
             continue;
         }
         match entry.file_type() {
-            Ok(t) if t.is_dir() => count_files(&path, count),
+            Ok(t) if t.is_dir() => count_files(&path, count, false),
             Ok(_) => *count += 1,
             Err(_) => {}
         }
@@ -126,7 +152,7 @@ pub fn folder_state(path: &Path) -> Result<FolderState, String> {
     let is_repo = top.as_deref().map_or(false, |t| same_folder(t, path));
     let inside = top.filter(|_| !is_repo).map(|t| t.to_string_lossy().replace('/', if cfg!(windows) { "\\" } else { "/" }));
     let mut files = 0;
-    count_files(path, &mut files);
+    count_files(path, &mut files, true);
     let (commits, branch, origin) = if is_repo {
         let commits = run(path, &["rev-list", "--count", "HEAD"]).ok().and_then(|r| r.output.trim().parse().ok()).unwrap_or(0);
         let branch = run(path, &["branch", "--show-current"]).map(|r| r.output.trim().to_string()).unwrap_or_default();
@@ -268,13 +294,10 @@ fn prepare_with_limit(path: &Path, template: &str, message: &str, limit: u64) ->
     let message = if message.is_empty() { "最初のコミット" } else { message };
     let mut runs = Vec::new();
     if !state.is_repo {
-        match run(path, &["init", "-b", "main"]) {
-            Ok(r) => runs.push(r),
-            // 古い git（2.28 より前）は -b を知らないので、作ってから名前を main にする
-            Err(_) => {
-                runs.push(run(path, &["init"])?);
-                run(path, &["symbolic-ref", "HEAD", "refs/heads/main"])?;
-            }
+        runs.push(init_main(path)?);
+        // ローカルのプロジェクトのデータのフォルダ（.lifemanager）は、作品の git に入れない（GitHub へ移すとき。4-9 #163）
+        if path.join(crate::local::DATA_DIR).is_dir() {
+            crate::local::record::ensure_exclude(path);
         }
     }
     if state.commits == 0 {
@@ -375,6 +398,61 @@ mod tests {
         assert!(gitignore_template("unity").unwrap().contains("/[Ll]ibrary/"));
         assert!(gitignore_template("unreal").unwrap().contains("DerivedDataCache/"));
         assert_eq!(gitignore_template("none"), None);
+    }
+
+    // ローカルのプロジェクトのフォルダを上げるとき（GitHub へ移す。4-9 #163）: .lifemanager は作品の最初のコミットに入らない
+    #[test]
+    fn prepare_leaves_the_local_data_folder_out() {
+        super::super::scenario_tests::isolate_git_config();
+        let dir = std::env::temp_dir().join(format!("lm-publish-local-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".lifemanager").join("tasks")).unwrap();
+        std::fs::write(dir.join(".lifemanager").join("lifemanager.yaml"), "version: 1\n").unwrap();
+        std::fs::write(dir.join("main.cpp"), "int main() {}\n").unwrap();
+        prepare(&dir, "none", "最初のコミット").unwrap();
+        let files = run(&dir, &["ls-files"]).unwrap().output;
+        assert!(files.contains("main.cpp"), "{}", files);
+        assert!(!files.contains(".lifemanager"), "{}", files);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // UT-88: 上げる前のファイルの数に、.git といちばん上の .lifemanager の中を入れない（6-19 #379）
+    #[test]
+    fn folder_state_leaves_the_local_data_folder_out_of_the_count() {
+        let dir = std::env::temp_dir().join(format!("lm-publish-count-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".lifemanager").join("tasks").join("1")).unwrap();
+        std::fs::write(dir.join(".lifemanager").join("tasks").join("1").join("task.md"), "x").unwrap();
+        std::fs::write(dir.join(".lifemanager").join("lifemanager.yaml"), "version: 1\n").unwrap();
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        std::fs::write(dir.join(".git").join("HEAD"), "x").unwrap();
+        std::fs::create_dir_all(dir.join("src").join(".lifemanager")).unwrap();
+        std::fs::write(dir.join("src").join(".lifemanager").join("a.txt"), "x").unwrap();
+        std::fs::write(dir.join("README.md"), "# x\n").unwrap();
+        // README.md と、いちばん上でない src/.lifemanager/a.txt の 2 つ
+        assert_eq!(folder_state(&dir).unwrap().files, 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // UT-104: git init を「あとで」にしたフォルダを、あとから git にする。.lifemanager は作品の git に入れない。もう git なら何もしない（7-3 #415）
+    #[test]
+    fn init_folder_starts_git_and_leaves_the_local_data_folder_out() {
+        super::super::scenario_tests::isolate_git_config();
+        let dir = std::env::temp_dir().join(format!("lm-publish-init-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".lifemanager")).unwrap();
+        std::fs::write(dir.join(".lifemanager").join("lifemanager.yaml"), "version: 1\n").unwrap();
+        std::fs::write(dir.join("main.cpp"), "int main() {}\n").unwrap();
+        let r = init_folder(&dir).unwrap();
+        assert!(r.command.contains("git init"), "{}", r.command);
+        assert_eq!(run(&dir, &["symbolic-ref", "--short", "HEAD"]).unwrap().output.trim(), "main");
+        let exclude = std::fs::read_to_string(dir.join(".git").join("info").join("exclude")).unwrap();
+        assert!(exclude.lines().any(|l| l.trim() == "/.lifemanager/"), "{}", exclude);
+        let untracked = run(&dir, &["status", "--porcelain", "--untracked-files=all"]).unwrap().output;
+        assert!(untracked.contains("main.cpp") && !untracked.contains(".lifemanager"), "{}", untracked);
+        // 2 回目は何もしない
+        assert_eq!(init_folder(&dir).unwrap().command, "");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

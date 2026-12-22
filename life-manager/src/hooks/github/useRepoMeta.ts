@@ -1,33 +1,50 @@
 // リポジトリのラベル・マイルストーン・コラボレーター（使える人）
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import { invoke } from "../../lib/invoke";
-import { ESTIMATE_PREFIX } from "../../lib/estimate";
 import type { GitHubLabel, GitHubMilestone, GitHubUser } from "../../lib/types";
 import type { RepoScope } from "./shared";
-import { isSectionLabel } from "../../lib/section";
+import { visibleLabels } from "../../lib/labels";
+import { Latest } from "../../lib/latest";
 import { tr } from "../../lib/i18n";
+import { invokeWrite } from "../../lib/sending";
+import { isPending, PENDING_NOTE } from "./shared";
 
 export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
   const [labels, setLabels] = useState<GitHubLabel[]>([]);
   const [milestones, setMilestones] = useState<GitHubMilestone[]>([]);
+  /** 閉じたマイルストーン（マイルストーンの画面の段だけで使う。6-23 #381） */
+  const [closedMilestones, setClosedMilestones] = useState<GitHubMilestone[]>([]);
   const [collaborators, setCollaborators] = useState<GitHubUser[]>([]);
 
   // --- ロード ---
 
+  // 続けて読み直したとき（ラベルを 2 つ続けて消すなど）、先に頼んだ答えで新しい一覧を上書きしない（7-31）
+  const labelsTurn = useRef(new Latest());
+  const milestonesTurn = useRef(new Latest());
+
   const loadLabels = useCallback(async () => {
+    const latest = labelsTurn.current.start();
     try {
       const result = await invoke("list_labels", { owner, repo });
-      setLabels(JSON.parse(result as string));
+      if (latest()) setLabels(JSON.parse(result as string));
     } catch (e) {
       console.error(e);
     }
   }, [owner, repo]);
 
   const loadMilestones = useCallback(async () => {
+    const latest = milestonesTurn.current.start();
     try {
       const result = await invoke("list_milestones", { owner, repo });
-      setMilestones(JSON.parse(result as string));
+      if (latest()) setMilestones(JSON.parse(result as string));
     } catch (e) {
+      console.error(e);
+    }
+    try {
+      const closed = await invoke("list_closed_milestones", { owner, repo });
+      if (latest()) setClosedMilestones(JSON.parse(closed as string));
+    } catch (e) {
+      // 読めなくても、閉じたタスクに付いているものは段に出る
       console.error(e);
     }
   }, [owner, repo]);
@@ -43,21 +60,25 @@ export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
 
   /** プロジェクトを切り替えるとき、前のリポジトリの内容を消す */
   function clear() {
+    labelsTurn.current.drop();
+    milestonesTurn.current.drop();
     setLabels([]);
     setMilestones([]);
+    setClosedMilestones([]);
     setCollaborators([]);
   }
 
   // --- マイルストーン操作 ---
 
-  /** マイルストーンを作る。作ったマイルストーンの番号を返す（見本の計画で、タスクを入れるのに使う。分からなければ null） */
+  /** マイルストーンを作る。作ったマイルストーンの番号を返す（見本の計画で、タスクを入れるのに使う。分からなければ null）。
+   *  つながらないときは送信待ちに並び、仮の番号（負の数）を返す（タスクを入れてよい。#272） */
   async function createMilestone(title: string, description: string, dueOn: string | null): Promise<number | null> {
     try {
-      const result = await invoke<string>("create_milestone", {
+      const result = await invokeWrite<string>("create_milestone", {
         owner, repo,
         title, description, dueOn,
       });
-      setStatus(tr("マイルストーンを作成しました"));
+      setStatus(tr("マイルストーンを作成しました") + (isPending(result) ? PENDING_NOTE : ""));
       await loadMilestones();
       try {
         return (JSON.parse(result) as { number?: number }).number ?? null;
@@ -72,14 +93,14 @@ export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
 
   async function updateMilestone(milestoneNumber: number, updates: { title?: string; description?: string; dueOn?: string | null }) {
     try {
-      await invoke("update_milestone", {
+      const result = await invokeWrite("update_milestone", {
         owner, repo, milestoneNumber,
         title: updates.title ?? null,
         description: updates.description ?? null,
         dueOn: updates.dueOn !== undefined ? (updates.dueOn || "") : null,
         milestoneState: null,
       });
-      setStatus(tr("マイルストーンを更新しました"));
+      setStatus(tr("マイルストーンを更新しました") + (isPending(result) ? PENDING_NOTE : ""));
       await loadMilestones();
     } catch (e) {
       setStatus(tr("エラー: ") + e);
@@ -89,12 +110,13 @@ export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
 
   async function closeMilestone(milestoneNumber: number) {
     try {
-      await invoke("update_milestone", {
+      const result = await invokeWrite("update_milestone", {
         owner, repo, milestoneNumber,
         title: null, description: null, dueOn: null, milestoneState: "closed",
       });
-      setMilestones((prev) => prev.filter((m) => m.number !== milestoneNumber));
-      setStatus(tr("マイルストーンを完了しました"));
+      setStatus(tr("マイルストーンを完了しました") + (isPending(result) ? PENDING_NOTE : ""));
+      // 開いている一覧から外し、閉じた一覧にも入れるため、読み直す（開き直すと同じ。7-15 #439）
+      await loadMilestones();
     } catch (e) {
       setStatus(tr("エラー: ") + e);
       throw e;
@@ -103,11 +125,11 @@ export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
 
   async function reopenMilestone(milestoneNumber: number) {
     try {
-      await invoke("update_milestone", {
+      const result = await invokeWrite("update_milestone", {
         owner, repo, milestoneNumber,
         title: null, description: null, dueOn: null, milestoneState: "open",
       });
-      setStatus(tr("マイルストーンを再開しました"));
+      setStatus(tr("マイルストーンを再開しました") + (isPending(result) ? PENDING_NOTE : ""));
       await loadMilestones();
     } catch (e) {
       setStatus(tr("エラー: ") + e);
@@ -162,13 +184,11 @@ export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
 
   // --- 派生データ ---
 
-  const customLabels = labels.filter(
-    (l) => l.name.startsWith("種別:") || isSectionLabel(l.name) ||
-           l.name.startsWith("状態:") || l.name.startsWith("優先:") || l.name.startsWith(ESTIMATE_PREFIX)
-  );
+  // 画面に出すラベル（チームが作ったものは名前の頭に関わらず出し、GitHub のはじめの 9 つは出さない。#268）
+  const shownLabels = useMemo(() => visibleLabels(labels), [labels]);
 
   return {
-    labels, milestones, collaborators, customLabels,
+    labels, milestones, closedMilestones, collaborators, visibleLabels: shownLabels,
     loadLabels, loadMilestones, loadCollaborators, clear,
     createMilestone, updateMilestone, closeMilestone, reopenMilestone,
     setupLabels, createLabel, updateLabel, deleteLabel,

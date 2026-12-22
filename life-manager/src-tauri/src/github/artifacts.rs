@@ -1,18 +1,16 @@
 //! Issue の成果物: その Issue につながるコミット（メッセージで #11 に触れた・Issue にリンクされた・その Issue に触れたプルリクのコミット）で
 //! 変わったファイルの一覧。この PC にクローンしてあれば、この PC の git からも探す（まだプッシュしていないコミットも）。
 //! ファイルの中身（メディアビューワー）を GitHub から読むのも、ここ
+use crate::host::Session;
 use super::client::GitHubClient;
-use crate::git::media::{commits_mentioning, is_sha, lfs_oid, local_commit, ChangedFile, LocalCommit, MAX_BYTES};
+use crate::git::media::{commits_mentioning, commits_mentioning_around, is_sha, lfs_oid, local_commit, ChangedFile, LocalCommit, MAX_BYTES};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use tauri::ipc::Response;
-use tokio::sync::Mutex;
 
-type ClientState<'a> = tauri::State<'a, Mutex<Option<GitHubClient>>>;
-
-async fn client_of(state: &ClientState<'_>) -> Result<GitHubClient, String> {
+async fn client_of(state: &Session) -> Result<GitHubClient, String> {
     let guard = state.lock().await;
     return Ok(guard.as_ref().ok_or("トークンが未設定です")?.clone());
 }
@@ -171,9 +169,56 @@ pub fn merge_files(commits: &[(LocalCommit, Option<u64>)]) -> Vec<ArtifactFile> 
     map.into_values().collect()
 }
 
-/// Issue の成果物（つながるコミットで変わったファイル）
+/// 同じコミットは 1 回だけ（短い番号と長い番号も同じとみる）。コミットの番号でないものは外し、多くても MAX_COMMITS 個
+fn unique_shas(shas: Vec<String>) -> Vec<String> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut unique = Vec::new();
+    for sha in shas {
+        if !is_sha(&sha) {
+            continue;
+        }
+        let key = sha[..7].to_lowercase();
+        if seen.insert(key) {
+            unique.push(sha);
+        }
+    }
+    unique.truncate(MAX_COMMITS);
+    return unique;
+}
+
+/// ローカルのプロジェクトの成果物: 作品のフォルダの git で、メッセージが #番号 に触れたコミット（すべてのブランチ。4-8 #162）
+pub fn local_artifacts(dir: &std::path::Path, number: u32) -> Artifacts {
+    let mut commits: Vec<(LocalCommit, Option<u64>)> = Vec::new();
+    let mut listed: Vec<ArtifactCommit> = Vec::new();
+    for sha in unique_shas(commits_mentioning(dir, number)) {
+        let Some(commit) = local_commit(dir, &sha) else { continue };
+        listed.push(ArtifactCommit { sha: commit.sha.clone(), message: commit.message.clone(), author: commit.author.clone(), date: commit.date.clone(), pull: None, local: true });
+        commits.push((commit, None));
+    }
+    listed.sort_by_key(|c| std::cmp::Reverse(instant(&c.date)));
+    let files = merge_files(&commits);
+    return Artifacts { commits: listed, files };
+}
+
+/// この PC の git で、#番号 に触れたコミット。ローカルのプロジェクトから移した Issue は、移す前のコミットを移す前の番号で読む（4-9 #163）
+fn mentions(dir: &std::path::Path, owner: &str, repo: &str, number: u32) -> Vec<String> {
+    let Some(r) = crate::local::migrate::renumbered(dir, owner, repo, number) else { return commits_mentioning(dir, number) };
+    let mut found = if r.reused { commits_mentioning_around(dir, number, &r.at, false) } else { commits_mentioning(dir, number) };
+    for old in r.olds {
+        found.extend(commits_mentioning_around(dir, old, &r.at, true));
+    }
+    return found;
+}
+
+/// Issue の成果物（つながるコミットで変わったファイル）。ローカルのプロジェクトは GitHub に聞かず、作品のフォルダの git だけを見る
 #[tauri::command]
-pub async fn issue_artifacts(state: ClientState<'_>, owner: String, repo: String, number: u32, folder: Option<String>) -> Result<Artifacts, String> {
+pub async fn issue_artifacts(state: Session, owner: String, repo: String, number: u32, folder: Option<String>) -> Result<Artifacts, String> {
+    if crate::local::is_local(&owner) {
+        let Some(dir) = folder.filter(|f| !f.trim().is_empty()).map(PathBuf::from) else {
+            return Ok(Artifacts { commits: Vec::new(), files: Vec::new() });
+        };
+        return tauri::async_runtime::spawn_blocking(move || local_artifacts(&dir, number)).await.map_err(|e| e.to_string());
+    }
     let client = client_of(&state).await?;
     let timeline = parse(&client.list_timeline(&owner, &repo, number).await?)?;
     let (mut shas, pulls) = linked_from_timeline(&timeline, &owner, &repo);
@@ -191,26 +236,16 @@ pub async fn issue_artifacts(state: ClientState<'_>, owner: String, repo: String
         }
     }
 
-    // この PC の git で、メッセージが #11 に触れたコミット（まだプッシュしていないものも）
+    // この PC の git で、メッセージが #11 に触れたコミット（まだプッシュしていないものも）。
+    // ローカルのプロジェクトから移した Issue は、移す前の番号（github.yaml の表）でも探す（4-9 #163）
     let folder_path = folder.filter(|f| !f.trim().is_empty()).map(PathBuf::from);
     if let Some(dir) = folder_path.clone() {
-        let found = tauri::async_runtime::spawn_blocking(move || commits_mentioning(&dir, number)).await.unwrap_or_default();
+        let (o, r) = (owner.clone(), repo.clone());
+        let found = tauri::async_runtime::spawn_blocking(move || mentions(&dir, &o, &r, number)).await.unwrap_or_default();
         shas.extend(found);
     }
 
-    // 同じコミットは 1 回だけ（短い番号と長い番号も同じとみる）
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut unique = Vec::new();
-    for sha in shas {
-        if !is_sha(&sha) {
-            continue;
-        }
-        let key = sha[..7].to_lowercase();
-        if seen.insert(key) {
-            unique.push(sha);
-        }
-    }
-    unique.truncate(MAX_COMMITS);
+    let unique = unique_shas(shas);
 
     let mut commits: Vec<(LocalCommit, Option<u64>)> = Vec::new();
     let mut listed: Vec<ArtifactCommit> = Vec::new();
@@ -241,7 +276,8 @@ pub async fn issue_artifacts(state: ClientState<'_>, owner: String, repo: String
 
 /// GitHub のファイルの中身（コミットの時点。100MB まで。Git LFS のファイルは読めない）
 #[tauri::command]
-pub async fn media_read_github(state: ClientState<'_>, owner: String, repo: String, sha: String, file: String) -> Result<Response, String> {
+pub async fn media_read_github(state: Session, owner: String, repo: String, sha: String, file: String) -> Result<Response, String> {
+    crate::data::github_only(&owner)?;
     if !is_sha(&sha) {
         return Err(format!("コミットの番号が正しくありません: {}", sha));
     }
@@ -305,5 +341,72 @@ mod tests {
         // 仲間の 14:00（日本）= 05:00Z は、自分の 13:00+09:00 より新しい
         let commits = vec![(commit("mine", "2026-09-30T13:00:00+09:00"), None), (commit("theirs", "2026-09-30T05:00:00Z"), None)];
         assert_eq!(merge_files(&commits)[0].sha, "theirs");
+    }
+
+    // 4-8 #162: ローカルのプロジェクトの成果物は、作品の git の #番号 に触れたコミット（マージしていないブランチのものも）。#31 は #3 に数えない
+    #[test]
+    fn local_artifacts_read_commits_mentioning_the_number() {
+        let s = crate::local::tests::Scratch::new("artifacts");
+        let dir = s.root.join("work");
+        std::fs::create_dir_all(&dir).unwrap();
+        let git = |args: &[&str]| {
+            crate::git::runner::run(&dir, args).unwrap();
+        };
+        git(&["init", "--quiet", "-b", "main"]);
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        git(&["add", "-A"]);
+        git(&["commit", "--quiet", "-m", "最初"]);
+        git(&["switch", "--quiet", "-c", "feature"]);
+        std::fs::write(dir.join("player.png"), "png").unwrap();
+        git(&["add", "-A"]);
+        git(&["commit", "--quiet", "-m", "プレイヤーの絵 (#3)"]);
+        std::fs::write(dir.join("b.txt"), "b").unwrap();
+        git(&["add", "-A"]);
+        git(&["commit", "--quiet", "-m", "ほかの作業 (#31)"]);
+        git(&["switch", "--quiet", "main"]);
+
+        let found = local_artifacts(&dir, 3);
+        assert_eq!(found.commits.len(), 1);
+        assert!(found.commits[0].local && found.commits[0].pull.is_none());
+        assert_eq!(found.commits[0].message.lines().next(), Some("プレイヤーの絵 (#3)"));
+        assert_eq!(found.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), vec!["player.png"]);
+        assert!(local_artifacts(&dir, 4).commits.is_empty());
+    }
+
+    // 4-9 #163: ローカルから移した Issue の成果物。移す前の (#3) は新しい #5 のもの。移す前の (#1) は新しい #3 のもの。
+    // 移したあとの (#3) は新しい #3 のもの（番号が重なっても取り違えない）
+    #[test]
+    fn migrated_issues_find_commits_by_their_old_numbers() {
+        let s = crate::local::tests::Scratch::new("artifacts-migrated");
+        let dir = s.root.join("work");
+        std::fs::create_dir_all(dir.join(crate::local::DATA_DIR)).unwrap();
+        let git = |args: &[&str]| {
+            crate::git::runner::run(&dir, args).unwrap();
+        };
+        let commit = |file: &str, message: &str, date: &str| {
+            std::fs::write(dir.join(file), message).unwrap();
+            crate::git::runner::run(&dir, &["add", file]).unwrap();
+            crate::git::runner::run(&dir, &["commit", "--quiet", "-m", message, &format!("--date={}", date)]).unwrap();
+        };
+        git(&["init", "--quiet", "-b", "main"]);
+        commit("a.txt", "敵の動き (#3)", "2026-12-01T10:00:00+09:00");
+        commit("b.txt", "タイトル画面 (#1)", "2026-12-02T10:00:00+09:00");
+        commit("c.txt", "敵の動きを直した (#3)", "2026-12-20T10:00:00+09:00");
+        std::fs::write(
+            dir.join(crate::local::DATA_DIR).join(crate::local::migrate::PROGRESS_FILE),
+            "owner: hanako\nrepo: game\nstarted_at: 2026-12-15T12:00:00+09:00\nfinished_at: 2026-12-15T12:05:00+09:00\ntasks:\n  1: 3\n  3: 5\n",
+        )
+        .unwrap();
+
+        let titles = |n: u32, owner: &str| {
+            let mut t: Vec<String> = mentions(&dir, owner, "game", n).iter().filter_map(|sha| local_commit(&dir, sha)).map(|c| c.message).collect();
+            t.sort();
+            return t;
+        };
+        assert_eq!(titles(5, "hanako"), vec!["敵の動き (#3)"]);
+        assert_eq!(titles(3, "Hanako"), vec!["タイトル画面 (#1)", "敵の動きを直した (#3)"]);
+        // 移していないリポジトリでは、今までどおり
+        assert_eq!(titles(3, "taro"), vec!["敵の動き (#3)", "敵の動きを直した (#3)"]);
+        assert!(crate::local::migrate::renumbered(&dir, "hanako", "game", 7).is_none());
     }
 }

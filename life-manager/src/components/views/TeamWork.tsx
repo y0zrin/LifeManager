@@ -3,6 +3,8 @@ import type { GitHubUser } from "../../lib/types";
 import { Avatar } from "../common/Avatar";
 import { TEAM_PARTS, crossedStep, fillMissing, fmt, loadTeamSeen, roadOf, saveTeamSeen, sumTotals, teamTotals, type TeamSeen, type TeamTotals } from "../../lib/teamWork";
 import { tr, trx } from "../../lib/i18n";
+import { plainText } from "../../lib/splitNote";
+import { isMobile } from "../../lib/platform";
 
 interface TeamWorkProps {
   owner: string;
@@ -38,12 +40,15 @@ export function TeamWork({ owner, repo, team, motion, compact = false, onOpen }:
   const [settled, setSettled] = useState(false);
   const [reached, setReached] = useState<number | null>(null);
   const raf = useRef(0);
+  // 前に読んだ数（つながらない）を返されたか。そのときは「前に見た数」として覚え直さない（#275）
+  const cached = useRef(false);
 
   useEffect(() => {
     let alive = true;
     teamTotals(owner, repo)
-      .then((t) => {
+      .then(({ cached_at, ...t }) => {
         if (!alive) return;
+        cached.current = (cached_at ?? null) !== null;
         setTotals(fillMissing(t, seen?.parts));
         setError(null);
       })
@@ -76,7 +81,7 @@ export function TeamWork({ owner, repo, team, motion, compact = false, onOpen }:
     }
     if (seen) setReached(crossedStep(seen.total, total));
     // 読めなかった数が残っている（前に見た数もない）ときは、覚えない（次に全部読めたとき、まちがった「+」にしない）
-    if (!TEAM_PARTS.some((p) => totals[p.key] === null)) saveTeamSeen(key, { total, at: new Date().toISOString(), parts: totals });
+    if (!cached.current && !TEAM_PARTS.some((p) => totals[p.key] === null)) saveTeamSeen(key, { total, at: new Date().toISOString(), parts: totals });
     return () => cancelAnimationFrame(raf.current);
     // 読めた数が変わったときだけ（前に見た数は、開いたときのもの）
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -140,14 +145,19 @@ export function TeamWork({ owner, repo, team, motion, compact = false, onOpen }:
 
   return (
     <section className={`tw${reached && settled ? " reached" : ""}`} aria-label={tr("チームの仕事 これまでの合計 {fmt} 件", { fmt: fmt(total) })}>
+      {/* PC は「これまでの合計」「これまでにチームで積み重ねたこと」を、見出しのツールチップへ（#313） */}
       <div className="tw-head">
-        {trx("<0>チームの仕事</0><1>これまでの合計</1>", undefined, [<span className="tw-title" />, <span className="tw-sub" />])}
+        {isMobile ? (
+          trx("<0>チームの仕事</0><1>これまでの合計</1>", undefined, [<span className="tw-title" />, <span className="tw-sub" />])
+        ) : (
+          <span className="tw-title" title={tr("これまでにチームで積み重ねたこと")}>{tr("チームの仕事")}</span>
+        )}
         <span className="grow" />
         {facesNode}
       </div>
       <div className="tw-body">
         <div>
-          <div className="tw-lead">{tr("これまでにチームで積み重ねたこと")}</div>
+          {isMobile && <div className="tw-lead">{tr("これまでにチームで積み重ねたこと")}</div>}
           <div className="tw-num">
             {trx("<0>{fmt}</0><1>件</1>", { fmt: fmt(now) }, [<b />, <span />])}
           </div>
@@ -163,9 +173,16 @@ export function TeamWork({ owner, repo, team, motion, compact = false, onOpen }:
         <div className="tw-road">
           <div className="tw-road-top">
             <span>{fmt(road.from)}</span>
-            <span>
-              {trx("次の節目 <0>{fmt}</0> まで あと <1>{fmt2}</1>", { fmt: fmt(road.to), fmt2: fmt(Math.max(0, road.to - now)) }, [<b />, <b />])}
-            </span>
+            {/* PC は、次の節目が右の端の数なので、まんなかは「あと 216」だけ */}
+            {isMobile ? (
+              <span>
+                {trx("次の節目 <0>{fmt}</0> まで あと <1>{fmt2}</1>", { fmt: fmt(road.to), fmt2: fmt(Math.max(0, road.to - now)) }, [<b />, <b />])}
+              </span>
+            ) : (
+              <span title={plainText(tr("次の節目 <0>{fmt}</0> まで あと <1>{fmt2}</1>", { fmt: fmt(road.to), fmt2: fmt(Math.max(0, road.to - now)) }))}>
+                {trx("あと <0>{n}</0>", { n: fmt(Math.max(0, road.to - now)) }, [<b />])}
+              </span>
+            )}
             <span>{fmt(road.to)}</span>
           </div>
           <div className="tw-bar">

@@ -1,0 +1,355 @@
+[
+ {
+  "name": "空の本文",
+  "body": "",
+  "closed": false,
+  "labels": [],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 0,
+   "estimate": null
+  },
+  "split": [
+   "",
+   []
+  ]
+ },
+ {
+  "name": "印のない本文",
+  "body": "ジャンプを作る。\n\n- 上に跳ぶ",
+  "closed": false,
+  "labels": [],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 0,
+   "estimate": null
+  },
+  "split": [
+   "ジャンプを作る。\n\n- 上に跳ぶ",
+   []
+  ]
+ },
+ {
+  "name": "日程",
+  "body": "作る\n\n<!-- gantt:2026-12-22/2026-12-25 -->",
+  "closed": false,
+  "labels": [],
+  "read": {
+   "start": "2026-12-22",
+   "due": "2026-12-25",
+   "depends": [],
+   "progress": 0,
+   "estimate": null
+  },
+  "split": [
+   "作る",
+   [
+    "<!-- gantt:2026-12-22/2026-12-25 -->"
+   ]
+  ]
+ },
+ {
+  "name": "日程が逆なら入れ替える",
+  "body": "<!--gantt:2026-12-25/2026-12-22-->",
+  "closed": false,
+  "labels": [],
+  "read": {
+   "start": "2026-12-22",
+   "due": "2026-12-25",
+   "depends": [],
+   "progress": 0,
+   "estimate": null
+  },
+  "split": [
+   "",
+   [
+    "<!--gantt:2026-12-25/2026-12-22-->"
+   ]
+  ]
+ },
+ {
+  "name": "形の違う日程は読まない",
+  "body": "<!-- gantt:2026-12-22 -->\n<!-- gantt:2026-12-22/2026-12-25 -->",
+  "closed": false,
+  "labels": [],
+  "read": {
+   "start": "2026-12-22",
+   "due": "2026-12-25",
+   "depends": [],
+   "progress": 0,
+   "estimate": null
+  },
+  "split": [
+   "",
+   [
+    "<!-- gantt:2026-12-22 -->",
+    "<!-- gantt:2026-12-22/2026-12-25 -->"
+   ]
+  ]
+ },
+ {
+  "name": "先行タスク（仮の番号も）",
+  "body": "a\n<!-- depends:#12,#-3 -->",
+  "closed": false,
+  "labels": [],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [
+    12,
+    -3
+   ],
+   "progress": 0,
+   "estimate": null
+  },
+  "split": [
+   "a",
+   [
+    "<!-- depends:#12,#-3 -->"
+   ]
+  ]
+ },
+ {
+  "name": "空白の入った先行は読まない",
+  "body": "<!-- depends:#12, #3 -->",
+  "closed": false,
+  "labels": [],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 0,
+   "estimate": null
+  },
+  "split": [
+   "",
+   [
+    "<!-- depends:#12, #3 -->"
+   ]
+  ]
+ },
+ {
+  "name": "チェックの数で進み具合",
+  "body": "- [x] a\n- [ ] b\n- [ ] c",
+  "closed": false,
+  "labels": [],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 33,
+   "estimate": null
+  },
+  "split": [
+   "- [x] a\n- [ ] b\n- [ ] c",
+   []
+  ]
+ },
+ {
+  "name": "チェックの丸め",
+  "body": "- [x] a\n- [x] b\n- [ ] c",
+  "closed": false,
+  "labels": [],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 67,
+   "estimate": null
+  },
+  "split": [
+   "- [x] a\n- [x] b\n- [ ] c",
+   []
+  ]
+ },
+ {
+  "name": "手で決めた進み具合",
+  "body": "<!-- progress-mode:manual -->\n<!-- progress:140 -->",
+  "closed": false,
+  "labels": [],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 100,
+   "estimate": null
+  },
+  "split": [
+   "",
+   [
+    "<!-- progress-mode:manual -->",
+    "<!-- progress:140 -->"
+   ]
+  ]
+ },
+ {
+  "name": "終わったかどうか",
+  "body": "- [ ] a\n<!-- progress-mode:binary -->\n<!-- progress:done -->",
+  "closed": false,
+  "labels": [],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 100,
+   "estimate": null
+  },
+  "split": [
+   "- [ ] a",
+   [
+    "<!-- progress-mode:binary -->",
+    "<!-- progress:done -->"
+   ]
+  ]
+ },
+ {
+  "name": "閉じたタスクは 100",
+  "body": "- [ ] a",
+  "closed": true,
+  "labels": [],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 100,
+   "estimate": null
+  },
+  "split": [
+   "- [ ] a",
+   []
+  ]
+ },
+ {
+  "name": "見積もり（ポイント）",
+  "body": "",
+  "closed": false,
+  "labels": [
+   "種別:バグ",
+   "見積:3pt"
+  ],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 0,
+   "estimate": {
+    "value": 3,
+    "unit": "pt"
+   }
+  },
+  "split": [
+   "",
+   []
+  ]
+ },
+ {
+  "name": "見積もり（単位なしはポイント）",
+  "body": "",
+  "closed": false,
+  "labels": [
+   "見積:13"
+  ],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 0,
+   "estimate": {
+    "value": 13,
+    "unit": "pt"
+   }
+  },
+  "split": [
+   "",
+   []
+  ]
+ },
+ {
+  "name": "見積もり（時間・小数）",
+  "body": "",
+  "closed": false,
+  "labels": [
+   "見積:0.5 時間"
+  ],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 0,
+   "estimate": {
+    "value": 0.5,
+    "unit": "hour"
+   }
+  },
+  "split": [
+   "",
+   []
+  ]
+ },
+ {
+  "name": "見積もり（人月）",
+  "body": "",
+  "closed": false,
+  "labels": [
+   "見積:1.25人月"
+  ],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 0,
+   "estimate": {
+    "value": 1.25,
+    "unit": "person_month"
+   }
+  },
+  "split": [
+   "",
+   []
+  ]
+ },
+ {
+  "name": "読めない見積もり",
+  "body": "",
+  "closed": false,
+  "labels": [
+   "見積:0pt",
+   "見積:たくさん",
+   "見積:1.pt"
+  ],
+  "read": {
+   "start": null,
+   "due": null,
+   "depends": [],
+   "progress": 0,
+   "estimate": null
+  },
+  "split": [
+   "",
+   []
+  ]
+ },
+ {
+  "name": "アプリの印でないコメントは本文に残す",
+  "body": "a\n<!-- メモ -->\nb <!-- gantt:2026-12-22/2026-12-25 -->\n<!-- related:#4 -->",
+  "closed": false,
+  "labels": [],
+  "read": {
+   "start": "2026-12-22",
+   "due": "2026-12-25",
+   "depends": [],
+   "progress": 0,
+   "estimate": null
+  },
+  "split": [
+   "a\n<!-- メモ -->\nb <!-- gantt:2026-12-22/2026-12-25 -->",
+   [
+    "<!-- related:#4 -->"
+   ]
+  ]
+ }
+]

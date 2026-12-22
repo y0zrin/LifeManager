@@ -10,9 +10,12 @@ import {
   setDefaultToken, SIGNED_OUT_STORE, takeLoginNotice, type Installation, type SavedAccount, type TokenReport, type UserRepo,
 } from "../../lib/auth";
 import { listMyInvitations, SIGNUP_URL } from "../../lib/team";
-import { THIS_DEVICE } from "../../lib/platform";
+import { isMobile, THIS_DEVICE } from "../../lib/platform";
+import { LocalSetup } from "../common/LocalSetup";
+import type { Project } from "../../lib/types";
 import { tr, trx } from "../../lib/i18n";
 import { LanguageSelect } from "../common/LanguageSelect";
+import { copyText } from "../../lib/clipboard";
 
 interface SetupViewProps {
   /** 使うリポジトリが決まった（トークンはもうアプリの中にしまってある）。inviteNext なら、はじめたあと 設定 → 接続 を開く。
@@ -22,12 +25,17 @@ interface SetupViewProps {
   resume?: boolean;
   /** 別のアカウントを足しているところ（足す前のアカウントの名前）。上に「やめる（…に戻る）」を出す */
   adding?: string | null;
+  /** アカウントがないままローカルのプロジェクトを開いていて、ログインの画面を出した（そのプロジェクトの名前）。上に「…に戻る」を出す */
+  fromLocal?: string | null;
+  onBackToLocal?: () => void;
   /** この PC にしまってあるアカウントに戻る（足すのをやめた・ほかのアカウントで続ける） */
   onRestoreAccount?: (login: string) => Promise<void>;
   /** ログインできた。前にこの PC で使っていたアカウントで、そのまま続けられるなら true（セットアップはここで終わる） */
   onLoggedIn?: (report: TokenReport) => Promise<boolean>;
   /** はじめに見た目を選んだ（手順の 1. に「見た目」を出し、押すと選び直せる） */
   onLook?: () => void;
+  /** GitHub なしで使う（ローカルのプロジェクトを作った・開いた。PC だけ。1.1） */
+  onLocalDone?: (project: Project) => Promise<void>;
 }
 
 /** ログインのあとに選ぶ使い方: チームを作る（リーダー）／招待を受ける（メンバー）／個人で使う */
@@ -66,7 +74,7 @@ type Signup = "none" | "opened" | "login";
  * 招待を受ける: 自分の GitHub の名前を大きく出す。招待はメール（か招待のページ）で受け、使えるようになったらアプリが気づいて
  * 「このリポジトリではじめる」を出す。どの道も、最後のボタンでそのままはじめる
  */
-export function SetupView({ onDone, resume = false, adding = null, onRestoreAccount, onLoggedIn, onLook }: SetupViewProps) {
+export function SetupView({ onDone, resume = false, adding = null, fromLocal = null, onBackToLocal, onRestoreAccount, onLoggedIn, onLook, onLocalDone }: SetupViewProps) {
   const [step, setStep] = useState(0);
   const [path, setPath] = useState<Path | null>(null);
   const [clientId, setClientId] = useState<string | null>(null);
@@ -102,10 +110,13 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
   // この PC にしまってあるアカウント（ログインの画面から、そのアカウントに戻れる）
   const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
   const [restoring, setRestoring] = useState<string | null>(null);
+  // GitHub なしで使う（ローカルのプロジェクトを始める）の画面を出している
+  const [local, setLocal] = useState(false);
 
   useEffect(() => {
-    // セットアップの途中という印（使うリポジトリを選ぶ前に閉じても、次は続きから）
-    markSetupPending(true);
+    // セットアップの途中という印（使うリポジトリを選ぶ前に閉じても、次は続きから）。
+    // ローカルのプロジェクトから来たときは付けない（閉じたら、次もそのプロジェクトを開く）
+    if (!fromLocal) markSetupPending(true);
     authClientId()
       .then(setClientId)
       .catch(() => setClientId(""));
@@ -140,12 +151,15 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
     setStep(1);
   }
 
-  // 続きから: ログインが生きていれば、だれかを出して 2. へ（切れていれば 1. のまま。知らせは出さない）
+  // 続きから: ログインが生きていれば、だれかを出して 2. へ（切れていれば 1. のまま。知らせは出さない）。
+  // 前にこの PC で使っていたアカウントなら、ログインし直したときと同じく、そのまま続きから（7-20）
   useEffect(() => {
     if (!resume) return;
     let alive = true;
     checkToken({ repos: [] })
-      .then((r) => {
+      .then(async (r) => {
+        if (!alive) return;
+        if (onLoggedIn && (await onLoggedIn(r))) return;
         if (alive) signedIn(r);
       })
       .catch(() => {});
@@ -317,7 +331,7 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
   async function copyName() {
     if (!me) return;
     try {
-      await navigator.clipboard.writeText(me.login);
+      await copyText(me.login);
       setNameCopied(true);
     } catch {
       // コピーできなくても、名前は画面に出ている
@@ -372,7 +386,7 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
     const [, repo] = joinProblem.fullName.split("/");
     const text = tr("{fullName} に参加しました。Life Manager で使えるように、このリポジトリに Life Manager App を入れてください。Life Manager の「使用するリポジトリを選ぶ」か「リポジトリを追加する」で {repo} を選びます。", { fullName: joinProblem.fullName, repo });
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       setJoinTextCopied(true);
     } catch {
       // コピーできなくても、文は画面に出ている
@@ -400,7 +414,8 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
         <LanguageSelect className="lang-select--setup" />
         <h1 className="setup-title">{tr("Life Manager へようこそ")}</h1>
         <p className="setup-sub">{tr("タスク（GitHub の Issue）と git の作業をひとつの画面で。")}</p>
-        <ol className="setup-steps">
+        {local && onLocalDone && <LocalSetup onDone={onLocalDone} onCancel={() => setLocal(false)} />}
+        {!local && <ol className="setup-steps">
           {onLook && (
             <li className="done">
               <button type="button" className="link-button setup-look" onClick={onLook} title={tr("見た目を選び直す")}>
@@ -413,14 +428,14 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
               {i + (onLook ? 2 : 1)}. {s}
             </li>
           ))}
-        </ol>
+        </ol>}
 
         {/* 別のアカウントを足しているところ: ブラウザの GitHub を切り替えてからログインする。やめると前のアカウントに戻る */}
         {adding && (
           <div className="setup-adding">
             <div>
               {trx("<0>別のアカウントを追加しています</0>（{adding} はしまってあります）。", { adding }, [<b />])}
-              {step === 0 && (
+              {step === 0 && !local && (
                 <>
                   {trx("先に、<0>ブラウザの GitHub を、追加したいアカウントに切り替えて</0>ください（GitHub の右上のアイコン →「Switch account」か「Add account」）。 今のアカウントのままだと、同じアカウントが入ります。", undefined, [<b />])}
                 </>
@@ -432,8 +447,15 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
           </div>
         )}
 
+        {/* ローカルのプロジェクトからログインの画面を出したとき: やめて、そのプロジェクトに戻る */}
+        {fromLocal && onBackToLocal && (
+          <button type="button" className="btn-sm" onClick={onBackToLocal}>
+            {tr("← 「{name}」に戻る", { name: fromLocal })}
+          </button>
+        )}
+
         {/* この PC にしまってあるアカウント（足している途中で閉じた・ログアウトしたあとなど）に戻れる */}
-        {step === 0 && !adding && onRestoreAccount && savedAccounts.length > 0 && (
+        {step === 0 && !local && !adding && onRestoreAccount && savedAccounts.length > 0 && (
           <div className="setup-saved">
             <span>{trx("{THIS_DEVICE}でログインしたアカウントで続ける:", { THIS_DEVICE })}</span>
             {savedAccounts.map((a) => (
@@ -445,7 +467,7 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
           </div>
         )}
 
-        {step === 0 && notice && (
+        {step === 0 && !local && notice && (
           <div className="setup-notice">
             {notice.kind === "expired" ? (
               <>{trx("{THIS_DEVICE}で使う期限が来たので、ログインの鍵を消しました。もう一度ログインしてください。", { THIS_DEVICE })}</>
@@ -464,7 +486,7 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
           </div>
         )}
 
-        {step === 0 && (
+        {step === 0 && !local && (
           <>
             {(useToken || clientId === "") && (
               <>
@@ -508,6 +530,12 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
                     </button>
                   </div>
                 </div>
+                {onLocalDone && !adding && !fromLocal && !isMobile && (
+                  <button type="button" className="btn-sm setup-local" onClick={() => setLocal(true)}
+                    title={tr("GitHub のアカウントがなくても、タスク・ボード・ガント・日誌と、この PC の git を使えます。あとから GitHub へ移せます")}>
+                    {tr("📁 GitHub なしで使う（この PC だけ）")}
+                  </button>
+                )}
                 <p className="setup-alt">
                   {tr("学校から「トークンを使って」と言われたとき：")}
                   <button type="button" className="link-button" onClick={() => setUseToken(true)}>
@@ -741,9 +769,9 @@ export function SetupView({ onDone, resume = false, adding = null, onRestoreAcco
           </>
         )}
 
-        {error && <p className="token-error">{error}</p>}
+        {!local && error && <p className="token-error">{error}</p>}
 
-        {!(step === 2 && mode === "new") && (
+        {!local && !(step === 2 && mode === "new") && (
           <div className="setup-actions">
             <button type="button" className="btn-sm" style={{ visibility: step > 0 ? "visible" : "hidden" }} disabled={finishing || createBusy}
               onClick={back}>

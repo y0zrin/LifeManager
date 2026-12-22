@@ -20,6 +20,7 @@ import { RichText } from "../pulls/PullConversation";
 import { PermissionPrompt } from "../actions/PermissionPrompt";
 import { CreateReleaseDialog } from "../releases/CreateReleaseDialog";
 import { tr, trx } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
 
 interface ReleasesViewProps {
   owner: string;
@@ -121,7 +122,8 @@ export function ReleasesView({ owner, repo, currentUser, issueTitle, onOpenIssue
     <div className={`pulls releases pr-ui${picked !== null ? " has-selection" : ""}`}>
       <div className="pulls-list">
         <div className="pulls-top">
-          <span className="muted">{releases ? tr("{length} のリリース", { length: list.length }) : ""}</span>
+          {/* PC は件数を出さない（一覧を見れば分かる。#317） */}
+          <span className="muted">{releases && isMobile ? tr("{length} のリリース", { length: list.length }) : ""}</span>
           <span className="grow" />
           <button type="button" className="btn-sm" onClick={load} disabled={loading} title={tr("読み直す")}>
             {loading ? "…" : "↻"}

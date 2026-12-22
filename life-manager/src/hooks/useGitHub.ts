@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { invoke } from "../lib/invoke";
+import { currentAccount } from "../lib/auth";
 import { useSession } from "./github/useSession";
 import { useRepoMeta } from "./github/useRepoMeta";
 import { useRepoSettings } from "./github/useRepoSettings";
@@ -7,6 +8,7 @@ import { useJournal } from "./github/useJournal";
 import { useIssues } from "./github/useIssues";
 import type { RepoScope } from "./github/shared";
 import { tr } from "../lib/i18n";
+import { isLocalProject } from "../lib/project";
 
 /**
  * GitHub とやりとりする中央のフック。中身は分野ごとのフック（hooks/github/）に分けてあり、
@@ -41,12 +43,21 @@ export function useGitHub() {
 
   const { loadIssues, loadClosedIssues } = issueOps;
   const { loadLabels, loadMilestones, loadCollaborators } = meta;
-  const { loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig } = settings;
+  const { loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig, justSaved } = settings;
   const { loadCurrentUser } = session;
 
   const loadAll = useCallback(async () => {
     await Promise.all([loadIssues(), loadClosedIssues(), loadLabels(), loadMilestones(), loadRoutines(), loadNotificationSchedules(), loadReminders(), loadCollaborators(), loadBoardConfig(), loadSavedViews(), loadEstimateConfig(), loadEventNotifConfig(), loadCurrentUser()]);
   }, [loadIssues, loadClosedIssues, loadLabels, loadMilestones, loadRoutines, loadNotificationSchedules, loadReminders, loadCollaborators, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig, loadCurrentUser]);
+
+  /** 開いた画面で使う設定を読み直す（ほかの人やコマンドが変えたもの。7-40 #508） */
+  const loadSettingsFor = useCallback(async (view: string) => {
+    if (!connected || !owner || !repo || justSaved()) return;
+    if (view === "routines") await loadRoutines();
+    if (view === "dashboard") await loadSavedViews();
+    if (view === "kanban") await loadBoardConfig();
+    if (view === "settings") await Promise.all([loadNotificationSchedules(), loadReminders(), loadEventNotifConfig(), loadBoardConfig(), loadEstimateConfig()]);
+  }, [connected, owner, repo, justSaved, loadRoutines, loadSavedViews, loadBoardConfig, loadNotificationSchedules, loadReminders, loadEventNotifConfig, loadEstimateConfig]);
 
   // connected + owner/repo が揃ったらデータをロード（初期化時・プロジェクト切り替え時・アカウントの切り替え時）
   const { reloadNonce } = session;
@@ -84,13 +95,16 @@ export function useGitHub() {
 
   // --- 認証 ---
 
-  /** ログアウト（この PC からトークンを消す）。使うリポジトリの一覧は、今のアカウントの分としてしまう。最初のセットアップの画面に戻る */
-  async function signOut() {
-    await invoke("sign_out", { login: session.currentUser || null });
+  /** ログアウト（この PC からトークンを消す）。使うリポジトリの一覧は、今のアカウントの分としてしまう。最初のセットアップの画面に戻る。
+   * ログアウトしたアカウントの名前を返す（ローカルのプロジェクトを開いているときは、ログインの鍵のアカウント。確かめられなければ null。7-23） */
+  async function signOut(): Promise<string | null> {
+    const login = (await currentAccount(isLocalProject(session.owner), session.currentUser).catch(() => null)) || null;
+    await invoke("sign_out", { login });
     session.setConnected(false);
     session.setCurrentUser("");
     issueOps.clear();
     setStatus(tr("ログアウトしました"));
+    return login;
   }
 
   /** アカウントを切り替えた・足したあと: 前のアカウントのデータを捨てて、今のアカウントのリポジトリを読み直す */
@@ -121,25 +135,28 @@ export function useGitHub() {
   return {
     // 状態
     issues: issueOps.issues, closedIssues: issueOps.closedIssues, labels: meta.labels, milestones: meta.milestones,
-    connected, status: session.status, setStatus,
-    customLabels: meta.customLabels,
+    closedMilestones: meta.closedMilestones,
+    connected, status: session.status, statusNo: session.statusNo, setStatus,
+    visibleLabels: meta.visibleLabels,
     // コラボレーター
     collaborators: meta.collaborators, loadCollaborators,
     // ロード
-    loadAll, loadIssues, loadClosedIssues, reloadCached: issueOps.reloadCached, loadLabels, loadMilestones, loadRoutines, loadToken: session.loadToken,
+    loadAll, loadIssues, loadClosedIssues, reloadCached: issueOps.reloadCached, refreshRemote: issueOps.refreshRemote, findIssue: issueOps.findIssue, loadLabels, loadMilestones, loadRoutines, loadToken: session.loadToken,
     // Issue操作
-    closeIssue: issueOps.closeIssue, reopenIssue: issueOps.reopenIssue, promoteIssue: issueOps.promoteIssue,
+    closeIssue: issueOps.closeIssue, reopenIssue: issueOps.reopenIssue, promoteIssue: issueOps.promoteIssue, clearStatusAfterMerge: issueOps.clearStatusAfterMerge,
     changeIssueStatus: issueOps.changeIssueStatus, assignToMe: issueOps.assignToMe, createIssue: issueOps.createIssue,
     createMemo: issueOps.createMemo, updateIssue: issueOps.updateIssue, updateIssueBody: issueOps.updateIssueBody,
     retrySending: issueOps.retrySending, discardSending: issueOps.discardSending,
     // マイルストーン操作
     createMilestone: meta.createMilestone, updateMilestone: meta.updateMilestone, closeMilestone: meta.closeMilestone, reopenMilestone: meta.reopenMilestone,
+    loadSettingsFor,
     // ルーチン操作
     routines: settings.routines, saveRoutines: settings.saveRoutines,
     // コメント
     listComments: issueOps.listComments, createComment: issueOps.createComment,
     // ジャーナル
-    generateJournal: journal.generateJournal, getJournal: journal.getJournal, listJournalDates: journal.listJournalDates, saveJournalNotes: journal.saveJournalNotes,
+    listJournalDays: journal.listJournalDays, getJournalNotes: journal.getJournalNotes, saveJournalNotes: journal.saveJournalNotes,
+    sendDailyReport: journal.sendDailyReport, exportJournalMarkdown: journal.exportJournalMarkdown,
     // 認証・設定
     setToken, signOut, reloadAccount, setupLabels: meta.setupLabels, createLabel: meta.createLabel, updateLabel: meta.updateLabel, deleteLabel: meta.deleteLabel,
     // リポジトリ設定
@@ -161,7 +178,7 @@ export function useGitHub() {
     eventNotifConfig: settings.eventNotifConfig, saveEventNotifConfig: settings.saveEventNotifConfig, loadEventNotifConfig,
     // サブイシュー（親子）・変更の履歴
     listSubIssues: issueOps.listSubIssues, addSubIssue: issueOps.addSubIssue, createSubIssue: issueOps.createSubIssue,
-    removeSubIssue: issueOps.removeSubIssue, listTimeline: issueOps.listTimeline,
+    removeSubIssue: issueOps.removeSubIssue, listTimeline: issueOps.listTimeline, listTimelineAt: issueOps.listTimelineAt,
     // Issue テンプレート
     listIssueTemplates: issueOps.listIssueTemplates, addIssueTemplates: issueOps.addIssueTemplates,
     // プロジェクト管理
@@ -169,5 +186,7 @@ export function useGitHub() {
     switchProject, setProjectToken: session.setProjectToken,
     // 現在のユーザー
     currentUser: session.currentUser,
+    // ローカルのプロジェクト（GitHub を使わない。GitHub にしかない画面を出さない。4-7 #161）
+    isLocal: isLocalProject(owner),
   };
 }

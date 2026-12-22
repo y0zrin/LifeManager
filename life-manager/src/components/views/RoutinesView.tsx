@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { GitHubLabel, Routine } from "../../lib/types";
 import { LabelBadge } from "../common/LabelBadge";
 import { tr, trx, weekdayName, joinWeekdays } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
 
 interface RoutinesViewProps {
   routines: Routine[];
@@ -17,7 +18,7 @@ const weekdayLabels: Record<string, string> = {
 
 export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: RoutinesViewProps) {
   const [showForm, setShowForm] = useState(false);
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editing, setEditing] = useState<Routine | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [name, setName] = useState("");
@@ -31,6 +32,9 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
   const [autoClose, setAutoClose] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+
+  // 編集のあいだに一覧を読み直しても、同じルーチンを指すようにする
+  const editingIndex = editing ? (routines.includes(editing) ? routines.indexOf(editing) : routines.findIndex((r) => r.name === editing.name)) : -1;
 
   function buildRoutine(): Routine {
     return {
@@ -57,7 +61,7 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
     const routine = buildRoutine();
     setSaving(true);
     try {
-      if (editingIndex !== null) {
+      if (editingIndex >= 0) {
         const updated = [...routines];
         updated[editingIndex] = routine;
         await onSave(updated);
@@ -83,7 +87,7 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
     setAutoClose(r.auto_close || "");
     setStartDate(r.schedule.start_date || "");
     setEndDate(r.schedule.end_date || "");
-    setEditingIndex(index);
+    setEditing(r);
     setShowForm(true);
   }
 
@@ -102,11 +106,11 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
     setDay(""); setTime("09:00"); setTitle("");
     setSelectedLabels(["種別:ルーチン"]); setBody(""); setAutoClose("");
     setStartDate(""); setEndDate("");
-    setEditingIndex(null);
+    setEditing(null);
     setShowForm(false);
   }
 
-  const isEditing = editingIndex !== null;
+  const isEditing = editing !== null;
 
   return (
     <div className="content">
@@ -114,14 +118,15 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
         <button onClick={() => { if (showForm) resetForm(); else setShowForm(true); }} className="btn-sm">
           {showForm ? "×" : tr("+ ルーチン追加")}
         </button>
-        <button onClick={onRefresh} className="btn-sm">{tr("更新")}</button>
+        {/* PC の更新は ↻（タスク一覧と同じ。#314） */}
+        <button onClick={onRefresh} className="btn-sm" title={tr("更新")} aria-label={tr("更新")}>{isMobile ? tr("更新") : "↻"}</button>
       </div>
 
       {showForm && (
         <div className="form-card" style={{ borderLeft: isEditing ? "3px solid var(--accent-blue)" : undefined }}>
           {isEditing && (
             <p style={{ fontSize: "var(--font-sm)", color: "var(--accent-blue)", margin: "0 0 var(--space-xs)" }}>
-              {trx("「{name}」を編集中", { name: routines[editingIndex]?.name })}
+              {trx("「{name}」を編集中", { name: editing.name })}
             </p>
           )}
           <input value={name} onChange={(e) => setName(e.target.value)}
@@ -224,6 +229,8 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
           ? ` [${routine.schedule.start_date || ""}〜${routine.schedule.end_date || ""}]`
           : "";
 
+        const shownLabels = routine.issue.labels.filter((labelName) => isMobile || labelName !== "種別:ルーチン");
+
         return (
           <div key={index} className="issue-card" style={editingIndex === index ? { borderColor: "var(--accent-blue)" } : undefined}>
             <div className="issue-card-header">
@@ -239,23 +246,27 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
                   style={{ color: "var(--accent-red)" }}>{tr("削除")}</button>
               </div>
             </div>
-            <p className="issue-card-body">→ {routine.issue.title}</p>
-            {routine.issue.body && (
+            {/* PC は、作る Issue の題がルーチンの名前と同じなら出さない。本文の書き出しも出さない（#314） */}
+            {(isMobile || routine.issue.title !== routine.name) && <p className="issue-card-body">→ {routine.issue.title}</p>}
+            {isMobile && routine.issue.body && (
               <p style={{ color: "var(--text-faint)", fontSize: "var(--font-xs)", margin: "2px 0", whiteSpace: "pre-wrap" }}>
                 {routine.issue.body.length > 100 ? routine.issue.body.substring(0, 100) + "..." : routine.issue.body}
               </p>
             )}
-            <div className="issue-card-labels">
-              {routine.issue.labels.map((labelName) => {
-                const found = availableLabels.find((l) => l.name === labelName);
-                return <LabelBadge key={labelName} name={labelName} color={found?.color || "666666"} />;
-              })}
-              {routine.auto_close && (
-                <span style={{ fontSize: "var(--font-xs)", color: "var(--text-muted)", marginLeft: "4px" }}>
-                  {trx("自動クローズ: {auto_close}", { auto_close: routine.auto_close })}
-                </span>
-              )}
-            </div>
+            {/* PC は、どのルーチンにも付く「種別:ルーチン」を出さず、ほかのラベルは値だけにする。出すものがなければ行ごと出さない（#314） */}
+            {(shownLabels.length > 0 || routine.auto_close) && (
+              <div className="issue-card-labels">
+                {shownLabels.map((labelName) => {
+                  const found = availableLabels.find((l) => l.name === labelName);
+                  return <LabelBadge key={labelName} name={labelName} color={found?.color || "666666"} short={!isMobile} />;
+                })}
+                {routine.auto_close && (
+                  <span style={{ fontSize: "var(--font-xs)", color: "var(--text-muted)", marginLeft: "4px" }}>
+                    {trx("自動クローズ: {auto_close}", { auto_close: routine.auto_close })}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         );
       })}

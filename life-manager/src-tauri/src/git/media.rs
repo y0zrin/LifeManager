@@ -240,9 +240,35 @@ pub fn local_commit(repo: &Path, sha: &str) -> Option<LocalCommit> {
 
 /// メッセージで Issue の番号（#11）に触れているコミット（どのブランチでも。新しい順に 40 件まで）
 pub fn commits_mentioning(repo: &Path, number: u32) -> Vec<String> {
+    return mentions_with_dates(repo, number).into_iter().map(|(sha, _)| sha).collect();
+}
+
+/// #番号 に触れたコミットのうち、書いた日時が at より前（before）か、at から後のもの。
+/// ローカルのプロジェクトから GitHub へ移したあと、移す前の (#12) と、移したあとの (#12) を分けて読むため（4-9 #163）
+pub fn commits_mentioning_around(repo: &Path, number: u32, at: &str, before: bool) -> Vec<String> {
+    let Ok(at) = chrono::DateTime::parse_from_rfc3339(at) else { return Vec::new() };
+    return mentions_with_dates(repo, number)
+        .into_iter()
+        .filter(|(_, date)| match chrono::DateTime::parse_from_rfc3339(date) {
+            Ok(d) => (d < at) == before,
+            Err(_) => false,
+        })
+        .map(|(sha, _)| sha)
+        .collect();
+}
+
+/// #番号 に触れたコミットと、書いた日時（すべてのブランチ。新しい順に 40 まで）
+fn mentions_with_dates(repo: &Path, number: u32) -> Vec<(String, String)> {
     let pattern = format!("#{}([^0-9]|$)", number);
-    run_text(repo, &["log", "--all", "-E", "--format=%H", "-n", "40", &format!("--grep={}", pattern)])
-        .map(|t| t.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
+    run_text(repo, &["log", "--all", "-E", "--format=%H%x09%aI", "-n", "40", &format!("--grep={}", pattern)])
+        .map(|t| {
+            t.lines()
+                .filter_map(|l| {
+                    let (sha, date) = l.trim().split_once('\t')?;
+                    return Some((sha.to_string(), date.to_string()));
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 

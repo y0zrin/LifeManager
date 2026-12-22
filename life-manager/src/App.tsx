@@ -14,6 +14,8 @@ import { useDisplaySettings } from "./hooks/useDisplaySettings";
 import { useOverlayScrollGuard } from "./hooks/useOverlayScrollGuard";
 import { useHistory } from "./hooks/useHistory";
 import { useOffline } from "./hooks/useOffline";
+import { useRemoteRefresh } from "./hooks/useRemoteRefresh";
+import { useOutsideChanges } from "./hooks/useOutsideChanges";
 import { isMobile, THIS_DEVICE } from "./lib/platform";
 import { isSending, isTemporary, issueRef } from "./lib/issueRef";
 import { ancestors, homeBranches, listBranchEntries, type BranchEntry } from "./lib/history";
@@ -68,26 +70,32 @@ import { SetupView } from "./components/views/SetupView";
 import { MobileMenu, MenuTodos, type MenuTile } from "./components/views/MobileMenu";
 import { TeamWork } from "./components/views/TeamWork";
 import { closeTopLayer } from "./lib/back";
+import { pullDetail } from "./lib/pulls";
+import { MOVE_GRACE, isMissing, staysOnMove } from "./lib/statusLine";
+import { PhoneStatus } from "./components/common/PhoneStatus";
 import { ThemePicker, markThemeChosen, needsThemeChoice } from "./components/common/ThemePicker";
 import { applyTheme, type Theme } from "./lib/theme";
 import { InsightsView } from "./components/views/InsightsView";
 import { useMediaQuery } from "./hooks/useMediaQuery";
-import { adoptLogin, forgetAccount, isSetupPending, listAccounts, markSetupPending, restoreAccount, SIGNED_OUT_STORE, stashAccount, switchAccount, type TokenReport } from "./lib/auth";
+import { adoptLogin, currentAccount, forgetAccount, isSetupPending, listAccounts, markSetupPending, restoreAccount, SIGNED_OUT_STORE, stashAccount, switchAccount, type TokenReport } from "./lib/auth";
 import { TokenBanner } from "./components/common/TokenBanner";
-import { AccountMenu } from "./components/common/AccountMenu";
+import { AccountMenu, LocalPerson } from "./components/common/AccountMenu";
+import { brokenNotice, hiddenViews, isLocalProject, projectName } from "./lib/project";
+import { listen } from "@tauri-apps/api/event";
 import { RepoSwitcher } from "./components/common/RepoSwitcher";
 import { RepoPicker } from "./components/common/RepoPicker";
 import { AccountPicker } from "./components/common/AccountPicker";
 import { AddRepoWizard } from "./components/common/AddRepoWizard";
+import { NotGitFolder } from "./components/common/NotGitFolder";
 import { MemoFab } from "./components/common/MemoFab";
-import type { GitCommit, GitFileChange, GitHubIssue, GitSetupStatus, ViewType } from "./lib/types";
+import type { GitCommit, GitFileChange, GitHubIssue, GitSetupStatus, Project, ViewType, WriteFailure } from "./lib/types";
 import type { LabelFilters } from "./lib/taskList";
 import "./App.css";
 import { isEscape } from "./lib/keys";
 import { manualSection, openManual } from "./lib/manual";
 import { TodayCard } from "./components/common/TodayCard";
 import { motionOn, setMotionEnabled, stepDirection, withTransition } from "./lib/motion";
-import { tr, trx } from "./lib/i18n";
+import { tr, trx, jaOf } from "./lib/i18n";
 
 /** phone: スマホの下の帯での名前（長いものは \n で 2 行に。となりとくっつかないように） */
 type NavItem = { key: ViewType; icon: string; label: string; phone?: string };
@@ -154,6 +162,36 @@ function App() {
   const display = useDisplaySettings();
   // 重ねて出す詳細・ダイアログの上のホイールで、後ろの画面を動かさない
   useOverlayScrollGuard();
+  // ローカルのプロジェクトで、読めなかったファイルを broken/ へ移したら知らせる。
+  // 続けて移したときは、10 秒のあいだに移したものをまとめて出す（詳細設計 2.3・6-4 #358）
+  const setStatus = gh.setStatus;
+  useEffect(() => {
+    const files: string[] = [];
+    let timer: number | undefined;
+    const off = listen<{ file: string; moved: string }>("local-broken", (e) => {
+      if (!files.includes(e.payload.file)) files.push(e.payload.file);
+      setStatus(brokenNotice(files));
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        files.length = 0;
+      }, 10000);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      off.then((f) => f()).catch(() => {});
+    };
+  }, [setStatus]);
+  // WebView2 のダウンロード（日誌の PDF・メディアビューワーの PDF の保存）は、既定のダウンロードの一覧を出さないので、保存した場所をここに出す（6-17 #375）。
+  // 印刷の窓から保存した PDF は、WebView2 が場所を渡さないので、場所なしで出す（6-28 #407）
+  useEffect(() => {
+    const off = listen<{ path: string; ok: boolean }>("download-done", (e) => {
+      const { path, ok } = e.payload;
+      setStatus(!ok ? tr("保存できませんでした: {e}", { e: path }) : path ? tr("{path} に保存しました", { path }) : tr("PDF を保存しました"));
+    });
+    return () => {
+      off.then((f) => f()).catch(() => {});
+    };
+  }, [setStatus]);
   // スマホはメニュー（ホーム）からはじめる
   const [view, setViewState] = useState<ViewType>(isMobile ? "menu" : "dashboard");
   // 画面を切り替える。動いた向きで動きの種類を変える: 作業 ⇄ ブランチ ⇄ 全体図 は奥行き（寄る・引く）、
@@ -161,9 +199,13 @@ function App() {
   const viewRef = useRef(view);
   const sidebarPosRef = useRef(display.settings.sidebarPosition);
   sidebarPosRef.current = display.settings.sidebarPosition;
+  // ローカルのプロジェクトで出さない画面（GitHub にしかないもの。4-7 #161）。おしらせなどから開こうとしたら、オーバービューへ
+  const hidden = hiddenViews(gh.isLocal);
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
   const setView = useCallback((target: ViewType) => {
     // スマホでは、オーバービューの小さな形がメニューの上にあり、「くわしく」で全部の中身の画面（insights）を開く（#212）
-    const next: ViewType = target;
+    const next: ViewType = hiddenRef.current.includes(target) ? (isMobile ? "menu" : "insights") : target;
     const from = viewRef.current;
     if (next === from) return;
     viewRef.current = next;
@@ -178,9 +220,22 @@ function App() {
   useEffect(() => {
     setMotionEnabled(display.settings.motion === "normal");
   }, [display.settings.motion]);
+  // ローカルのプロジェクトに切り替えたとき、出さない画面を開いていたら離れる
+  useEffect(() => {
+    if (hidden.includes(view)) setView(isMobile ? "menu" : "insights");
+  }, [hidden, view, setView]);
   // スマホは画面ぜんたいが 1 枚でスクロールするので、画面を切り替えたら一番上から見せる（前の画面で下へ送った分が残らないように）
   useEffect(() => {
     if (isMobile) window.scrollTo(0, 0);
+  }, [view]);
+  // 上のバーの知らせ（「#43 完了」など）は、ほかの画面へ移ったら消す。移る操作そのものの知らせ（直前に出したもの）は残す（7-25）
+  const statusAt = useRef(0);
+  useEffect(() => {
+    statusAt.current = Date.now();
+  }, [gh.status]);
+  useEffect(() => {
+    if (!staysOnMove(gh.status) && Date.now() - statusAt.current > MOVE_GRACE) gh.setStatus("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
   // 設定を開いたときに出すペインと区切り（「メンバーを招待する」・ログインとトークン・ボードの区画・ガントの色。設定を離れたら元に戻す）
   const [settingsPane, setSettingsPane] = useState<SettingsPane | null>(null);
@@ -289,6 +344,25 @@ function App() {
     // 仮の番号の Issue を開いていたら、GitHub に作られた番号に切り替える
     onCreated: (temp, real) => setSelectedIssue((cur) => (cur === temp ? real : cur)),
   });
+  // 仲間の変更を読み直す（#269）: 1 分ごとと、窓に戻ってきたとき。窓に戻ったときは、ラベルとマイルストーンも
+  useRemoteRefresh({
+    enabled: gh.connected && !!gh.owner && !!gh.repo,
+    onRefresh: gh.refreshRemote,
+    onFocus: () => {
+      void gh.loadLabels();
+      void gh.loadMilestones();
+    },
+  });
+  // コマンド（lifemanager）が変えることのある、この PC のプロジェクトの一覧と作業フォルダ・開いた画面の設定（7-40）
+  const reloadPlaces = () => {
+    if (isMobile) return;
+    void gh.loadProjects();
+    void localFolders.reload();
+  };
+  useOutsideChanges(view, (why) => {
+    reloadPlaces();
+    if (why === "moved" || view === "routines") void gh.loadSettingsFor(view);
+  });
   const [showConflicts, setShowConflicts] = useState(false);
   const openConflicts = useCallback(() => setShowConflicts(true), []);
   const closeConflicts = useCallback(() => setShowConflicts(false), []);
@@ -389,6 +463,8 @@ function App() {
   const previewTheme = useCallback((t: Theme) => applyTheme(t), []);
   // 別のアカウントを足しているところ（足す前のアカウントの名前。やめたら、そのアカウントに戻る）
   const [addingAccount, setAddingAccount] = useState<string | null>(null);
+  // アカウントがないままローカルのプロジェクトを開いていて、ログインの画面を出しているところ（そのプロジェクトの名前。何もしまっていないので、やめればそのまま戻る。7-21）
+  const [loginFromLocal, setLoginFromLocal] = useState<string | null>(null);
   // 選ぶ画面。アカウントは、起動したとき（この PC にアカウントが 2 つ以上）と、左下のメニュー・リポジトリを選ぶ画面の右上から
   const [accountPicker, setAccountPicker] = useState<"startup" | "menu" | null>(null);
   const [repoPickerOpen, setRepoPickerOpen] = useState(false);
@@ -549,15 +625,33 @@ function App() {
     await gh.addProject(owner, repo, `${owner}/${repo}`);
     // 新しく作って、この PC にクローンしたとき
     if (folder) await localFolders.setFolder(owner, repo, folder);
-    // 別のアカウントを足したときは、前のアカウントのデータを捨てて読み直す
-    if (addingAccount) await gh.reloadAccount();
+    // 別のアカウントを足したとき・ローカルのプロジェクトからログインしたときは、前のデータを捨てて読み直す
+    if (addingAccount || loginFromLocal) await gh.reloadAccount();
     else await gh.loadToken();
     markSetupPending(false);
     setResumeSetup(false);
     setAddingAccount(null);
+    setLoginFromLocal(null);
     // 「はじめて、メンバーを招待する」なら 設定 → 接続 を開く
     if (inviteNext) setSettingsPane("connection");
     setView(inviteNext ? "settings" : isMobile ? "menu" : "dashboard");
+  }
+
+  // GitHub なしで使う（ローカルのプロジェクトを作った・開いた。1.1）: もう一覧に入り、開くプロジェクトになっている。
+  // セットアップからは、トークンなしで開く（load_token は、ローカルのプロジェクトならトークンを求めない）
+  async function handleLocalDone(project: Project) {
+    if (project.path) await localFolders.setFolder(project.owner, project.repo, project.path);
+    if (gh.connected) {
+      // リポジトリを追加から: 一覧を読み直して、切り替える
+      await gh.loadProjects();
+      await handleSwitchProject(project.owner, project.repo);
+    } else {
+      await gh.loadToken();
+    }
+    markSetupPending(false);
+    setResumeSetup(false);
+    setAddingAccount(null);
+    setView("dashboard");
   }
 
   // --- アカウントの切り替え ---
@@ -568,6 +662,7 @@ function App() {
     markSetupPending(false);
     setResumeSetup(false);
     setAddingAccount(null);
+    setLoginFromLocal(null);
     await gh.reloadAccount();
     gh.setStatus(message);
   }
@@ -578,8 +673,13 @@ function App() {
     : undefined;
 
   async function handleSwitchAccount(target: string, currentAvatar?: string | null) {
-    const from = gh.currentUser;
     try {
+      const from = await currentAccount(gh.isLocal, gh.currentUser);
+      // アカウントがない（ローカルのプロジェクトだけを使っている）ときは、しまうものがない
+      if (from === null) {
+        await handleRestoreAccount(target);
+        return;
+      }
       await switchAccount(from, currentAvatar, target);
       await afterAccountChange(tr("{target} に切り替えました（{from} は左下のメニューから戻れます）", { target, from }));
     } catch (e) {
@@ -587,10 +687,15 @@ function App() {
     }
   }
 
-  // 別のアカウントを足す: 今のアカウントをしまって、ログインの画面へ
+  // 別のアカウントを足す: 今のアカウントをしまって、ログインの画面へ（アカウントがなければ、しまわずにログインの画面へ）
   async function handleAddAccount(currentAvatar?: string | null) {
-    const from = gh.currentUser;
     try {
+      const from = await currentAccount(gh.isLocal, gh.currentUser);
+      if (from === null) {
+        setSelectedIssue(null);
+        setLoginFromLocal(gh.projects.find((p) => p.owner === gh.owner && p.repo === gh.repo)?.name || gh.repo);
+        return;
+      }
       await stashAccount(from, currentAvatar);
       setSelectedIssue(null);
       setAddingAccount(from);
@@ -630,9 +735,8 @@ function App() {
 
   // ログアウト: 今のアカウントだけ。ほかにしまってあるアカウントがあれば、そちらに切り替える
   async function handleSignOut() {
-    const from = gh.currentUser;
     const others = await listAccounts().catch(() => []);
-    await gh.signOut();
+    const from = (await gh.signOut()) ?? gh.currentUser;
     if (others.length > 0) {
       await handleRestoreAccount(others[0].login);
       gh.setStatus(tr("{from} からログアウトしました。{login} に切り替えました", { from, login: others[0].login }));
@@ -676,25 +780,57 @@ function App() {
     setPullSelected(n);
     setView("pulls");
   }, [setView]);
+  // 🔍 で打った番号を開く（閉じたタスクも。タスクになければプルリク）。本当にないときだけ「見つかりません」と出す（7-25）
+  const openNumber = async (n: number) => {
+    try {
+      const issue = await gh.findIssue(n);
+      if (issue) {
+        openIssue(n, issue);
+        return;
+      }
+      if (!gh.isLocal) {
+        try {
+          await pullDetail(gh.owner, gh.repo, n);
+          openPull(n);
+          return;
+        } catch (e) {
+          if (!isMissing(e)) throw e;
+        }
+      }
+      gh.setStatus(tr("#{num} が見つかりません", { num: n }));
+    } catch (e) {
+      gh.setStatus(tr("エラー: ") + e);
+    }
+  };
   const createPull = useCallback((head: string | null, issue: number | null) => {
     setPullCreate({ head, issue });
     setView("pulls");
   }, [setView]);
+  // リポジトリの画面（PC）では上のバーに知らせを出さないので、タスクを変えられなかったときは、git の操作と同じ右下の知らせに出す（7-34）
+  const shown = <A extends unknown[]>(write: (...args: A) => Promise<WriteFailure>) => async (...args: A) => {
+    const why = await write(...args);
+    if (why !== null && !isMobile && repoView && git.status) git.notify("error", why);
+    return why;
+  };
+  const closeIssue = shown(gh.closeIssue);
+  const reopenIssue = shown(gh.reopenIssue);
+  const changeIssueStatus = shown(gh.changeIssueStatus);
+  const updateIssue = shown(gh.updateIssue);
   // 作業を始める（作業タブの ① で選んだとき）: 自分が担当でなければ自分を担当にし、状態を「進行中」にする（ボードと合わせる）
   const startWork = async (n: number) => {
     const issue = gh.issues.find((i) => i.number === n);
     if (!issue) return;
     if (gh.currentUser && !issue.assignees?.some((a) => a.login === gh.currentUser)) await gh.assignToMe(n);
-    if (!issue.labels.some((l) => l.name === "状態:進行中")) await gh.changeIssueStatus(n, "状態:進行中");
+    if (!issue.labels.some((l) => l.name === "状態:進行中")) await changeIssueStatus(n, "状態:進行中");
   };
   // Actions: 解決する順の山（サイドバーの 🔴・🟠 の数のため、画面を開いていなくても読む）と、プルリクのチェックから開く実行
-  const actions = useActions(gh.owner, gh.repo, gh.connected && !isMobile, view === "actions", gh.currentUser);
+  const actions = useActions(gh.owner, gh.repo, gh.connected && !gh.isLocal && !isMobile, view === "actions", gh.currentUser);
   // ヒストリー: チームの動きと「あなたがすること」（サイドバーの数のため、画面を開いていなくても読む）
   // 送っている途中の仮の Issue（まだ番号がない）は、期限の知らせなどに入れない
   const sentIssues = useMemo(() => gh.issues.filter((i) => !isSending(i.number)), [gh.issues]);
   // スマホでは、ヒストリーを開いているあいだだけ GitHub を読む（裏では読まない。電池と通信のため）
   // スマホは、ヒストリーとメニュー（「あなたがすること」の数を出す）を開いているときだけ読む
-  const activity = useActivity(gh.owner, gh.repo, gh.currentUser, gh.connected && (!isMobile || view === "activity" || view === "menu" || view === "insights"), view === "activity", sentIssues, actions.stack);
+  const activity = useActivity(gh.owner, gh.repo, gh.currentUser, gh.connected && !gh.isLocal && (!isMobile || view === "activity" || view === "menu" || view === "insights"), view === "activity", sentIssues, actions.stack);
   // スマホのメニューの「マイルストーン」の札に出す、いちばん近い開いたマイルストーン
   const nearestMilestone = useMemo(
     () => [...gh.milestones].filter((m) => m.state !== "closed").sort((a, b) => (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999"))[0],
@@ -905,6 +1041,7 @@ function App() {
   }
 
   function renderNavItem(item: NavItem) {
+    if (hidden.includes(item.key)) return null;
     // 作業には、作業中の変更があるファイルの数を出す（競合しているあいだは ⚠ を出す）
     const count = item.key === "work" ? git.status?.files.length ?? 0 : 0;
     const conflicted = item.key === "work" && !!git.status?.conflicted;
@@ -962,7 +1099,10 @@ function App() {
       onRemove={gh.removeProject}
       onSetFolder={localFolders.setFolder}
       onAdd={() => setAddRepoOpen(true)}
-      onOpenPicker={isMobile ? undefined : () => setRepoPickerOpen(true)}
+      onOpenPicker={isMobile ? undefined : () => {
+        reloadPlaces();
+        setRepoPickerOpen(true);
+      }}
     />
   );
 
@@ -976,8 +1116,8 @@ function App() {
   }
 
   // 未接続・セットアップの途中 → セットアップ画面
-  if (!gh.connected || resumeSetup || addingAccount) {
-    if (themeFirst && !addingAccount) {
+  if (!gh.connected || resumeSetup || addingAccount || loginFromLocal) {
+    if (themeFirst && !addingAccount && !loginFromLocal) {
       return (
         <ThemePicker
           initial={display.settings.theme}
@@ -997,8 +1137,11 @@ function App() {
         onDone={handleSetupDone}
         resume={resumeSetup}
         adding={addingAccount}
+        fromLocal={loginFromLocal}
+        onBackToLocal={() => setLoginFromLocal(null)}
         onRestoreAccount={handleRestoreAccount}
         onLoggedIn={handleLoggedIn}
+        onLocalDone={handleLocalDone}
       />
     );
   }
@@ -1020,12 +1163,12 @@ function App() {
         onClose={onClose}
         listComments={gh.listComments}
         createComment={gh.createComment}
-        availableLabels={gh.customLabels}
+        availableLabels={gh.visibleLabels}
         milestones={gh.milestones}
         collaborators={gh.collaborators}
-        updateIssue={gh.updateIssue}
-        onCloseIssue={gh.closeIssue}
-        onReopenIssue={gh.reopenIssue}
+        updateIssue={updateIssue}
+        onCloseIssue={closeIssue}
+        onReopenIssue={reopenIssue}
         onToggleTodo={gh.updateIssueBody}
         reminders={gh.reminders}
         onAddReminder={gh.addReminder}
@@ -1033,12 +1176,12 @@ function App() {
         allIssues={[...gh.issues, ...gh.closedIssues]}
         onOpenIssue={onOpen}
         subIssueApi={subIssueApi}
-        listTimeline={gh.listTimeline}
+        listTimeline={gh.listTimelineAt}
         onShowCommit={showTimelineCommit}
         onSetEstimate={gh.setEstimate}
         artifacts={gh.owner ? { owner: gh.owner, repo: gh.repo, folder } : undefined}
         me={gh.currentUser}
-        onAskHelp={(i) => void askHelp(i)}
+        onAskHelp={gh.isLocal ? undefined : (i) => void askHelp(i)}
         commentsVersion={commentsVersion}
       />
     );
@@ -1065,8 +1208,8 @@ function App() {
             : undefined
         }
       >
+        {/* アプリの名前は窓の題にあるので出さない。区分の見出しは線にする（名前は読み上げのために残す。#311） */}
         <div className="sidebar-top">
-          <div className="sidebar-title">Life Manager</div>
           {projectSelect}
         </div>
         <nav className="sidebar-nav">
@@ -1083,18 +1226,22 @@ function App() {
             className="sidebar-item sidebar-toggle"
             onClick={toggleSidebar}
             title={sidebarCollapsed ? tr("サイドバーを固定する（Ctrl+B）") : tr("サイドバーをたたむ（Ctrl+B）")}
+            aria-label={sidebarCollapsed ? tr("サイドバーを固定する（Ctrl+B）") : tr("サイドバーをたたむ（Ctrl+B）")}
           >
             <span className="sidebar-icon">{sidebarCollapsed ? "📌" : HIDE_ARROW[display.settings.sidebarPosition]}</span>
-            <span className="sidebar-label">{sidebarCollapsed ? tr("固定する") : tr("たたむ")}</span>
           </button>
         </div>
-        {/* 一番下: ログインしているアカウント（押すとメニュー） */}
-        <AccountMenu
-          login={gh.currentUser}
-          onOpenTokens={openTokens}
-          onSignOut={handleSignOut}
-          onOpenAccounts={() => setAccountPicker("menu")}
-        />
+        {/* 一番下: ログインしているアカウント（押すとメニュー）。ローカルのプロジェクトでは使う人の名前だけ */}
+        {gh.isLocal ? (
+          <LocalPerson name={gh.currentUser} />
+        ) : (
+          <AccountMenu
+            login={gh.currentUser}
+            onOpenTokens={openTokens}
+            onSignOut={handleSignOut}
+            onOpenAccounts={() => setAccountPicker("menu")}
+          />
+        )}
       </aside>
 
       <div className="app-main">
@@ -1102,7 +1249,7 @@ function App() {
         <header className="topbar">
           <h1 className="topbar-title">{currentLabel}</h1>
           {repoView && git.status && (
-            <GitToolbar git={git} actions={gitActions} onOpenCommit={handleOpenCommit} />
+            <GitToolbar git={git} actions={gitActions} onOpenCommit={handleOpenCommit} remote={!gh.isLocal} />
           )}
           <div className="topbar-right">
             {/* 文鳥のテーマ: パートナーの文鳥は、ボード以外の画面では上のバーにとまる（ボードでは止まり木にいる） */}
@@ -1111,9 +1258,9 @@ function App() {
                 <Buncho />
               </span>
             )}
-            {/* git の操作の結果は右下に出すので、リポジトリの画面では場所をツールバーにゆずる */}
-            {!(repoView && git.status) && <span className="status-text">{gh.status}</span>}
-            {view === "work" && workIssue && (
+            {/* git の操作の結果は右下に出すので、リポジトリの画面では場所をツールバーにゆずる。いつもの「接続済み」は出さない（#311） */}
+            {!(repoView && git.status) && jaOf(gh.status) !== "接続済み" && <span className="status-text">{gh.status}</span>}
+            {view === "work" && workIssue && !gh.isLocal && (
               <button type="button" className="btn-help" onClick={() => void askHelp(workIssue)} title={tr("チームの人を @ で呼んで、{title} にコメントを残します", { title: workIssue.title })}>
                 {trx("🆘<0> 助けを求める</0>", undefined, [<span className="btn-help-lb" />])}
               </button>
@@ -1125,7 +1272,7 @@ function App() {
                 {trx("送っています {sendingCount}", { sendingCount })}
               </span>
             )}
-            {syncIndicator}
+            {!gh.isLocal && syncIndicator}
             {!isMobile && (
               <button
                 type="button"
@@ -1149,8 +1296,9 @@ function App() {
                 ？
               </button>
             )}
-            <button className="btn-sm topbar-kbd" onClick={() => { setShowPalette(true); }}>
-              Ctrl+K
+            <button className="btn-sm topbar-kbd" onClick={() => { setShowPalette(true); }}
+              title={tr("コマンドパレット（Ctrl+K）")} aria-label={tr("コマンドパレット（Ctrl+K）")}>
+              🔍
             </button>
           </div>
         </header>
@@ -1159,7 +1307,7 @@ function App() {
         <header className="header mobile-header">
           <h1 className="header-title" style={{ margin: 0, fontSize: "var(--font-xl)" }}>Life Manager</h1>
           {projectSelect}
-          {syncIndicator}
+          {!gh.isLocal && syncIndicator}
         </header>
 
         {/* アップデート通知バナー */}
@@ -1198,8 +1346,8 @@ function App() {
               onOpenIssue={setSelectedIssue}
               currentUser={gh.currentUser}
               onStartIssue={startWork}
-              onCloseIssue={gh.closeIssue}
-              onReopenIssue={gh.reopenIssue}
+              onCloseIssue={closeIssue}
+              onReopenIssue={reopenIssue}
               closedIssues={gh.closedIssues}
               onCreatePull={createPull}
               onOpenPull={openPull}
@@ -1214,12 +1362,8 @@ function App() {
               onListComments={gh.listComments}
               onComment={gh.createComment}
               members={gh.collaborators}
-              onStopIssue={async (n) => {
-                await gh.changeIssueStatus(n, "状態:未着手");
-              }}
-              onHandOverIssue={async (n, to) => {
-                await gh.updateIssue(n, { assignees: [to] });
-              }}
+              onStopIssue={(n) => changeIssueStatus(n, "状態:未着手")}
+              onHandOverIssue={gh.isLocal ? undefined : (n, to) => updateIssue(n, { assignees: [to] })}
             />
           )}
 
@@ -1236,7 +1380,10 @@ function App() {
               )}
               {!hist.history ? (
                 <div className="content">
-                  {hist.error ? (
+                  {hist.error && folder && gh.isLocal && gitApi.isNotRepoError(hist.error) ? (
+                    // 作品のフォルダがまだ git でない（git init を「あとで」にした）: git init を出す。したら、状態が変わって履歴を読み直す（7-3 #415）
+                    <NotGitFolder folder={folder} git={git} />
+                  ) : hist.error ? (
                     <div className="work-setup">
                       <h2>{tr("履歴を読めませんでした")}</h2>
                       <p className="local-folder-message local-folder-message--error">{hist.error}</p>
@@ -1263,6 +1410,7 @@ function App() {
                   onOpenOverview={() => setView("overview")}
                   onCommitMenu={openCommitMenu}
                   onBranchMenu={openBranchMenu}
+                  remote={!gh.isLocal}
                 />
               ) : (
                 <OverviewView
@@ -1285,7 +1433,8 @@ function App() {
           )}
 
           {/* プルリク */}
-          {view === "pulls" && gh.connected && (
+          {/* GitHub にしかない画面は、ローカルのプロジェクトに切り替えた直後（オーバービューへ移る前）にも描かない（4-7 #161） */}
+          {view === "pulls" && gh.connected && !gh.isLocal && (
             <PullsView
               owner={gh.owner}
               repo={gh.repo}
@@ -1298,8 +1447,11 @@ function App() {
               onSelect={setPullSelected}
               createRequest={pullCreate}
               onCreateRequestHandled={clearPullCreate}
-              onMerged={gh.loadAll}
-              onPullCreatedForIssue={(n) => gh.changeIssueStatus(n, "状態:チェック待ち")}
+              onMerged={(closes) => {
+                void gh.loadAll();
+                void gh.clearStatusAfterMerge(closes);
+              }}
+              onPullCreatedForIssue={(n) => changeIssueStatus(n, "状態:チェック待ち")}
               onFixLocally={folder && git.status ? fixPullLocally : undefined}
               localBranch={git.status?.branch ?? null}
               onOpenRun={openRun}
@@ -1307,7 +1459,7 @@ function App() {
           )}
 
           {/* Actions */}
-          {view === "actions" && gh.connected && (
+          {view === "actions" && gh.connected && !gh.isLocal && (
             <ActionsView
               owner={gh.owner}
               repo={gh.repo}
@@ -1326,7 +1478,7 @@ function App() {
           )}
 
           {/* リリース */}
-          {view === "releases" && gh.connected && (
+          {view === "releases" && gh.connected && !gh.isLocal && (
             <ReleasesView
               owner={gh.owner}
               repo={gh.repo}
@@ -1338,7 +1490,7 @@ function App() {
           )}
 
           {/* ヒストリー（あなたがすること・チームの動き） */}
-          {view === "activity" && gh.connected && (
+          {view === "activity" && gh.connected && !gh.isLocal && (
             <ActivityView owner={gh.owner} repo={gh.repo} activity={activity} onOpenIssue={openIssue} onOpenPull={openPull} onOpenRun={(runId) => openRun(runId)}
               team={gh.collaborators} motion={display.settings.motion === "normal"} milestones={gh.milestones} issues={gh.issues} closedIssues={gh.closedIssues}
               today={
@@ -1358,9 +1510,9 @@ function App() {
           {view === "menu" && gh.connected && (
             <MobileMenu
               onOpen={setView}
-              team={<TeamWork key={`${gh.owner}/${gh.repo}`} owner={gh.owner} repo={gh.repo} team={gh.collaborators} motion={display.settings.motion === "normal"} compact onOpen={() => setView("activity")} />}
-              todo={<MenuTodos todos={activity.todos} ready={!!activity.feed} onOpen={() => setView("activity")} />}
-              tiles={[
+              team={gh.isLocal ? null : <TeamWork key={`${gh.owner}/${gh.repo}`} owner={gh.owner} repo={gh.repo} team={gh.collaborators} motion={display.settings.motion === "normal"} compact onOpen={() => setView("activity")} />}
+              todo={gh.isLocal ? null : <MenuTodos todos={activity.todos} ready={!!activity.feed} onOpen={() => setView("activity")} />}
+              tiles={([
                 ...MENU_TASK_KEYS.map((key): MenuTile => {
                   const item = TASK_ITEMS.find((i) => i.key === key)!;
                   const note = key === "milestones" ? nearestMilestone?.title : undefined;
@@ -1369,7 +1521,7 @@ function App() {
                 { key: "branches", icon: BRANCHES_ITEM.icon, label: BRANCHES_ITEM.label },
                 { key: "activity", icon: "📰", label: tr("ヒストリー"), badge: activity.todos.length || undefined },
                 { key: "settings", icon: SETTINGS_ITEM.icon, label: SETTINGS_ITEM.label },
-              ]}
+              ] satisfies MenuTile[]).filter((t) => !hidden.includes(t.key))}
               overview={
                 <InsightsView
                   compact
@@ -1377,7 +1529,7 @@ function App() {
                   issues={gh.issues}
                   closedIssues={gh.closedIssues}
                   milestones={gh.milestones}
-                  labels={gh.customLabels}
+                  labels={gh.visibleLabels}
                   collaborators={gh.collaborators}
                   owner={gh.owner}
                   repo={gh.repo}
@@ -1393,6 +1545,17 @@ function App() {
             <InsightsView
               events={activity.feed?.events ?? null}
               me={gh.currentUser}
+              today={gh.isLocal ? (
+                <TodayCard
+                  closedIssues={gh.closedIssues}
+                  events={null}
+                  me={gh.currentUser}
+                  folder={folder}
+                  gitOps={git.opCount}
+                  onOpenIssue={openIssue}
+                  onOpenJournal={() => setView("timeline")}
+                />
+              ) : undefined}
               onSelectMember={(login) => {
                 setAssigneeRequest({ login, at: Date.now() });
                 setView("dashboard");
@@ -1400,7 +1563,7 @@ function App() {
               issues={gh.issues}
               closedIssues={gh.closedIssues}
               milestones={gh.milestones}
-              labels={gh.customLabels}
+              labels={gh.visibleLabels}
               collaborators={gh.collaborators}
               owner={gh.owner}
               repo={gh.repo}
@@ -1413,11 +1576,13 @@ function App() {
           {/* ダッシュボード */}
           {view === "dashboard" && gh.connected && (
             <DashboardView
+              key={`${gh.owner}/${gh.repo}`}
+              project={`${gh.owner}/${gh.repo}`}
               assigneeRequest={assigneeRequest}
               onAssigneeRequestHandled={() => setAssigneeRequest(null)}
               issues={gh.issues}
               closedIssues={gh.closedIssues}
-              labels={gh.customLabels}
+              labels={gh.visibleLabels}
               milestones={gh.milestones}
               collaborators={gh.collaborators}
               currentUser={gh.currentUser}
@@ -1454,7 +1619,7 @@ function App() {
               workingIssue={loadWorkIssue(gh.owner, gh.repo, gh.currentUser)}
               onOpenPull={openPull}
               issues={gh.issues}
-              labels={gh.customLabels}
+              labels={gh.visibleLabels}
               milestones={gh.milestones}
               collaborators={gh.collaborators}
               boardConfig={gh.boardConfig}
@@ -1472,7 +1637,9 @@ function App() {
           {/* マイルストーン */}
           {view === "milestones" && gh.connected && (
             <MilestoneView
+              local={gh.isLocal}
               milestones={gh.milestones}
+              closedMilestones={gh.closedMilestones}
               issues={gh.issues}
               closedIssues={gh.closedIssues}
               onCreateMilestone={gh.createMilestone}
@@ -1496,7 +1663,7 @@ function App() {
           {view === "routines" && gh.connected && (
             <RoutinesView
               routines={gh.routines}
-              availableLabels={gh.customLabels}
+              availableLabels={gh.visibleLabels}
               onSave={gh.saveRoutines}
               onRefresh={gh.loadRoutines}
             />
@@ -1505,15 +1672,19 @@ function App() {
           {/* タイムライン */}
           {view === "timeline" && gh.connected && (
             <TimelineView
+              key={`${gh.owner}/${gh.repo}`}
               issues={gh.issues}
               closedIssues={gh.closedIssues}
               milestones={gh.milestones}
               me={gh.currentUser}
-              onGenerateJournal={gh.generateJournal}
-              onGetJournal={gh.getJournal}
-              onListJournalDates={gh.listJournalDates}
+              onListJournalDays={gh.listJournalDays}
+              onGetNotes={gh.getJournalNotes}
+              members={gh.isLocal ? [] : gh.collaborators}
+              local={gh.isLocal}
+              readOnly={gh.isLocal && !!gh.projects.find((p) => p.owner === gh.owner && p.repo === gh.repo)?.migrated}
               onSaveNotes={gh.saveJournalNotes}
               onSelectIssue={setSelectedIssue}
+              share={gh.isLocal ? { onDiscord: gh.sendDailyReport, onSaveMarkdown: gh.exportJournalMarkdown, onStatus: gh.setStatus } : undefined}
             />
           )}
 
@@ -1523,7 +1694,7 @@ function App() {
               issues={gh.issues}
               closedIssues={gh.closedIssues}
               milestones={gh.milestones}
-              labels={gh.customLabels}
+              labels={gh.visibleLabels}
               collaborators={gh.collaborators}
               currentUser={gh.currentUser}
               onSelectIssue={setSelectedIssue}
@@ -1537,7 +1708,7 @@ function App() {
           {view === "settings" && (
             <SettingsView
               key={settingsNonce}
-              labels={gh.customLabels}
+              labels={gh.visibleLabels}
               owner={gh.owner}
               repo={gh.repo}
               onSetupLabels={gh.setupLabels}
@@ -1572,6 +1743,14 @@ function App() {
               initialPane={settingsPane ?? undefined}
               initialSection={settingsSection ?? undefined}
               onTestNotice={notices.test}
+              onOpenMigrated={async (o, r, root) => {
+                // GitHub へ移した: 作業フォルダは同じ作品のフォルダ。一覧を読み直して、GitHub のプロジェクトに切り替える（4-9 #163）
+                await localFolders.setFolder(o, r, root);
+                await gh.loadProjects();
+                await handleSwitchProject(o, r);
+                setView("dashboard");
+              }}
+              onMigrated={() => void gh.loadProjects()}
             />
           )}
         </div>
@@ -1580,7 +1759,7 @@ function App() {
       {/* git の操作の結果、操作のメニュー、操作の前の確認・入力、コミットの内容 */}
       <GitNotices notices={git.notices} onDismiss={git.dismissNotice} />
       {/* おしらせ: 🔔 のりれきと、アプリの中に出す知らせ（おしらせの窓を出さない設定のとき） */}
-      {noticesOpen && <NoticesDrawer notices={notices.history} onOpen={openNotice} onClose={closeNotices} />}
+      {noticesOpen && <NoticesDrawer notices={notices.history} local={gh.isLocal} onOpen={openNotice} onClose={closeNotices} />}
       {notices.toasts.length > 0 && (
         <div className="nt-inapp">
           <NoticeToasts
@@ -1610,16 +1789,25 @@ function App() {
       )}
       {/* メモの投入（📝・Ctrl+M。置く角は 設定 → 表示 で選ぶ） */}
       {gh.connected && (
-        <MemoFab position={display.settings.memoButton} labels={gh.customLabels} repoName={`${gh.owner}/${gh.repo}`} onCreateMemo={gh.createMemo} />
+        <MemoFab position={display.settings.memoButton} labels={gh.visibleLabels} repoName={projectName(gh.owner, gh.repo)} onCreateMemo={gh.createMemo} />
       )}
       {menu && <ContextMenu spec={menu} onClose={closeMenu} />}
       {addRepoOpen && (
         <AddRepoWizard
-          login={gh.currentUser}
+          login={isLocalProject(gh.owner) ? "" : gh.currentUser}
           projects={gh.projects}
           onAddProject={gh.addProject}
           onSetLocalFolder={localFolders.setFolder}
-          onSwitch={handleSwitchProject}
+          // 足して切り替えたら、リポジトリを選ぶ画面も閉じる（開いたままだと、前のプロジェクトを選んだまま残る。7-4 #416）。
+          // やめたときは閉じない（選ぶ画面に戻る）
+          onSwitch={async (owner, repo) => {
+            await handleSwitchProject(owner, repo);
+            setRepoPickerOpen(false);
+          }}
+          onAddLocal={async (project) => {
+            await handleLocalDone(project);
+            setRepoPickerOpen(false);
+          }}
           onNotify={gh.setStatus}
           onClose={() => setAddRepoOpen(false)}
         />
@@ -1644,7 +1832,7 @@ function App() {
       )}
       {accountPicker && (
         <AccountPicker
-          login={gh.currentUser}
+          login={gh.isLocal ? "" : gh.currentUser}
           currentProjects={gh.projects.length}
           startup={accountPicker === "startup"}
           onSwitch={handleSwitchAccount}
@@ -1684,6 +1872,9 @@ function App() {
         />
       )}
 
+      {/* 操作の結果とエラー（スマホ。PC では上のバーに出る） */}
+      {isMobile && <PhoneStatus status={gh.status} no={gh.statusNo} />}
+
       {/* 戻るボタンをメニューで押したとき（スマホ） */}
       {exitHint && <div className="back-toast" role="status">{tr("もう一度押すと終わります")}</div>}
 
@@ -1717,6 +1908,7 @@ function App() {
               setFilters((prev) => ({ ...prev, [cat]: { values: [label], mode: "any" } }));
             }
           }}
+          onOpenNumber={(n) => void openNumber(n)}
           setStatus={gh.setStatus}
           onClose={() => setShowPalette(false)}
         />

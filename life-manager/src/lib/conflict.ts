@@ -148,13 +148,23 @@ export function buildResolved(parsed: ParsedConflict, choices: (ConflictChoice |
   return out.join(parsed.eol) + (parsed.finalNewline ? parsed.eol : "");
 }
 
-/** 両側の呼び方（操作ごとに、今のブランチ・取り込む側 がどれに当たるか） */
+/**
+ * 競合の印の、取り込む側の名前を画面に出す形にする。git pull でぶつかると 40 けたのコミットの番号になるので、
+ * 上流のブランチから取り込んでいるならその名前（mergeFrom）に、そうでなければ 7 けたに縮める（6-9 #369）
+ */
+export function theirsLabelOf(label: string, mergeFrom?: string | null): string {
+  if (!/^[0-9a-f]{40}$/i.test(label)) return label;
+  return mergeFrom || label.slice(0, 7);
+}
+
+/** 両側の呼び方（操作ごとに、今のブランチ・取り込む側 がどれに当たるか）。mergeFrom は git の状態の merge_from */
 export function sideNames(
   operation: GitOperation | null,
   branch: string | null,
   hunk: Pick<ConflictHunk, "oursLabel" | "theirsLabel"> | null,
+  mergeFrom?: string | null,
 ): { ours: string; theirs: string } {
-  const theirs = hunk?.theirsLabel ?? "";
+  const theirs = theirsLabelOf(hunk?.theirsLabel ?? "", operation === "merge" ? mergeFrom : null);
   const here = branch || tr("今のブランチ");
   // 退避した変更を戻したとき（git stash pop）
   if (hunk?.oursLabel === "Updated upstream" || theirs === "Stashed changes") {

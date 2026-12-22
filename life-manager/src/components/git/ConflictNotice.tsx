@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as git from "../../lib/git";
-import { parseConflict, sideNames, type ConflictHunk } from "../../lib/conflict";
+import { parseConflict, sideNames, theirsLabelOf, type ConflictHunk } from "../../lib/conflict";
 import type { GitStatus } from "../../lib/types";
 import { OPERATION_NAMES } from "../../hooks/useGitActions";
 import { isEscape } from "../../lib/keys";
@@ -48,17 +48,19 @@ export function ConflictNotice({ folder, status, onFix, onAbort, onClose }: Conf
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const names = sideNames(status.operation, status.branch, hunk);
+  const names = sideNames(status.operation, status.branch, hunk, status.merge_from);
   const op = status.operation;
+  // 取り込む側の名前（プルでぶつかったときは 40 けたの番号ではなく origin/main など。6-9 #369）
+  const theirs = theirsLabelOf(hunk?.theirsLabel ?? "", op === "merge" ? status.merge_from : null);
   const branch = status.branch ?? tr("今のブランチ");
   // 何をしていて競合したか（操作ごとに丸ごとの文。<0> は太字）
   const cause =
     op === "merge"
-      ? trx("{v} を {branch} に取り込もうとしましたが、<0>同じところが両方で変わっていた</0>ので、git が自動でまとめられませんでした。", { v: hunk?.theirsLabel || tr("ほかのブランチ"), branch }, [<b />])
+      ? trx("{v} を {branch} に取り込もうとしましたが、<0>同じところが両方で変わっていた</0>ので、git が自動でまとめられませんでした。", { v: theirs || tr("ほかのブランチ"), branch }, [<b />])
       : op === "rebase"
         ? trx("コミットを付け替えている途中で、<0>同じところが両方で変わっていた</0>ので、git が自動でまとめられませんでした。", undefined, [<b />])
         : op === "cherry-pick"
-          ? trx("コミット（{v}）を {branch} に取り込もうとしましたが、<0>同じところが両方で変わっていた</0>ので、git が自動でまとめられませんでした。", { v: hunk?.theirsLabel || "…", branch }, [<b />])
+          ? trx("コミット（{v}）を {branch} に取り込もうとしましたが、<0>同じところが両方で変わっていた</0>ので、git が自動でまとめられませんでした。", { v: theirs || "…", branch }, [<b />])
           : op === "revert"
             ? trx("コミットを打ち消そうとしましたが、<0>同じところが両方で変わっていた</0>ので、git が自動でまとめられませんでした。", undefined, [<b />])
             : names.theirs === tr("退避していた変更")
@@ -83,7 +85,7 @@ export function ConflictNotice({ folder, status, onFix, onAbort, onClose }: Conf
         </div>
         <b>{tr("直し方")}</b>
         <ol>
-          <li>{tr("「作業をする」の ③ で競合のファイルを選ぶと、右に「競合を直す」が出ます")}</li>
+          <li>{tr("「作業をする」で競合のファイルを選ぶと、右に「競合を直す」が出ます")}</li>
           <li>{trx("か所ごとに、<0>どちらを使うか</0>を選びます（両方を残す・自分で書く もできます）", undefined, [<b />])}</li>
           <li>
             {op === "merge" || !op

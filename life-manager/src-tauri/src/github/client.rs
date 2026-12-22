@@ -2,6 +2,8 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION, USER_AGENT};
 
 const BASE_URL: &str = "https://api.github.com";
+/// Issue の取り込み API の Accept（プレビュー）
+const IMPORT_ACCEPT: &str = "application/vnd.github.golden-comet-preview+json";
 
 /// 通信そのものができなかった（オフラインなど）ときのエラーの頭に付ける。これが付いたエラーは、つながってから送り直せる
 pub const NETWORK_ERROR: &str = "通信できませんでした: ";
@@ -85,22 +87,6 @@ impl GitHubClient {
             BASE_URL, owner, repo, state
         );
         // 100件超のIssueに対応するためページネーションで全件取得
-        return only_issues(self.get_all_pages(&url).await?);
-    }
-
-    /// 指定ラベル付きのIssueのみ取得
-    pub async fn list_issues_by_label(
-        &self,
-        owner: &str,
-        repo: &str,
-        state: &str,
-        label: &str,
-    ) -> Result<String, String> {
-        let encoded_label = urlencoding::encode(label);
-        let url = format!(
-            "{}/repos/{}/{}/issues?state={}&labels={}&per_page=100",
-            BASE_URL, owner, repo, state, encoded_label
-        );
         return only_issues(self.get_all_pages(&url).await?);
     }
 
@@ -270,12 +256,15 @@ impl GitHubClient {
 
     // --- Milestones ---
 
+    /// 開いているマイルストーン。100 件より多くても全部読む（#279）
     pub async fn list_milestones(&self, owner: &str, repo: &str) -> Result<String, String> {
-        let url = format!(
-            "{}/repos/{}/{}/milestones?state=open&per_page=100",
-            BASE_URL, owner, repo
-        );
-        return self.get(&url).await;
+        return self.get_all_pages(&milestones_url(owner, repo)).await;
+    }
+
+    /// 閉じたマイルストーン（全部のページ。マイルストーンの画面の段に出す。6-23 #381）
+    pub async fn list_closed_milestones(&self, owner: &str, repo: &str) -> Result<String, String> {
+        let url = format!("{}/repos/{}/{}/milestones?state=closed&per_page=100", BASE_URL, owner, repo);
+        return self.get_all_pages(&url).await;
     }
 
     pub async fn create_milestone(
@@ -292,7 +281,7 @@ impl GitHubClient {
             "description": description
         });
         if let Some(d) = due_on {
-            payload["due_on"] = serde_json::Value::String(d);
+            payload["due_on"] = serde_json::Value::String(due_on_for_create(&d));
         }
         return self.post(&url, &payload).await;
     }
@@ -333,17 +322,14 @@ impl GitHubClient {
 
     // --- Comments ---
 
+    /// Issue のコメント。100 件より多くても全部読む（#279）
     pub async fn list_comments(
         &self,
         owner: &str,
         repo: &str,
         issue_number: u32,
     ) -> Result<String, String> {
-        let url = format!(
-            "{}/repos/{}/{}/issues/{}/comments?per_page=100",
-            BASE_URL, owner, repo, issue_number
-        );
-        return self.get(&url).await;
+        return self.get_all_pages(&comments_url(owner, repo, issue_number)).await;
     }
 
     pub async fn create_comment(
@@ -359,6 +345,34 @@ impl GitHubClient {
         );
         let payload = serde_json::json!({ "body": body });
         return self.post(&url, &payload).await;
+    }
+
+    /// コメントを書き換える（GitHub へ移したあと、#番号を新しい番号に直す。4-9 #163）
+    pub async fn update_comment(&self, owner: &str, repo: &str, comment_id: u64, body: &str) -> Result<String, String> {
+        let url = format!("{}/repos/{}/{}/issues/comments/{}", BASE_URL, owner, repo, comment_id);
+        return self.patch_json(&url, &serde_json::json!({ "body": body })).await;
+    }
+
+    // --- Issue の取り込み（作った日・閉じた日を残して送る。正式でないプレビューの API。GitHub へ移す 4-9 #163） ---
+
+    /// 取り込みを頼む。GitHub の答え（状態の番号と中身）をそのまま返す（使えないときの見分けは呼ぶ側で）
+    pub async fn import_issue(&self, owner: &str, repo: &str, payload: &serde_json::Value) -> Result<(u16, String), String> {
+        let url = format!("{}/repos/{}/{}/import/issues", BASE_URL, owner, repo);
+        let response = self.send_accepting(self.http.post(&url).json(payload), IMPORT_ACCEPT).await?;
+        let status = response.status().as_u16();
+        return Ok((status, response.text().await.map_err(network_error)?));
+    }
+
+    /// 頼んだ取り込みの様子（pending・imported・failed）
+    pub async fn import_status(&self, owner: &str, repo: &str, import_id: i64) -> Result<String, String> {
+        let url = format!("{}/repos/{}/{}/import/issues/{}", BASE_URL, owner, repo, import_id);
+        let response = self.send_accepting(self.http.get(&url), IMPORT_ACCEPT).await?;
+        let status = response.status();
+        let body = response.text().await.map_err(network_error)?;
+        if !status.is_success() {
+            return Err(format!("HTTP {}: {}", status, body));
+        }
+        return Ok(body);
     }
 
     // --- ファイル（Issue テンプレートなど） ---
@@ -405,6 +419,25 @@ impl GitHubClient {
             Err(e) if e.starts_with("HTTP 404") => Ok(Vec::new()),
             Err(e) => Err(e),
         }
+    }
+
+    /// フォルダの下のファイルを、下のフォルダまで全部（フォルダからの道筋と大きさ。フォルダがなければ空。4-45 #345）。
+    /// 親のフォルダの一覧でフォルダの木の sha を探し、git の木を 1 回で読む（フォルダごとに一覧を読まない）
+    pub async fn list_tree(&self, owner: &str, repo: &str, dir: &str) -> Result<Vec<(String, u64)>, String> {
+        let (parent, name) = dir.rsplit_once('/').unwrap_or(("", dir));
+        let url = if parent.is_empty() {
+            format!("{}/repos/{}/{}/contents", BASE_URL, owner, repo)
+        } else {
+            format!("{}/repos/{}/{}/contents/{}", BASE_URL, owner, repo, parent)
+        };
+        let listing = match self.get(&url).await {
+            Ok(resp) => resp,
+            Err(e) if e.starts_with("HTTP 404") => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        let Some(sha) = dir_sha(&listing, name) else { return Ok(Vec::new()) };
+        let tree = self.get(&format!("{}/repos/{}/{}/git/trees/{}?recursive=1", BASE_URL, owner, repo, sha)).await?;
+        return Ok(tree_files(&tree));
     }
 
     /// ファイルの中身（テキスト）
@@ -1152,6 +1185,12 @@ impl GitHubClient {
         return self.post(&url, payload).await;
     }
 
+    /// リリース 1 件（下書きも読める）
+    pub async fn get_release(&self, owner: &str, repo: &str, id: u64) -> Result<String, String> {
+        let url = format!("{}/repos/{}/{}/releases/{}", BASE_URL, owner, repo, id);
+        return self.get(&url).await;
+    }
+
     pub async fn update_release(&self, owner: &str, repo: &str, id: u64, payload: &serde_json::Value) -> Result<String, String> {
         let url = format!("{}/repos/{}/{}/releases/{}", BASE_URL, owner, repo, id);
         return self.patch_json(&url, payload).await;
@@ -1337,15 +1376,25 @@ impl GitHubClient {
     /// 送る。ログインの鍵が GitHub に断られた（401）ときは、鍵を新しくして 1 回だけ送り直す
     /// （鍵は期限の前でも、アプリの権限が変わった・取り消された、などで使えなくなることがある）
     async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, String> {
+        return self.send_accepting(request, "application/vnd.github+json").await;
+    }
+
+    /// 送る（Accept を選ぶ。プレビューの API は、決まった Accept でないと使えない）
+    async fn send_accepting(&self, request: reqwest::RequestBuilder, accept: &'static str) -> Result<reqwest::Response, String> {
+        let headers = |token: &str| {
+            let mut headers = Self::headers_for(token);
+            headers.insert(ACCEPT, HeaderValue::from_static(accept));
+            return headers;
+        };
         let token = self.current_token().await;
         let again = if self.follow_default { request.try_clone() } else { None };
-        let response = request.headers(Self::headers_for(&token)).send().await.map_err(network_error)?;
+        let response = request.headers(headers(&token)).send().await.map_err(network_error)?;
         if response.status() != reqwest::StatusCode::UNAUTHORIZED {
             return Ok(response);
         }
         let Some(again) = again else { return Ok(response) };
         match crate::tokens::recover_rejected(&token).await {
-            Some(fresh) => again.headers(Self::headers_for(&fresh)).send().await.map_err(network_error),
+            Some(fresh) => again.headers(headers(&fresh)).send().await.map_err(network_error),
             None => Ok(response),
         }
     }
@@ -1366,6 +1415,80 @@ impl GitHubClient {
     }
 }
 
+/// フォルダの一覧（Contents API）から、name のフォルダの木の sha
+fn dir_sha(listing: &str, name: &str) -> Option<String> {
+    let json: serde_json::Value = serde_json::from_str(listing).ok()?;
+    let entry = json.as_array()?.iter().find(|x| x["name"].as_str() == Some(name) && x["type"].as_str() == Some("dir"))?;
+    return entry["sha"].as_str().map(String::from);
+}
+
+/// git の木（recursive）のファイルの道筋と大きさ（フォルダは入れない）
+fn tree_files(tree: &str) -> Vec<(String, u64)> {
+    let json: serde_json::Value = serde_json::from_str(tree).unwrap_or(serde_json::Value::Null);
+    return json["tree"]
+        .as_array()
+        .map(|xs| {
+            xs.iter()
+                .filter(|x| x["type"].as_str() == Some("blob"))
+                .filter_map(|x| Some((x["path"].as_str()?.to_string(), x["size"].as_u64().unwrap_or(0))))
+                .collect()
+        })
+        .unwrap_or_default();
+}
+
+/// 開いているマイルストーンの一覧の最初のページ（100 件ずつ）
+fn milestones_url(owner: &str, repo: &str) -> String {
+    return format!("{}/repos/{}/{}/milestones?state=open&per_page=100", BASE_URL, owner, repo);
+}
+
+/// Issue のコメントの一覧の最初のページ（100 件ずつ）
+fn comments_url(owner: &str, repo: &str, issue_number: u32) -> String {
+    return format!("{}/repos/{}/{}/issues/{}/comments?per_page=100", BASE_URL, owner, repo, issue_number);
+}
+
+/// マイルストーンを作るときに送る期限。GitHub の作る API（POST）は「日付T00:00:00Z」を 1 日前の日付にするので、
+/// 同じ日付の昼（T12:00:00Z）にして送る。GitHub は期限を日付で持つので、返る値は「日付T00:00:00Z」になる（6-11 #373）
+fn due_on_for_create(due_on: &str) -> String {
+    let date = due_on.get(..10).unwrap_or_default();
+    let is_date = date.len() == 10 && date.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
+    if !is_date {
+        return due_on.to_string();
+    }
+    return format!("{}T12:00:00Z", date);
+}
+
+#[cfg(test)]
+mod milestone_due_tests {
+    // UT-87: マイルストーンを作るときは、期限を同じ日付の昼にして送る（6-11 #373）
+    #[test]
+    fn sends_the_due_date_at_noon_when_creating() {
+        assert_eq!(super::due_on_for_create("2026-12-31T00:00:00Z"), "2026-12-31T12:00:00Z");
+        assert_eq!(super::due_on_for_create("2026-12-31"), "2026-12-31T12:00:00Z");
+        assert_eq!(super::due_on_for_create("2026-12-31T08:00:00Z"), "2026-12-31T12:00:00Z");
+        // 日付の形でないものは、そのまま送る（GitHub がエラーを返す）
+        assert_eq!(super::due_on_for_create("12/31"), "12/31");
+        assert_eq!(super::due_on_for_create(""), "");
+    }
+}
+
+#[cfg(test)]
+mod paging_url_tests {
+    // UT-41: コメントとマイルストーンは 100 件ずつ、ページを送って読む（#279）
+    #[test]
+    fn comments_and_milestones_are_read_100_at_a_time() {
+        assert_eq!(super::milestones_url("o", "r"), "https://api.github.com/repos/o/r/milestones?state=open&per_page=100");
+        assert_eq!(super::comments_url("o", "r", 12), "https://api.github.com/repos/o/r/issues/12/comments?per_page=100");
+    }
+
+    // UT-41: get_all_pages は、Link の rel="next" をたどって次のページを読む
+    #[test]
+    fn follows_the_next_page_link() {
+        let link = r#"<https://api.github.com/repositories/1/issues/12/comments?per_page=100&page=2>; rel="next", <https://api.github.com/repositories/1/issues/12/comments?per_page=100&page=4>; rel="last""#;
+        assert_eq!(super::GitHubClient::parse_next_link(link).as_deref(), Some("https://api.github.com/repositories/1/issues/12/comments?per_page=100&page=2"));
+        assert_eq!(super::GitHubClient::parse_next_link(r#"<https://api.github.com/x?page=1>; rel="prev""#), None);
+    }
+}
+
 #[cfg(test)]
 mod count_tests {
     use super::GitHubClient;
@@ -1381,6 +1504,22 @@ mod count_tests {
     fn broken_link_header_is_none_not_a_panic() {
         assert_eq!(GitHubClient::parse_last_page(r#"> rel="last" <https://api.github.com/x?page=3"#), None);
         assert_eq!(GitHubClient::parse_last_page(r#"<https://api.github.com/x>; rel="last""#), None);
+    }
+}
+
+#[cfg(test)]
+mod tree_tests {
+    // UT-74 の一部（4-45 #345）: 日誌のフォルダの木を 1 回で読む
+    #[test]
+    fn files_under_a_folder_come_from_its_git_tree() {
+        let listing = r#"[{"name":"journal.md","type":"file","sha":"f1"},{"name":"journal","type":"dir","sha":"t1"}]"#;
+        assert_eq!(super::dir_sha(listing, "journal").as_deref(), Some("t1"));
+        assert_eq!(super::dir_sha(r#"[{"name":"journal","type":"file","sha":"f1"}]"#, "journal"), None);
+        assert_eq!(super::dir_sha(listing, "config"), None);
+        assert_eq!(super::dir_sha("{}", "journal"), None);
+        let tree = r#"{"sha":"t1","tree":[{"path":"2026-12-16","type":"tree"},{"path":"2026-12-16/taro.md","type":"blob","size":12},{"path":"2026-12-16.md","type":"blob","size":0}],"truncated":false}"#;
+        assert_eq!(super::tree_files(tree), vec![("2026-12-16/taro.md".to_string(), 12), ("2026-12-16.md".to_string(), 0)]);
+        assert!(super::tree_files("not json").is_empty());
     }
 }
 

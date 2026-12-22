@@ -75,6 +75,15 @@ export const NOTICE_GROUPS: { key: string; label: string; kinds: NoticeKind[] | 
   { key: "done", label: tr("達成"), kinds: ["milestone"] },
 ];
 
+/** ローカルのプロジェクトでは起きない知らせの組（助けて・レビュー・失敗は GitHub のプロジェクトだけ） */
+const GITHUB_ONLY_GROUPS = ["help", "review", "fail"];
+
+/** りれきの絞り込みの並び。ローカルのプロジェクトでは、起きない組を外す（7-7 #419） */
+export function noticeGroups(local: boolean): typeof NOTICE_GROUPS {
+  if (!local) return NOTICE_GROUPS;
+  return NOTICE_GROUPS.filter((g) => !GITHUB_ONLY_GROUPS.includes(g.key));
+}
+
 /** 知らせの窓を出す角（出さない = アプリの中だけ） */
 export type NoticeCorner = "top-right" | "bottom-right" | "top-left" | "bottom-left" | "off";
 export const NOTICE_CORNERS: NoticeCorner[] = ["top-right", "bottom-right", "top-left", "bottom-left", "off"];

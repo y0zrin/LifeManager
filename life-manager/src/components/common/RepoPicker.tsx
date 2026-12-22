@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { checkToken } from "../../lib/auth";
+import { checkToken, type TokenReport } from "../../lib/auth";
 import { isEnter, isEscape } from "../../lib/keys";
 import { ago } from "../../lib/pulls";
 import { repoCard, type RepoCard } from "../../lib/repoCard";
 import type { Project } from "../../lib/types";
+import { isLocalProject } from "../../lib/project";
 import { repoKey, useRepoFolderActions } from "../../hooks/useRepoFolderActions";
 import { usePortalHost } from "../../hooks/usePortalHost";
 import { tr, trx } from "../../lib/i18n";
@@ -15,7 +16,7 @@ interface RepoPickerProps {
   /** 今のリポジトリ */
   owner: string;
   repo: string;
-  /** 今のアカウント */
+  /** 今のアカウント。ローカルのプロジェクトを開いているときは使う人の名前（git の名前）なので、ログインの鍵のアカウントが分かったら、そちらを使う（7-23） */
   login: string;
   /** この PC の作業フォルダ（キーは "owner/repo"） */
   folders: Record<string, string>;
@@ -87,13 +88,13 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
   const currentKey = `${owner}/${repo}`;
   const [index, setIndex] = useState(() => Math.max(0, projects.findIndex((p) => repoKey(p) === currentKey)));
   const [cards, setCards] = useState<Record<string, CardState>>({});
-  const [avatar, setAvatar] = useState<string | null>(null);
+  const [report, setReport] = useState<TokenReport | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   // 開くときに「クローンしますか？」を出している
   const [askClone, setAskClone] = useState(false);
   const [noClone, setNoClone] = useState(readNoClone);
-  const { busy, note, setNote, pickFolder, clone, clearFolder, remove } = useRepoFolderActions(folders, onSetFolder, onRemove, login);
+  const { busy, note, setNote, pickFolder, clone, clearFolder, remove } = useRepoFolderActions(folders, onSetFolder, onRemove, report?.login ?? (isLocalProject(owner) ? undefined : login));
   const stripRef = useRef<HTMLDivElement>(null);
   const host = usePortalHost();
 
@@ -103,12 +104,13 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
   const focusedKey = focused ? repoKey(focused) : "";
 
   useEffect(() => {
-    checkToken({ repos: [] }).then((r) => setAvatar(r.avatar_url)).catch(() => {});
+    checkToken({ repos: [] }).then(setReport).catch(() => {});
   }, []);
 
   // 見ているカードを読む（← → を続けて押したときは、止まったところだけ）
   useEffect(() => {
-    if (!focused || cards[focusedKey]) return;
+    // ローカルのプロジェクトは GitHub にないので、読みに行かない
+    if (!focused || cards[focusedKey] || isLocalProject(focused)) return;
     const timer = window.setTimeout(() => {
       repoCard(focused.owner, focused.repo)
         .then((c) => setCards((m) => ({ ...m, [focusedKey]: c })))
@@ -146,7 +148,7 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
   const open = useCallback(
     (p: Project) => {
       const k = repoKey(p);
-      if (k !== currentKey && !folders[k] && !noClone.includes(k)) {
+      if (!isLocalProject(p) && k !== currentKey && !folders[k] && !noClone.includes(k)) {
         setMenuOpen(false);
         setAskClone(true);
         return;
@@ -201,6 +203,7 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
   }, [busy, menuOpen, askClone, move, open, onClose, focused]);
 
   const quest = document.documentElement.dataset.theme === "quest";
+  const me = report?.login ?? login;
 
   function renderFacts(card: CardState | undefined) {
     if (!card) {
@@ -233,14 +236,21 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
 
   function renderMenu(p: Project) {
     const k = repoKey(p);
-    const folder = folders[k];
+    const local = isLocalProject(p);
+    const folder = folders[k] ?? p.path;
     const isCurrent = k === currentKey;
     const closeIf = (ok: boolean) => {
       if (ok) setMenuOpen(false);
     };
     return (
       <div className="picker-menu" role="menu">
-        {folder ? (
+        {local ? (
+          folder && (
+            <button type="button" role="menuitem" onClick={() => revealItemInDir(folder).catch((e) => setNote({ key: k, kind: "error", text: String(e) }))}>
+              {tr("🗂 エクスプローラーで表示")}
+            </button>
+          )
+        ) : folder ? (
           <>
             <button type="button" role="menuitem" onClick={async () => closeIf(await pickFolder(p))}>{tr("📁 この PC のフォルダを変える…")}</button>
             <button type="button" role="menuitem" onClick={() => revealItemInDir(folder).catch((e) => setNote({ key: k, kind: "error", text: String(e) }))}>
@@ -254,12 +264,12 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
             <button type="button" role="menuitem" onClick={async () => closeIf(await pickFolder(p))}>{tr("📁 この PC のフォルダを選ぶ…")}</button>
           </>
         )}
-        <button type="button" role="menuitem" onClick={() => openUrl(`https://github.com/${k}`).catch(() => {})}>{tr("↗ GitHub で開く")}</button>
+        {!local && <button type="button" role="menuitem" onClick={() => openUrl(`https://github.com/${k}`).catch(() => {})}>{tr("↗ GitHub で開く")}</button>}
         {isCurrent ? (
           <span className="picker-menu-note">{tr("今のリポジトリは一覧から外せません（ほかに切り替えてから）")}</span>
         ) : confirmRemove ? (
           <span className="picker-menu-confirm">
-            {tr("一覧から外しますか？（GitHub のリポジトリやフォルダは消えません）")}
+            {local ? tr("一覧から外しますか？（フォルダとタスクのデータは消えません）") : tr("一覧から外しますか？（GitHub のリポジトリやフォルダは消えません）")}
             <span className="picker-menu-actions">
               <button type="button" className="btn-danger" disabled={busy !== null}
                 onClick={async () => {
@@ -288,9 +298,9 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
         <span>Life Manager</span>
         <span className="picker-grow" />
         <button type="button" className="picker-me" onClick={onOpenAccounts} title={tr("アカウントを選ぶ画面を開く")}>
-          {avatar ? <img className="picker-me-face" src={avatar} alt="" /> : <span className="picker-me-face" aria-hidden="true">{login.slice(0, 1).toUpperCase()}</span>}
+          {report?.avatar_url ? <img className="picker-me-face" src={report.avatar_url} alt="" /> : <span className="picker-me-face" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span>}
           <span className="picker-me-who">
-            {trx("{login}<0>アカウントを切り替える</0>", { login }, [<small />])}
+            {trx("{login}<0>アカウントを切り替える</0>", { login: me }, [<small />])}
           </span>
         </button>
         <button type="button" className="picker-close" onClick={onClose} aria-label={tr("閉じる")} title={tr("閉じる（Esc）")}>×</button>
@@ -314,8 +324,8 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
             // まん中と同じ要素のまま（位置が変わると、すべるように動く）
             return (
               <div key={k} className={`picker-card ${placeOf(d)}`} role="button" tabIndex={-1} aria-hidden={Math.abs(d) > 1 || undefined}
-                onClick={() => move(d)} title={tr("{k} を選ぶ", { k })}>
-                <span className="picker-card-owner">{p.owner}</span>
+                onClick={() => move(d)} title={tr("{k} を選ぶ", { k: isLocalProject(p) ? p.repo : k })}>
+                <span className="picker-card-owner">{isLocalProject(p) ? "📁" : p.owner}</span>
                 <span className="picker-card-name">{p.repo}</span>
               </div>
             );
@@ -329,8 +339,9 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
                 </span>
               )}
               <span className="picker-card-owner">
-                {p.owner}
+                {isLocalProject(p) ? tr("📁 この PC") : p.owner}
                 {k === currentKey && <span className="picker-now">{tr("いま開いている")}</span>}
+                {isLocalProject(p) && p.migrated && <span className="picker-now" title={p.migrated_to}>{tr("移した（読むだけ）")}</span>}
               </span>
               <span className="picker-card-name" title={card && !("error" in card) ? card.description ?? undefined : undefined}>{p.repo}</span>
               {badges(card)}
@@ -339,7 +350,7 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
                   {trx("<0>この PC にまだありません。クローンして開きますか？</0><1>クローンしておくと、この PC でコミット、プッシュ、プルができます。タスクだけなら、クローンしなくても使えます</1>", undefined, [<b />, <span />])}
                 </div>
               ) : (
-                renderFacts(card)
+                !isLocalProject(p) && renderFacts(card)
               )}
               {askClone ? (
                 <div className="picker-card-foot ask">
@@ -357,8 +368,8 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
               ) : (
                 <div className="picker-card-foot">
                   <span className="picker-here" title={folder}>
-                    {tr("この PC:")}{" "} <b>{folder ?? tr("まだありません")}</b>
-                    {!folder && !noClone.includes(k) && k !== currentKey && <small>{tr("（開くときにクローン）")}</small>}
+                    {tr("この PC:")}{" "} <b>{folder ?? p.path ?? tr("まだありません")}</b>
+                    {!folder && !isLocalProject(p) && !noClone.includes(k) && k !== currentKey && <small>{tr("（開くときにクローン）")}</small>}
                   </span>
                   <span className="picker-card-actions">
                     <button type="button" className={`picker-more${menuOpen ? " on" : ""}`} aria-label={tr("{k} の操作", { k })} aria-expanded={menuOpen}
@@ -397,8 +408,8 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
       <div className="picker-strip" ref={stripRef}>
         {projects.map((p, i) => (
           <button key={repoKey(p)} type="button" className={i === at ? "on" : ""} onClick={() => move(offsetOf(i, at, n))}
-            onDoubleClick={() => open(p)} title={tr("{repoKey}（ダブルクリックで開く）", { repoKey: repoKey(p) })}>
-            {p.repo}
+            onDoubleClick={() => open(p)} title={tr("{repoKey}（ダブルクリックで開く）", { repoKey: isLocalProject(p) ? p.repo : repoKey(p) })}>
+            {isLocalProject(p) ? `📁 ${p.repo}` : p.repo}
           </button>
         ))}
         <button type="button" className="picker-strip-add" onClick={add}>{tr("＋ リポジトリを追加…")}</button>

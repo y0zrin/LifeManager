@@ -28,6 +28,8 @@ const TODO_FILE = path.join(ROOT, "i18n-todo.json");
 
 const JA = /[぀-ヿ㐀-鿿]/;
 const DATA_LABEL = /^(種別|状態|優先|セクション|分野|見積|ルーチン)[:：]/;
+// GitHub に書くマイルストーンの説明の「開始: 日付」の行。読み戻す印なので訳さない（Rust の migrate.rs。画面の側は sprint.ts の withStartDate。7-13 #435）
+const START_LINE = /(^|\n)開始: \{\d+\}$/;
 const I18N_CALLS = new Set(["tr", "trx", "sentence"]);
 // 包まなくてよい呼び出しの引数（比べる・探す・記録する）
 const DENY_CALLS = new Set([
@@ -86,6 +88,8 @@ const unwrapped = []; // { file, line, text }
 for (const file of walk(path.join(ROOT, "src"), [".ts", ".tsx"])) {
   const r = rel(file);
   if (r === "src/lib/i18n.ts") continue;
+  // 単体テスト（vitest）は画面に出さないので見ない
+  if (/\.test\.tsx?$/.test(r)) continue;
   const text = fs.readFileSync(file, "utf8");
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const lineOf = (n) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
@@ -158,8 +162,12 @@ if (fs.existsSync(EXTRA)) {
 }
 
 // --- Rust: 画面に届く日本語の文（エラー・結果） ---
-// 除くもの: テスト・コメント・eprintln!/println!・GitHub やチームに送る文（日誌・ルーチン・Discord）・ラベルの定義
-const RUST_SKIP = new Set(["src-tauri/src/journal/generator.rs", "src-tauri/src/scheduler/routine.rs", "src-tauri/src/notify/discord.rs", "src-tauri/src/git/scenario_tests.rs"]);
+// 除くもの: テスト・コメント・eprintln!/println!・GitHub やチームに送る文（日誌・ルーチン・Discord）・ローカルのプロジェクトの記録の題・ラベルの定義と見積もりの単位・
+// コマンド（lifemanager。#308）の文（ターミナルに出し、画面には届かない。日本語のまま）
+const RUST_SKIP = new Set([
+  "src-tauri/src/journal/generator.rs", "src-tauri/src/scheduler/routine.rs", "src-tauri/src/notify/discord.rs", "src-tauri/src/git/scenario_tests.rs", "src-tauri/src/local/record.rs",
+  "src-tauri/src/marks.rs", "src-tauri/src/journal/notes.rs",
+]);
 function stripRust(src) {
   const i = src.indexOf("#[cfg(test)]");
   if (i >= 0) src = src.slice(0, i);
@@ -195,8 +203,9 @@ function stripRust(src) {
 const rustKeys = new Map();
 for (const file of walk(path.join(ROOT, "src-tauri", "src"), [".rs"])) {
   const r = rel(file);
-  if (RUST_SKIP.has(r)) continue;
-  const src = stripRust(fs.readFileSync(file, "utf8"));
+  if (RUST_SKIP.has(r) || r.startsWith("src-tauri/src/cli/")) continue;
+  // 作業コピーの改行が CRLF でも、鍵は LF で比べる（Rust はソースの CRLF を LF にしてから読むので、複数行の文の鍵は LF になる。7-13 #435）
+  const src = stripRust(fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n"));
   for (const m of src.matchAll(/"((?:[^"\\]|\\.)*)"/gs)) {
     const raw = m[1];
     if (!JA.test(raw)) continue;
@@ -209,6 +218,7 @@ for (const file of walk(path.join(ROOT, "src-tauri", "src"), [".rs"])) {
       let k = 0;
       t = t.replace(/\{\{|\}\}|\{[^{}]*\}/g, (s) => (s === "{{" ? "{" : s === "}}" ? "}" : `{${k++}}`));
     }
+    if (START_LINE.test(t)) continue;
     if (!rustKeys.has(t)) rustKeys.set(t, `${r}:${src.slice(0, m.index).split("\n").length}`);
   }
 }

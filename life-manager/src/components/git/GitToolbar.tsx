@@ -6,16 +6,19 @@ import type { GitState } from "../../hooks/useGit";
 import type { GitActions } from "../../hooks/useGitActions";
 import { isEnter } from "../../lib/keys";
 import { tr, trx } from "../../lib/i18n";
+import { isMobile } from "../../lib/platform";
 
 interface GitToolbarProps {
   git: GitState;
   actions: GitActions;
   /** 「コミット…」「空コミット…」: 作業タブのコミット欄を開く */
   onOpenCommit: (empty: boolean) => void;
+  /** false: ローカルのプロジェクト。フェッチ・プル・プッシュと、ブランチの ↑↓・未公開を出さない（4-8 #162） */
+  remote?: boolean;
 }
 
 /** 上のバーに置く git の操作（ブランチの切り替え・フェッチ・プル・プッシュ・その他） */
-export function GitToolbar({ git: g, actions, onOpenCommit }: GitToolbarProps) {
+export function GitToolbar({ git: g, actions, onOpenCommit, remote = true }: GitToolbarProps) {
   const st = g.status;
   if (!st) return null;
   const busy = g.busy !== null;
@@ -29,7 +32,8 @@ export function GitToolbar({ git: g, actions, onOpenCommit }: GitToolbarProps) {
           <span className="tb-lb">{g.busy}…</span>
         </span>
       )}
-      <BranchSwitcher git={g} actions={actions} disabled={busy} />
+      <BranchSwitcher git={g} actions={actions} disabled={busy} remote={remote} />
+      {remote && <>
       <button
         type="button"
         className="tbtn"
@@ -67,6 +71,7 @@ export function GitToolbar({ git: g, actions, onOpenCommit }: GitToolbarProps) {
           st.ahead > 0 && <span className="tb-cnt">{st.ahead}</span>
         )}
       </button>
+      </>}
       <MoreMenu git={g} actions={actions} disabled={busy} onOpenCommit={onOpenCommit} />
     </div>
   );
@@ -84,7 +89,7 @@ export function branchSyncLabel(b: GitBranch): string {
   return [b.ahead ? `↑${b.ahead}` : "", b.behind ? `↓${b.behind}` : ""].filter(Boolean).join(" ");
 }
 
-function BranchSwitcher({ git: g, actions, disabled }: { git: GitState; actions: GitActions; disabled: boolean }) {
+function BranchSwitcher({ git: g, actions, disabled, remote }: { git: GitState; actions: GitActions; disabled: boolean; remote: boolean }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const ref = useRef<HTMLDivElement>(null);
@@ -108,9 +113,10 @@ function BranchSwitcher({ git: g, actions, disabled }: { git: GitState; actions:
         className={`tbtn bsw-btn${open ? " open" : ""}`}
         disabled={disabled}
         onClick={() => { setQuery(""); setOpen(!open); }}
-        title={tr("ブランチを切り替える（git switch）")}
+        title={isMobile ? tr("ブランチを切り替える（git switch）") : `${tr("現在のブランチ")}\n${tr("ブランチを切り替える（git switch）")}`}
       >
-        <span className="bsw-label">{tr("現在のブランチ")}</span>
+        {/* PC は「現在のブランチ」の字を出さない（ツールチップへ。#317） */}
+        {isMobile && <span className="bsw-label">{tr("現在のブランチ")}</span>}
         <b>{st.branch || tr("切り離し {head}", { head: st.head })}</b> ▾
       </button>
       {open && (
@@ -129,7 +135,7 @@ function BranchSwitcher({ git: g, actions, disabled }: { git: GitState; actions:
             <button key={b.name} type="button" className={`bsw-item${b.current ? " on" : ""}`} onClick={() => choose(b.name)}>
               <span className="bsw-check">{b.current ? "✔" : ""}</span>
               <span className="bsw-name">{b.name}</span>
-              <span className="bsw-meta">{branchSyncLabel(b)}</span>
+              <span className="bsw-meta">{remote ? branchSyncLabel(b) : ""}</span>
             </button>
           ))}
           {list.length === 0 && <div className="bsw-empty">{tr("一致するブランチはありません")}</div>}

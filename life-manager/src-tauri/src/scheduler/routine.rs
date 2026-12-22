@@ -1,12 +1,13 @@
+use crate::host::Host;
 use chrono::{Datelike, Local, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tauri_plugin_notification::NotificationExt;
 use tokio::sync::Notify;
 use tokio::time;
 
+use crate::data::{self, Backend};
 use crate::github::client::GitHubClient;
 use crate::notify::discord;
 use crate::offline::{self, store::Notice};
@@ -203,21 +204,15 @@ fn expand_template(template: &str, now: &chrono::DateTime<Local>) -> String {
 
 // --- OS通知送信ヘルパー ---
 
-fn send_os_notification(app: &tauri::AppHandle, title: &str, body: &str) {
-    if let Err(e) = app
-        .notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .show()
-    {
+fn send_os_notification(app: &Host, title: &str, body: &str) {
+    if let Err(e) = app.notify_os(title, body) {
         eprintln!("OS通知送信エラー: {}", e);
     }
 }
 
 // --- 外部公開用ヘルパー ---
 
-pub fn send_os_notification_public(app: &tauri::AppHandle, title: &str, body: &str) {
+pub fn send_os_notification_public(app: &Host, title: &str, body: &str) {
     send_os_notification(app, title, body);
 }
 
@@ -235,24 +230,29 @@ async fn send_discord_if_configured(owner: &str, repo: &str, text: &str) {
 
 // --- バックグラウンドスケジューラ ---
 
-pub async fn start_scheduler(app: tauri::AppHandle) {
+pub async fn start_scheduler(app: Host) {
     // リフレッシュ通知チャネルを登録
     let notify = Arc::new(Notify::new());
     let _ = REFRESH_NOTIFY.set(notify.clone());
 
-    // プロジェクトとトークンが決まるまで待つ
-    while tokens::active_project().is_none() || tokens::active_token().is_none() {
+    // プロジェクトが決まるまで待つ。GitHub のプロジェクトは、トークンも（ローカルのプロジェクトはトークンなしで回す。4-5 #160）
+    while !ready_to_run() {
         time::sleep(Duration::from_secs(3)).await;
     }
 
     run_scheduler_loop(app, notify).await;
 }
 
-// 日次ジャーナル自動生成の時刻（23:59）
-const JOURNAL_HOUR: u32 = 23;
-const JOURNAL_MINUTE: u32 = 59;
+/// スケジューラを回し始めてよいか（プロジェクトが決まっていて、GitHub のプロジェクトならトークンもある）
+fn ready_to_run() -> bool {
+    return match tokens::active_project() {
+        Some((owner, _)) if crate::local::is_local(&owner) => true,
+        Some(_) => tokens::active_token().is_some(),
+        None => false,
+    };
+}
 
-async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
+async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
     // 使っているトークンと、そのクライアント（プロジェクトの切り替え・トークンの入れ替え・ログアウトに、毎回合わせる）
     let mut current: Option<(String, GitHubClient)> = None;
     let mut last_project: Option<(String, String)> = None;
@@ -283,12 +283,24 @@ async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
 
         // アクティブプロジェクトと、そのプロジェクトで使うトークン（専用 → いつもの）。なければこの分は何もしない
         let Some((owner, repo)) = tokens::active_project() else { continue };
-        // ログインの鍵は 8 時間で切れるので、期限が近ければここで新しくする
-        let Some(token) = tokens::fresh_token_for(&owner, &repo).await else { continue };
-        if current.as_ref().map(|(t, _)| t.as_str()) != Some(token.as_str()) {
-            current = Some((token.clone(), GitHubClient::new(token)));
-        }
-        let client = &current.as_ref().expect("直前に入れた").1;
+        // 置き場を選ぶ。ローカルのプロジェクトは、トークンなしで作品のフォルダのデータを読み書きする（4-5 #160）
+        let backend = if crate::local::is_local(&owner) {
+            match data::local_backend(&app, &repo) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("ローカルのプロジェクトを開けません: {}", e);
+                    continue;
+                }
+            }
+        } else {
+            // ログインの鍵は 8 時間で切れるので、期限が近ければここで新しくする
+            let Some(token) = tokens::fresh_token_for(&owner, &repo).await else { continue };
+            if current.as_ref().map(|(t, _)| t.as_str()) != Some(token.as_str()) {
+                current = Some((token.clone(), GitHubClient::new(token)));
+            }
+            Backend::GitHub(current.as_ref().expect("直前に入れた").1.clone())
+        };
+        let b = &backend;
         // プロジェクトが変わったら、前のプロジェクトの設定を使わないよう読み直す
         if last_project.as_ref() != Some(&(owner.clone(), repo.clone())) {
             last_project = Some((owner.clone(), repo.clone()));
@@ -299,17 +311,17 @@ async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
         // つながらないときは最後に読んだ内容を使う（リマインダーや通知スケジュールの OS 通知は、オフラインでも出せる）
         if force_refresh || last_config_fetch.elapsed() > Duration::from_secs(60) {
             force_refresh = false;
-            if let Some(routines) = read_config_as::<Vec<Routine>>(&app, &client, &owner, &repo, "routines").await {
+            if let Some(routines) = read_config_as::<Vec<Routine>>(&app, b, &owner, &repo, "routines").await {
                 cached_config = Some(RoutineConfig { routines });
             }
-            if let Some(reminders) = read_config_as::<Vec<Reminder>>(&app, &client, &owner, &repo, "reminders").await {
+            if let Some(reminders) = read_config_as::<Vec<Reminder>>(&app, b, &owner, &repo, "reminders").await {
                 cached_reminder_config = Some(ReminderConfig { reminders });
             }
             if let Some(notifications) =
-                read_config_as::<Vec<NotificationSchedule>>(&app, &client, &owner, &repo, "notifications").await
+                read_config_as::<Vec<NotificationSchedule>>(&app, b, &owner, &repo, "notifications").await
             {
                 let event_notifications =
-                    read_config_as::<Option<EventNotificationConfig>>(&app, &client, &owner, &repo, "event_notifications")
+                    read_config_as::<Option<EventNotificationConfig>>(&app, b, &owner, &repo, "event_notifications")
                         .await
                         .flatten();
                 cached_notif_config = Some(NotificationConfig { notifications, event_notifications });
@@ -345,7 +357,7 @@ async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
                 }
 
                 // 通知内容を生成
-                let message = build_notification_message(&app, &client, &owner, &repo, &notif.notify_type, notif.message.as_deref(), &now).await;
+                let message = build_notification_message(&app, b, &owner, &repo, &notif.notify_type, notif.message.as_deref(), &now).await;
                 if message.is_empty() {
                     continue;
                 }
@@ -380,7 +392,8 @@ async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
             }
 
             if fired {
-                // 発火済みリマインダーを除去して保存
+                // 発火済みリマインダーを除去して保存（読んだあとに足されたものは残す）
+                let base = serde_json::to_string(&reminder_config.reminders).ok();
                 let remaining: Vec<Reminder> = reminder_config
                     .reminders
                     .iter()
@@ -391,7 +404,7 @@ async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
 
                 // つながらないときは送信待ちに並べる（そのあいだも、発火したものはもう出さない）
                 if let Ok(json) = serde_json::to_string(&remaining) {
-                    if let Err(e) = offline::save_config(&app, &client, &owner, &repo, "reminders", json).await {
+                    if let Err(e) = data::save_config(&app, b, &owner, &repo, "reminders", json, base).await {
                         eprintln!("発火済みリマインダーを削除できませんでした: {}", e);
                     }
                 }
@@ -416,7 +429,7 @@ async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
                 let title = expand_template(&routine.issue.title, &now);
 
                 // 重複チェック（同タイトルのIssueが既にあればスキップ。つながらないときは手元の写しと送信待ちで確かめる）
-                if let Ok(existing) = offline::list_issues(&app, &client, &owner, &repo, "open", false).await {
+                if let Ok(existing) = data::list_issues(&app, b, &owner, &repo, "open", false).await {
                     if let Ok(issues) =
                         serde_json::from_str::<Vec<serde_json::Value>>(&existing)
                     {
@@ -459,7 +472,7 @@ async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
                 let notice = send_discord.then(|| Notice { message: message.clone(), channels: vec!["discord".to_string()] });
 
                 // つながらないときは送信待ちに並べる（仮の番号で一覧に出る）
-                match offline::create_issue(&app, &client, &owner, &repo, title, body, routine.issue.labels.clone(), None, None, notice).await {
+                match data::create_issue(&app, b, &owner, &repo, title, body, routine.issue.labels.clone(), None, None, notice).await {
                     Ok(_) => {
                         // ルーチンIssue作成 → 常にOS通知
                         send_os_notification(&app, "ルーチン", &message);
@@ -485,7 +498,7 @@ async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
                 if now.hour() == close_hour && now.minute() == close_min {
                     let today_str = now.format("%Y-%m-%d").to_string();
 
-                    if let Ok(existing) = offline::list_issues(&app, &client, &owner, &repo, "open", false).await {
+                    if let Ok(existing) = data::list_issues(&app, b, &owner, &repo, "open", false).await {
                         if let Ok(issues) =
                             serde_json::from_str::<Vec<serde_json::Value>>(&existing)
                         {
@@ -505,7 +518,7 @@ async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
                                             state: Some("closed".to_string()),
                                             ..Default::default()
                                         };
-                                        let _ = offline::update_issue(&app, &client, &owner, &repo, num, changes, None).await;
+                                        let _ = data::update_issue(&app, b, &owner, &repo, num, changes, None).await;
                                     }
                                 }
                             }
@@ -515,27 +528,18 @@ async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
             }
         }
 
-        // 日次ジャーナル自動生成（23:59に実行）
-        if now.hour() == JOURNAL_HOUR && now.minute() == JOURNAL_MINUTE {
-            let date_str = now.format("%Y-%m-%d").to_string();
-            match offline::generate_journal(&app, &client, &owner, &repo, &date_str).await {
-                Ok(result) if result.pending => eprintln!("つながらないため、日次ジャーナルはつながってから作ります: {}", date_str),
-                Ok(_) => eprintln!("日次ジャーナルを生成しました: {}", date_str),
-                Err(e) => eprintln!("日次ジャーナル生成エラー: {}", e),
-            }
-        }
     }
 }
 
 /// 設定を読む（offline::read_config）。読めなかったり形が違ったりしたら None（前に読んだものを使い続ける）
 async fn read_config_as<T: serde::de::DeserializeOwned>(
-    app: &tauri::AppHandle,
-    client: &GitHubClient,
+    app: &Host,
+    b: &Backend,
     owner: &str,
     repo: &str,
     key: &str,
 ) -> Option<T> {
-    match offline::read_config(app, client, owner, repo, key).await {
+    match data::read_config(app, b, owner, repo, key).await {
         Ok(json) => match serde_json::from_str(&json) {
             Ok(value) => Some(value),
             Err(e) => {
@@ -588,8 +592,8 @@ fn due_of(issue: &serde_json::Value) -> Option<String> {
 }
 
 async fn build_notification_message(
-    app: &tauri::AppHandle,
-    client: &GitHubClient,
+    app: &Host,
+    b: &Backend,
     owner: &str,
     repo: &str,
     notify_type: &str,
@@ -599,7 +603,7 @@ async fn build_notification_message(
     match notify_type {
         "today_tasks" => {
             // 今日の未完了タスク一覧
-            let issues_json = match offline::list_issues(app, client, owner, repo, "open", false).await {
+            let issues_json = match data::list_issues(app, b, owner, repo, "open", false).await {
                 Ok(json) => json,
                 Err(_) => return String::new(),
             };
@@ -637,7 +641,7 @@ async fn build_notification_message(
         "overdue" => {
             // 期限超過のタスク
             let today_str = now.format("%Y-%m-%d").to_string();
-            let issues_json = match offline::list_issues(app, client, owner, repo, "open", false).await {
+            let issues_json = match data::list_issues(app, b, owner, repo, "open", false).await {
                 Ok(json) => json,
                 Err(_) => return String::new(),
             };
@@ -666,7 +670,7 @@ async fn build_notification_message(
         }
         "summary" => {
             // 全体サマリー
-            let issues_json = match offline::list_issues(app, client, owner, repo, "open", false).await {
+            let issues_json = match data::list_issues(app, b, owner, repo, "open", false).await {
                 Ok(json) => json,
                 Err(_) => return String::new(),
             };

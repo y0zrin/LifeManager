@@ -1,12 +1,15 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import * as git from "../lib/git";
-import type { GitCommit, GitFileChange, GitOperation, GitStash } from "../lib/types";
+import type { GitCommit, GitFileChange, GitOperation, GitRun, GitStash } from "../lib/types";
 import type { BranchEntry } from "../lib/history";
 import type { GitDialogSpec } from "../components/git/GitDialog";
 import type { MenuItem } from "../components/git/ContextMenu";
 import type { GitExecOptions, GitResult, GitState } from "./useGit";
 import { tr, listSep } from "../lib/i18n";
+import { isLocalProject } from "../lib/project";
+import { findWorkStash, workStashMessage } from "../lib/workChoice";
+import { copyText } from "../lib/clipboard";
 
 export const OPERATION_NAMES: Record<GitOperation, string> = {
   merge: tr("マージ"),
@@ -42,19 +45,129 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
   const st = g.status;
   const branch = st?.branch ?? "";
   const githubUrl = `https://github.com/${repoOnGitHub.owner}/${repoOnGitHub.repo}`;
+  // ローカルのプロジェクト: メニューに GitHub の項目（フェッチ・プル・プッシュ・上流・GitHub で開く）を出さない（4-8 #162）
+  const remoteProject = !isLocalProject(repoOnGitHub.owner);
 
   function fetch(): Promise<GitResult> {
     return g.exec(tr("フェッチしています"), git.fetch, tr("リモートの最新を取得しました"), { failNotice: accountNotice(fetch) });
   }
 
   function pull(): Promise<GitResult> {
+    setPullStop(null);
     return g.exec(
       tr("プルしています"),
       git.pull,
       (run) => (/Already up to date/i.test(run.output) ? tr("{branch} はすでに最新です", { branch }) : tr("{v} から取り込みました", { v: st?.upstream ?? tr("リモート") })),
-      { failNotice: accountNotice(pull) },
+      { failNotice: (m) => blockedNotice?.(m) ?? accountNotice(pull)?.(m) },
     );
   }
+
+  // プルが、この PC で変えたファイルを上書きしてしまうので止まったときは、何が起きたかを言い、
+  // 「変更を退避してからプルする」を付ける（4-47 #351）
+  const blockedNotice: GitExecOptions["failNotice"] = (message) => {
+    const files = git.pullBlockedFiles(message);
+    if (files === null) return undefined;
+    setPullStop({ folder: g.folder ?? "", branch, files });
+    return {
+      text: tr("プルが止まりました。この PC で変えたファイルを、GitHub の変更が上書きしてしまうので、git が止めました"),
+      output: files.join(listSep()) || undefined,
+      action: { label: tr("変更を退避してからプルする"), run: () => void stashThenPull() },
+    };
+  };
+
+  // 退避を戻してぶつかったときの、その退避（直し終えたら消す。アプリを開いている間だけ覚える。4-47 #351）
+  const popPending = useRef<({ folder: string; files: string[]; seen: boolean } & git.PoppedStash) | null>(null);
+  /** 退避を戻してぶつかったら、直し終えたときにその退避を消すよう覚える（退避してからプル・作業をするの札の切り替え）。ぶつかったら true */
+  /** 退避を戻せなかったとき、よく起きるわけは日本語で言い、git の文は出力として添える（6-16 #393） */
+  function stashPopNotice(message: string) {
+    const text = git.stashPopFailure(message);
+    return text ? { text, output: message } : undefined;
+  }
+  function trackPopConflict(folder: string, message: string, why: string, date?: string): boolean {
+    const files = git.conflictFilesIn(why);
+    if (files.length === 0) return false;
+    popPending.current = { folder, message, date, files, seen: false };
+    return true;
+  }
+  // プルが止まったときのブランチとファイル（作業をするの帯に出す。次にプルするまで覚える。4-46 #350）
+  const [pullStop, setPullStop] = useState<{ folder: string; branch: string; files: string[] } | null>(null);
+
+  /**
+   * 変更を退避してからプルし、退避を戻す（git stash push -u → git pull → git stash pop。4-47 #351）。
+   * プルがぶつかったら退避は戻さない。つながらないなどで止まったら、すぐ戻す。
+   * 戻したときにぶつかったら、競合の画面で直してもらい、直し終えたらその退避を消す（下の useEffect）
+   */
+  async function stashThenPull(): Promise<GitResult> {
+    const message = tr("プルの前の変更");
+    const kept = tr("（変更は stash@{0} に退避してあります。「退避中」から戻せます）");
+    setPullStop(null);
+    let saved = false;
+    let pullConflicted = false;
+    const r = await g.exec(
+      tr("退避してからプルしています"),
+      async (p) => {
+        const commands: string[] = [];
+        const fail = (command: string | undefined, why: string, note?: string) => {
+          commands.push(command ?? "");
+          return `${commands.filter(Boolean).join(" && ")}\n${why}${note ? `\n${note}` : ""}`;
+        };
+        const stashed = await git.stashPush(p, message);
+        saved = !/No local changes to save/i.test(stashed.output);
+        if (saved) commands.push(stashed.command);
+        let pulled: GitRun;
+        try {
+          pulled = await git.pull(p);
+          commands.push(pulled.command);
+        } catch (e) {
+          const { command, message: why } = git.splitGitError(e);
+          if (saved && git.conflictFilesIn(why).length > 0) {
+            pullConflicted = true;
+          } else if (saved) {
+            try {
+              await git.stashPop(p, 0);
+            } catch {
+              throw fail(command, why, kept);
+            }
+          }
+          throw fail(command, why);
+        }
+        if (!saved) return { command: commands.join(" && "), output: pulled.output };
+        try {
+          const popped = await git.stashPop(p, 0);
+          commands.push(popped.command);
+          return { command: commands.join(" && "), output: pulled.output };
+        } catch (e) {
+          const { command, message: why } = git.splitGitError(e);
+          if (trackPopConflict(p, message, why)) throw fail(command, why);
+          throw fail(command, why, kept);
+        }
+      },
+      () =>
+        saved
+          ? tr("{v} から取り込みました（退避した変更は戻しました）", { v: st?.upstream ?? tr("リモート") })
+          : tr("{v} から取り込みました", { v: st?.upstream ?? tr("リモート") }),
+      { failNotice: stashPopNotice },
+    );
+    if (pullConflicted) g.notify("error", tr("プルの前の変更は stash@{0} に退避したままです。マージを終えてから「退避中」から戻します"));
+    return r;
+  }
+
+  // 退避を戻してぶつかったところを直し終えたら（競合を一度見たあとに、なくなったら）、その退避を消す。
+  // ぶつかったファイルが変更として残っていないとき（破棄したなど）は、消さずに忘れる（「退避中」に残る）
+  useEffect(() => {
+    const p = popPending.current;
+    if (!p || !st || g.folder !== p.folder) return;
+    if (st.conflicted) {
+      p.seen = true;
+      return;
+    }
+    if (!p.seen) return;
+    popPending.current = null;
+    const remains = st.files.some((f) => p.files.includes(f.path));
+    const entry = git.findPoppedStash(g.stashes, p);
+    if (!remains || !entry) return;
+    void g.exec(tr("退避を消しています"), (path) => git.stashDrop(path, entry.index), tr("戻し終えた退避を消しました"));
+  }, [st, g.stashes, g.folder]);
 
   // GitHub に断られたわけが、この PC の git のアカウントらしいとき（別のアカウントで行った。#245）:
   // 何が起きたかを言い、「アプリのアカウントで行くようにする」→ もう一度
@@ -193,11 +306,117 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
     });
   }
 
+  /** 退避して切り替える・作る（作業をするの札と始める）。切り替えに失敗したら、退避したことを言う */
+  async function stashThen(p: string, from: string, then: () => Promise<GitRun>): Promise<GitRun> {
+    const stashed = await git.stashPush(p, workStashMessage(from));
+    try {
+      const done = await then();
+      return { command: `${stashed.command} && ${done.command}`, output: done.output };
+    } catch (e) {
+      const { command, message: why } = git.splitGitError(e);
+      throw tr("{command} && {v}\n{why}\n（変更は stash@{0} に退避してあります。「退避中」から戻せます）", { command: stashed.command, v: command ?? "", why });
+    }
+  }
+
+  /** そのブランチを離れるときに退避した変更を戻す（作業をするの札。4-46 #350）。ぶつかったら、直し終えたときに退避を消す */
+  async function popWorkStash(to: string) {
+    const folder = g.folder;
+    if (!folder) return;
+    let entry: GitStash | null = null;
+    try {
+      entry = findWorkStash(await git.listStashes(folder), to);
+    } catch {
+      return;
+    }
+    if (!entry) return;
+    const index = entry.index;
+    await g.exec(
+      tr("退避した変更を戻しています"),
+      async (p) => {
+        try {
+          return await git.stashPop(p, index);
+        } catch (e) {
+          trackPopConflict(p, workStashMessage(to), git.splitGitError(e).message);
+          throw e;
+        }
+      },
+      tr("前に退避した変更を戻しました"),
+      { failNotice: stashPopNotice },
+    );
+  }
+
+  /**
+   * 作業をするの札で、ほかの作業のブランチに切り替える（4-46 #350。requestSwitch とは別）。
+   * 変更があれば、もとのブランチの印を付けて退避するか、先にコミットするかを聞く（変更を持っていくと、ほかの作業に混ざるので出さない）。
+   * 切り替えられたら after（今のタスクを変える）をして、行き先のブランチを前に離れたときの退避を戻す
+   */
+  function switchWork(to: string, after: () => void, commitFirst: () => void) {
+    if (!st) return;
+    if (to === st.branch) {
+      after();
+      return;
+    }
+    const from = st.branch || st.head;
+    const go = async (stashFirst: boolean): Promise<GitResult> => {
+      const r = await g.exec(
+        tr("切り替えています"),
+        (p) => (stashFirst ? stashThen(p, from, () => git.switchBranch(p, to, false)) : git.switchBranch(p, to, false)),
+        stashFirst ? tr("{to} に切り替えました（変更は退避しました）", { to }) : tr("{to} に切り替えました", { to }),
+        { inlineError: stashFirst },
+      );
+      if (!r.ok) return r;
+      after();
+      await popWorkStash(to);
+      return r;
+    };
+    const changes = st.files.length;
+    if (changes === 0) {
+      void go(false);
+      return;
+    }
+    setDialog({
+      kind: "choice",
+      title: tr("{to} に切り替える", { to }),
+      message: tr("作業中の変更が {changes} ファイルあります。どうしますか？", { changes }),
+      choices: [
+        {
+          key: "stash",
+          title: tr("変更を {from} に残して切り替える", { from }),
+          detail: tr("変更は一時退避（スタッシュ）し、{from} に戻ったときに戻します", { from }),
+          command: `${git.displayCommand(["stash", "push", "-u", "-m", workStashMessage(from)])} && ${git.displayCommand(["switch", to])}`,
+        },
+        { key: "commit", title: tr("先にコミットする"), detail: tr("切り替えずに、コミットの欄へ"), command: "" },
+      ],
+      submit: async (key) => {
+        if (key !== "commit") return go(true);
+        commitFirst();
+        return { ok: true, run: { command: "", output: "" } };
+      },
+    });
+  }
+
+  /**
+   * ブランチを、名前の窓を出さずに作って切り替える（作業をするの「作って始める」。4-46 #350）。
+   * stashFirst なら、作る前に今のブランチの変更を、今のブランチの印で退避する（札で戻ったときに戻す）
+   */
+  async function createBranchNow(name: string, start: string | undefined, after: ((name: string) => Promise<void>) | undefined, stashFirst: boolean): Promise<GitResult> {
+    const from = st?.branch || st?.head || "";
+    const stash = stashFirst && (st?.files.length ?? 0) > 0;
+    const made = await g.exec(
+      tr("ブランチを作っています"),
+      (p) => (stash ? stashThen(p, from, () => git.switchBranch(p, name, true, start ?? null)) : git.switchBranch(p, name, true, start ?? null)),
+      stash ? tr("{name} を作って切り替えました（変更は退避しました）", { name }) : tr("{name} を作って切り替えました", { name }),
+    );
+    if (made.ok && after) await after(name);
+    return made;
+  }
+
   /**
    * ブランチを作って切り替える。start があれば、そのコミット（または origin/main などのブランチ）から作る。
-   * after は、作れたあとに続けてすること（作業をする: 作業の始まりのコミットとプッシュ）
+   * after は、作れたあとに続けてすること（作業をする: 作業の始まりのコミットとプッシュ）。
+   * stashFirst なら、作る前に今のブランチの変更を退避する（作業をするの「名前を変えて作る…」。4-46 #350）
    */
-  function createBranch(suggested?: string, start?: string, after?: (name: string) => Promise<void>) {
+  function createBranch(suggested?: string, start?: string, after?: (name: string) => Promise<void>, stashFirst = false) {
     setDialog({
       kind: "input",
       title: tr("ブランチを作成"),
@@ -210,6 +429,7 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
       okLabel: tr("作成して切り替える"),
       commandFor: (name) => git.displayCommand(["switch", "-c", name, ...(start ? [/^[0-9a-f]{7,40}$/i.test(start) ? short(start) : start] : [])]),
       submit: async (name) => {
+        if (stashFirst) return createBranchNow(name, start, after, true);
         const made = await g.exec(
           tr("ブランチを作っています"),
           (p) => git.switchBranch(p, name, true, start ?? null),
@@ -241,8 +461,22 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
     return g.exec(tr("退避しています"), (p) => git.stashPush(p, tr("作業中")), tr("作業中の変更を退避しました（stash@{0}）"));
   }
 
+  /** 「退避中」から手で戻す。ぶつかったら、直し終えたときにその退避を消す（git はぶつかると消さない。6-15 #391） */
   function stashPop(index: number) {
-    return g.exec(tr("戻しています"), (p) => git.stashPop(p, index), tr("stash@{{index}} を戻しました", { index }));
+    const entry = g.stashes.find((s) => s.index === index) ?? null;
+    return g.exec(
+      tr("戻しています"),
+      async (p) => {
+        try {
+          return await git.stashPop(p, index);
+        } catch (e) {
+          if (entry) trackPopConflict(p, entry.message, git.splitGitError(e).message, entry.date);
+          throw e;
+        }
+      },
+      tr("stash@{{index}} を戻しました", { index }),
+      { failNotice: stashPopNotice },
+    );
   }
 
   function stashDrop(s: GitStash) {
@@ -462,7 +696,7 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
 
   async function copyHash(hash: string) {
     try {
-      await navigator.clipboard.writeText(hash);
+      await copyText(hash);
       g.notify("ok", tr("コミット {short} のハッシュをコピーしました", { short: short(hash) }));
     } catch (e) {
       g.notify("error", tr("コピーできませんでした: {e}", { e }));
@@ -583,7 +817,7 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
       // 作業フォルダがなくても、GitHub から読んで見せられる
       { label: tr("🔍 変更内容を見る"), code: `git show ${h}`, run: () => setDetail(c) },
       { label: tr("📋 ハッシュをコピー"), run: () => copyHash(c.hash) },
-      { label: tr("↗ GitHub で開く"), run: () => { openUrl(`${githubUrl}/commit/${c.hash}`); } },
+      ...(remoteProject ? [{ label: tr("↗ GitHub で開く"), run: () => { openUrl(`${githubUrl}/commit/${c.hash}`); } }] : []),
     ];
   }
 
@@ -614,7 +848,7 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
         "sep",
       );
     }
-    items.push(
+    if (remoteProject) items.push(
       {
         label: tr("⟳ このブランチをフェッチ"),
         code: `git fetch origin ${e.name}`,
@@ -640,6 +874,8 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
         hint: can && e.info?.upstream ? tr("上流は {upstream} に設定済みです", { upstream: e.info.upstream }) : undefined,
         run: () => setUpstream(e),
       },
+    );
+    items.push(
       { label: tr("✎ 名前を変更…"), code: tr("git branch -m {name} {新しい名前}", { name: e.name, 新しい名前: tr("新しい名前") }), disabled: !can || !e.onPc, run: () => renameBranch(e) },
       "sep",
       {
@@ -650,12 +886,12 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
         hint: can && e.isCurrent ? tr("チェックアウト中のブランチは削除できません（先に切り替えます）") : undefined,
         run: () => deleteBranch(e),
       },
-      {
-        label: tr("↗ GitHub で開く"),
-        disabled: !e.onGitHub,
-        run: () => { openUrl(`${githubUrl}/tree/${encodeURI(e.name)}`); },
-      },
     );
+    if (remoteProject) items.push({
+      label: tr("↗ GitHub で開く"),
+      disabled: !e.onGitHub,
+      run: () => { openUrl(`${githubUrl}/tree/${encodeURI(e.name)}`); },
+    });
     return items;
   }
 
@@ -700,7 +936,15 @@ export function useGitActions(g: GitState, repoOnGitHub: { owner: string; repo: 
     stage,
     unstage,
     requestSwitch,
+    switchWork,
     createBranch,
+    createBranchNow,
+    stashThenPull,
+    // プルが止まったときのファイル（今のフォルダとブランチで、止まったファイルがまだ変わっているときだけ）
+    pullStop:
+      pullStop && pullStop.folder === g.folder && pullStop.branch === branch && st?.files.some((f) => pullStop.files.includes(f.path))
+        ? pullStop.files
+        : null,
     tag,
     stash,
     stashPop,

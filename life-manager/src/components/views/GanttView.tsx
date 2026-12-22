@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import type { GitHubIssue, GitHubMilestone, GitHubLabel, GitHubUser } from "../../lib/types";
 import type { GanttViewConfig, TimeScale, GanttBarColors, GanttLink } from "../../lib/ganttTypes";
 import { TIME_SCALE_CONFIG } from "../../lib/ganttTypes";
@@ -7,6 +7,7 @@ import { issueRef } from "../../lib/issueRef";
 import { GanttRenderer, dateToDays, computeCriticalPath, relatedOf, type EdgeExit } from "../../lib/ganttRenderer";
 import { planTentative, type TentativePlan } from "../../lib/ganttSchedule";
 import { arrowKey, planArrows } from "../../lib/ganttArrows";
+import { startsBarDrag } from "../../lib/ganttDrag";
 import { isEscape } from "../../lib/keys";
 import { useBackLayer } from "../../lib/back";
 import { useDismiss } from "../../hooks/useDismiss";
@@ -15,6 +16,8 @@ import { isMobile } from "../../lib/platform";
 import { MobileSheet, SheetRow } from "../common/MobileSheet";
 import { GanttMobileChart, type MobileScale } from "./GanttMobileChart";
 import { tr, trx } from "../../lib/i18n";
+import { newReveal, revealBusy, revealSeen, type RevealState } from "../../lib/ganttReveal";
+import { afterTransition, oneShotMotionOn } from "../../lib/motion";
 
 interface GanttViewProps {
   issues: GitHubIssue[];
@@ -225,9 +228,11 @@ export function GanttView({
   // 横スクロールの最大値
   const maxScrollX = useMemo(() => Math.max(0, totalWidth - canvasSize.width), [totalWidth, canvasSize.width]);
 
-  // マイルストーンを選んだとき・目盛りを変えたときは、今日が見える所まで送る（仮の帯は今日から置くため）
+  // マイルストーンを選んだとき・目盛りを変えたときは、今日が見える所まで送る（仮の帯は今日から置くため）。
+  // 描く前（useLayoutEffect）に送り終える。後の useEffect で送ると、帯が伸びて出る動きの待ちが解けるこまが先に来ることがあり、
+  // 送る前の位置（左の端）で見えていた帯に「伸ばした」印が付いて、あとで左へ送ったときに伸びずに出ていた（7-8 #420）
   const autoScrolled = useRef("");
-  useEffect(() => {
+  useLayoutEffect(() => {
     const key = `${selectedMilestone}:${timeScale}`;
     if (autoScrolled.current === key || canvasSize.width === 0 || ganttTasks.length === 0) return;
     autoScrolled.current = key;
@@ -274,17 +279,97 @@ export function GanttView({
     rendererRef.current = new GanttRenderer(ctx, dpr);
   }, [canvasSize]);
 
-  // Draw
+  // 帯が伸びて出る動き（#215・#304）: 帯が初めて画面に入ったときに、左から右へ伸ばす。開いたとき・マイルストーンを切り替えたときは
+  // 見えている帯を日付の早い順に、スクロールで入ってきた帯は入ってきたときに。矢印は、先行が伸びきって後続が伸びはじめてから出す。
+  // 動きを少なくしているときは出さない。描くより前に始めの形を決めるので、描くところより先に置く
+  const revealRef = useRef<RevealState | null>(null);
+  const revealedFor = useRef<number | null>(null);
+  const hasCanvas = canvasSize.width > 0 && ganttTasks.length > 0;
+  const drawRef = useRef<() => void>(() => {});
+  // 伸びている帯があるあいだだけ回す描き直し（次のこまの番号。0 は止まっている）
+  const revealFrame = useRef(0);
+  const runReveal = () => {
+    if (revealFrame.current) return;
+    const step = () => {
+      const r = revealRef.current;
+      revealFrame.current = r && revealBusy(r, performance.now()) ? requestAnimationFrame(step) : 0;
+      drawRef.current();
+    };
+    revealFrame.current = requestAnimationFrame(step);
+  };
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(revealFrame.current);
+      revealFrame.current = 0;
+    },
+    [],
+  );
   useEffect(() => {
+    if (isMobile || selectedMilestone === null || !hasCanvas || revealedFor.current === selectedMilestone) return;
+    revealedFor.current = selectedMilestone;
+    if (!oneShotMotionOn()) {
+      revealRef.current = null;
+      return;
+    }
+    // 画面を切り替える動きのあいだは伸ばしはじめず、帯を出さずに待つ（重なると、伸びたところしか見えない。#301）。
+    // 待つのをやめるのは、この処理がもう一度走っても取り消さない（取り消すと、帯が出ないまま止まる）。
+    // 時計は、待つのをやめたあとの最初のこまから数える（開いた直後の重い処理で、前半が飛ばないように）
+    const state = newReveal();
+    revealRef.current = state;
+    drawRef.current();
+    void afterTransition().then(() =>
+      requestAnimationFrame(() => {
+        state.waiting = false;
+        if (revealRef.current === state) drawRef.current();
+      }),
+    );
+    // ganttTasks は描くたびに見る（見えている帯を、そのとき調べる）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedMilestone, hasCanvas]);
+
+  // Draw（帯が伸びて出ている途中なら、その形で）
+  const drawCanvas = () => {
     const renderer = rendererRef.current;
     if (!renderer || canvasSize.width === 0) return;
 
     const startRow = Math.max(0, Math.floor(scrollY / ROW_HEIGHT));
     const endRow = Math.min(ganttTasks.length, Math.ceil((scrollY + canvasSize.height) / ROW_HEIGHT) + 1);
 
-    const exits = renderer.draw(ganttTasks, config, scrollX, scrollY, canvasSize.width, canvasSize.height, startRow, endRow, criticalPath, barColors, showCriticalPath, focus, arrowPlan, arrowsFocusOnly);
+    // 初めて見えた帯は、ここで伸ばしはじめる（#304）
+    const r = revealRef.current;
+    const now = performance.now();
+    if (r && !r.waiting && revealSeen(r, renderer.visibleTasks(ganttTasks, config, scrollX, scrollY, canvasSize.width, canvasSize.height, startRow, endRow), now)) runReveal();
+    const reveal = r ? { state: r, now } : null;
+    const exits = renderer.draw(ganttTasks, config, scrollX, scrollY, canvasSize.width, canvasSize.height, startRow, endRow, criticalPath, barColors, showCriticalPath, focus, arrowPlan, arrowsFocusOnly, reveal);
     setEdgeExits((prev) => (sameExits(prev, exits) ? prev : exits));
+  };
+  drawRef.current = drawCanvas;
+  useEffect(() => {
+    drawCanvas();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ganttTasks, config, scrollX, scrollY, canvasSize, criticalPath, barColors, focus, arrowPlan, arrowsFocusOnly]);
+
+  // スマホ: 帯が伸びて出る動き（CSS で。初めて見えた帯から伸ばすのは GanttMobileChart。#304）。
+  // key は伸ばし直すたびに 1 つ増やす（マイルストーンの番号にすると、戻ったときに前の「伸び終わった」が使われ、1 コマ全部出る。7-18）。
+  // 画面を切り替える動きのあいだは waiting で、伸ばす前の形で待つ（#301）
+  const [mobileReveal, setMobileReveal] = useState<{ key: number; waiting: boolean } | null>(null);
+  const mobileRevealedFor = useRef<number | null>(null);
+  const mobileRevealCount = useRef(0);
+  const hasTasks = ganttTasks.length > 0;
+  useEffect(() => {
+    if (!isMobile || selectedMilestone === null || !hasTasks || mobileRevealedFor.current === selectedMilestone) return;
+    mobileRevealedFor.current = selectedMilestone;
+    if (!oneShotMotionOn()) {
+      setMobileReveal(null);
+      return;
+    }
+    mobileRevealCount.current += 1;
+    const key = mobileRevealCount.current;
+    setMobileReveal({ key, waiting: true });
+    // 待つのをやめるのは、この処理がもう一度走っても取り消さない（取り消すと、伸ばす前の形のまま止まる）
+    void afterTransition().then(() => setMobileReveal((cur) => (cur?.key === key ? { key, waiting: false } : cur)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedMilestone, hasTasks]);
 
   // Scroll handler
   const handleWheel = useCallback((e: React.WheelEvent) => {
@@ -367,11 +452,13 @@ export function GanttView({
         setScrollX(Math.min(maxScrollX, Math.max(0, d.scrollX0 + dx)));
         setScrollY(Math.min(maxY, Math.max(0, d.scrollY0 + dy)));
       } else {
-        // バードラッグ
+        // バードラッグ。引きはじめるまでは、日程も絵も変えない（仮の帯は、押しただけで日程が書き込まれないよう、大きく動かしてから。#290）
         const dx = e.clientX - d.startX;
-        if (Math.abs(dx) > 3) d.moved = true;
+        if (!d.moved) {
+          if (!startsBarDrag(dx, !!ganttTasks[d.taskIndex].tentative)) return;
+          d.moved = true;
+        }
         const dayDelta = Math.round(dx / config.pixelsPerDay);
-        if (dayDelta === 0 && !d.moved) return;
 
         const addDays = (dateStr: string, n: number): string => {
           const ms = dateToDays(dateStr) * 86400000 + n * 86400000;
@@ -495,13 +582,17 @@ export function GanttView({
 
   // Click handler (ignore if dragged)
   const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (dragRef.current?.moved) return;
+    const d = dragRef.current;
+    if (d?.moved) return;
     const renderer = rendererRef.current;
     if (!renderer) return;
     const rect = canvasRef.current!.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    const issueNum = renderer.hitTest(x, y, ganttTasks, config, scrollX, scrollY);
+    // 帯の上で押して、引きはじめずに離したとき（仮の帯は 10px まで）は、離した所ではなく、押した帯を押したことにする。
+    // 狭い帯（目盛り「月」の 1 日は 5px）では、少しずれただけで、離した所が帯の外になるので（7-14 #437）
+    const pressed = d?.type === "bar" ? (ganttTasks[d.taskIndex]?.issueNumber ?? null) : null;
+    const issueNum = pressed ?? renderer.hitTest(x, y, ganttTasks, config, scrollX, scrollY);
     if (issueNum === null) {
       // 何もない所を押したら、乗せていたのも固定も外す
       setFocusIssue(null);
@@ -617,6 +708,8 @@ export function GanttView({
   const visibleEndRow = Math.min(ganttTasks.length, Math.ceil((scrollY + canvasSize.height) / ROW_HEIGHT) + 1);
 
   function changeMilestone(val: number | null) {
+    // 同じマイルストーンを選び直したときは何もしない（左の端へ戻すと、今日の近くへ送り直す処理が走らないので。7-8 #420）
+    if (val === selectedMilestone) return;
     setSelectedMilestone(val);
     if (val !== null) {
       localStorage.setItem("gantt-selected-milestone", String(val));
@@ -729,6 +822,7 @@ export function GanttView({
             links={pinnedIssue === null ? null : links}
             onOpenIssue={onSelectIssue}
             onFixTentative={fixTentative}
+            reveal={mobileReveal}
           />
         )}
       </div>
@@ -843,7 +937,7 @@ export function GanttView({
               fontWeight: 600,
               flexShrink: 0,
             }}>
-              Issue
+              {/* 見出しの「Issue」は出さない（行を見れば分かる。#316） */}
             </div>
             {/* スクロール領域 */}
             <div ref={taskListRef} style={{ flex: 1, overflow: "hidden", position: "relative" }}>
@@ -895,9 +989,12 @@ export function GanttView({
                     {!task.startDate && !task.estimate && task.state === "open" && (
                       <span className="gantt-none">{tr("日程・見積もりなし")}</span>
                     )}
-                    <span style={{ color: "var(--text-faint)", flexShrink: 0, fontSize: "10px" }}>
-                      {task.progressValue}%
-                    </span>
+                    {/* 進みは、途中のときだけ出す（0% は始める前・100% は線で消してある。#316） */}
+                    {task.progressValue > 0 && task.progressValue < 100 && (
+                      <span style={{ color: "var(--text-faint)", flexShrink: 0, fontSize: "10px" }}>
+                        {task.progressValue}%
+                      </span>
+                    )}
                   </div>
                 );
               })}
@@ -1002,7 +1099,7 @@ export function GanttView({
           </div>
         </div>
         {/* 下の帯: 乗せた（固定した）タスクの詳しいことと、先行・後続（帯のそばのカードは矢印にかぶるので、ここに出す） */}
-        <div className={`gantt-info${links ? "" : " empty"}`}>
+        <div className={`gantt-info${links ? "" : " empty"}`} title={links ? undefined : tr("帯か左の一覧の行に乗せると、ここに先行と後続が出ます。")}>
           {links ? (
             <>
               <div className="gantt-info-head">
@@ -1060,11 +1157,7 @@ export function GanttView({
                 );
               })}
             </>
-          ) : (
-            <span>
-              {tr("帯か左の一覧の行に乗せると、ここに先行と後続が出ます。")}
-            </span>
-          )}
+          ) : null /* 乗せる前の説明は出さず、欄のツールチップにする。#316 */}
         </div>
         </div>
       )}

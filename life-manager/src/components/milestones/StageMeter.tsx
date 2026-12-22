@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { readSeen, writeSeen, type Seen } from "../../lib/milestoneStage";
+import { doneRatio, readSeen, writeSeen, type Seen } from "../../lib/milestoneStage";
 import { tr } from "../../lib/i18n";
 
 interface StageMeterProps {
@@ -9,6 +9,8 @@ interface StageMeterProps {
   total: number;
   /** HP（ボスの残りの体力。減る）か、達成率（のびる）か */
   hp: boolean;
+  /** 終えた段（全体が 0 でも、達成率のバーを満たす。6-27 #405） */
+  cleared?: boolean;
   /** 量の書き方（「2pt」「3 件」） */
   fmt: (v: number) => string;
   /** HP が減った（ボスを揺らす） */
@@ -17,14 +19,14 @@ interface StageMeterProps {
 
 type View = { w: number; ghost: number; instant: boolean; delta: number | null; tick: number; flash: boolean };
 
-const ratioOf = (v: Seen, hp: boolean) => (v.total > 0 ? (hp ? v.remaining / v.total : (v.total - v.remaining) / v.total) : 0);
+const ratioOf = (v: Seen, hp: boolean, cleared = false) => (hp ? (v.total > 0 ? v.remaining / v.total : 0) : doneRatio(v.remaining, v.total, cleared));
 const pct = (r: number) => `${Math.max(0, Math.min(1, r)) * 100}%`;
 
 /**
  * マイルストーンのバー。ふと見たときに、前に見たときの量から今の量まで動かす（HP なら、減った分が「−2pt」と飛ぶ）。
  * はじめて見るときは 0 からのびる（HP は、ボスが現れたように満ちる）。見ているあいだに変わったときも、そこから動かす
  */
-export function StageMeter({ seenKey, remaining, total, hp, fmt, onHit }: StageMeterProps) {
+export function StageMeter({ seenKey, remaining, total, hp, cleared = false, fmt, onHit }: StageMeterProps) {
   const [first] = useState(() => readSeen(seenKey));
   const last = useRef<Seen | null>(first);
   // last がどの見方（見積もり・件数）の量か。見方を切り替えたら、その見方で前に見た量からくらべる（件数とポイントをくらべない）
@@ -33,7 +35,7 @@ export function StageMeter({ seenKey, remaining, total, hp, fmt, onHit }: StageM
   const onHitRef = useRef(onHit);
   onHitRef.current = onHit;
   const [view, setView] = useState<View>(() => {
-    const r = first ? ratioOf(first, hp) : 0;
+    const r = first ? ratioOf(first, hp, cleared) : 0;
     return { w: r, ghost: r, instant: true, delta: null, tick: 0, flash: false };
   });
 
@@ -44,8 +46,8 @@ export function StageMeter({ seenKey, remaining, total, hp, fmt, onHit }: StageM
     }
     const prev = last.current;
     const now = { remaining, total };
-    const target = ratioOf(now, hp);
-    const start = prev ? ratioOf(prev, hp) : 0;
+    const target = ratioOf(now, hp, cleared);
+    const start = prev ? ratioOf(prev, hp, cleared) : 0;
     const delta = prev ? prev.remaining - remaining : null;
     last.current = now;
     writeSeen(seenKey, now);
@@ -73,7 +75,7 @@ export function StageMeter({ seenKey, remaining, total, hp, fmt, onHit }: StageM
       // StrictMode の二度目（描いてすぐ片づけて、もう一度動かす）も、同じところから動かす
       if (!started) last.current = prev;
     };
-  }, [seenKey, remaining, total, hp]);
+  }, [seenKey, remaining, total, hp, cleared]);
 
   let deltaText = "";
   let deltaClass = "";

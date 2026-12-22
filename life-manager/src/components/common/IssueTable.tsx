@@ -8,7 +8,8 @@ import { IssueSendState, isUnsent } from "./Sending";
 import { PendingChip } from "./PendingChip";
 import { SubIssueBadge } from "./SubIssueMarks";
 import { Avatar } from "./Avatar";
-import { tr, trx, labelText, listSep } from "../../lib/i18n";
+import { tr, trx, listSep } from "../../lib/i18n";
+import { groupHeading } from "../../lib/section";
 
 interface IssueTableProps {
   groups: TaskGroup[];
@@ -60,7 +61,7 @@ export function IssueTable({ groups, onSelect, picking, pickable = false, picked
             g.title ? (
               <tr key={`g:${g.title}`} className="task-table-group">
                 <td colSpan={columns}>
-                  {trx("{title}<0>{length} 件</0>", { title: labelText(g.title), length: g.rows.length }, [<span />])}
+                  {trx("{title}<0>{length} 件</0>", { title: groupHeading(g.title), length: g.rows.length }, [<span />])}
                   <EstimateSumText sum={sumEstimates(g.rows.map((r) => r.issue), unit)} />
                 </td>
               </tr>

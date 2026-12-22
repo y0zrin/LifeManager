@@ -8,10 +8,12 @@ interface GitInfoCardProps {
   onOpenSetup: () => void;
   /** 変わったら Git を確かめ直す（Git を入れたあとなど） */
   setupVersion: number;
+  /** 見れば分かる説明を出さず、title にする（PC の設定の画面。#318）。はじめは今のまま */
+  lean?: boolean;
 }
 
 /** 設定 → その他: この PC の git（使う git の版と、使う準備を確かめる。見つからなければ入れ方） */
-export function GitInfoCard({ onOpenSetup, setupVersion }: GitInfoCardProps) {
+export function GitInfoCard({ onOpenSetup, setupVersion, lean = false }: GitInfoCardProps) {
   // git が使えるか。null は確認中
   const [git, setGit] = useState<{ version: string } | { error: string } | null>(null);
 
@@ -23,10 +25,13 @@ export function GitInfoCard({ onOpenSetup, setupVersion }: GitInfoCardProps) {
 
   return (
     <div className="form-card">
-      <h3 className="settings-section-title">{tr("この PC の git")}</h3>
-      <p className="settings-hint" style={{ marginBottom: "var(--space-sm)" }}>
+      <h3 className="settings-section-title" style={lean ? { marginBottom: "var(--space-sm)" } : undefined}
+        title={lean ? tr("「作業をする」「ブランチ」「全体図」で使う git です。リポジトリごとの作業フォルダは、左上のリポジトリの「⋯」で決めます。") : undefined}>
+        {tr("この PC の git")}
+      </h3>
+      {!lean && <p className="settings-hint" style={{ marginBottom: "var(--space-sm)" }}>
         {tr("「作業をする」「ブランチ」「全体図」で使う git です。リポジトリごとの作業フォルダは、左上のリポジトリの「⋯」で決めます。")}
-      </p>
+      </p>}
       {git === null && <p className="settings-hint">{tr("git を確認しています…")}</p>}
       {git && "version" in git && (
         <p className="settings-hint local-folder-git">

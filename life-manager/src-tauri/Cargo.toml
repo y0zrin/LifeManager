@@ -1,9 +1,10 @@
 [package]
 name = "life-manager"
-version = "1.0.0"
+version = "1.1.0"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
+default-run = "life-manager"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -32,10 +33,14 @@ urlencoding = "2"
 tauri-plugin-updater = "2.10.0"
 tauri-plugin-process = "2.3.1"
 tauri-plugin-dialog = "2"
+# ブランチの名前を画面と同じに作る（全角の英数字を半角にそろえる）。reqwest が使っているのと同じクレート
+icu_normalizer = "2"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
 tauri-plugin-single-instance = "2"
+# 窓にフォーカスがなくてもクリップボードに書く（画面のクリップボードが断られたとき。6-21 #383）
+arboard = { version = "3", default-features = false }
 
 # アプリの中の枠（PDF など）が外のページへ移らないよう見張る（frame_guard.rs）。tauri（wry）が使っているのと同じ版
 [target.'cfg(windows)'.dependencies]

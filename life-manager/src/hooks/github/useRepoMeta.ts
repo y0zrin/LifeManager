@@ -1,9 +1,10 @@
 // リポジトリのラベル・マイルストーン・コラボレーター（使える人）
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import { invoke } from "../../lib/invoke";
 import type { GitHubLabel, GitHubMilestone, GitHubUser } from "../../lib/types";
 import type { RepoScope } from "./shared";
 import { visibleLabels } from "../../lib/labels";
+import { Latest } from "../../lib/latest";
 import { tr } from "../../lib/i18n";
 import { invokeWrite } from "../../lib/sending";
 import { isPending, PENDING_NOTE } from "./shared";
@@ -17,25 +18,31 @@ export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
 
   // --- ロード ---
 
+  // 続けて読み直したとき（ラベルを 2 つ続けて消すなど）、先に頼んだ答えで新しい一覧を上書きしない（7-31）
+  const labelsTurn = useRef(new Latest());
+  const milestonesTurn = useRef(new Latest());
+
   const loadLabels = useCallback(async () => {
+    const latest = labelsTurn.current.start();
     try {
       const result = await invoke("list_labels", { owner, repo });
-      setLabels(JSON.parse(result as string));
+      if (latest()) setLabels(JSON.parse(result as string));
     } catch (e) {
       console.error(e);
     }
   }, [owner, repo]);
 
   const loadMilestones = useCallback(async () => {
+    const latest = milestonesTurn.current.start();
     try {
       const result = await invoke("list_milestones", { owner, repo });
-      setMilestones(JSON.parse(result as string));
+      if (latest()) setMilestones(JSON.parse(result as string));
     } catch (e) {
       console.error(e);
     }
     try {
       const closed = await invoke("list_closed_milestones", { owner, repo });
-      setClosedMilestones(JSON.parse(closed as string));
+      if (latest()) setClosedMilestones(JSON.parse(closed as string));
     } catch (e) {
       // 読めなくても、閉じたタスクに付いているものは段に出る
       console.error(e);
@@ -53,6 +60,8 @@ export function useRepoMeta({ owner, repo, setStatus }: RepoScope) {
 
   /** プロジェクトを切り替えるとき、前のリポジトリの内容を消す */
   function clear() {
+    labelsTurn.current.drop();
+    milestonesTurn.current.drop();
     setLabels([]);
     setMilestones([]);
     setClosedMilestones([]);

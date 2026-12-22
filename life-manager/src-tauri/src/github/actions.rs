@@ -1,14 +1,12 @@
 //! Actions（実行・ジョブ・ログ・もう一度実行・手で実行）と、コミットのチェック・セキュリティのお知らせ。
 //! どれを先に直すか（解決する順の山）は画面で決める（lib/actions.ts）。ここは GitHub の大きな JSON を小さな形にする
+use crate::host::Session;
 use super::client::{is_network_error, GitHubClient};
 use super::errors::{self, Permission};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use tokio::sync::Mutex;
 
-type ClientState<'a> = tauri::State<'a, Mutex<Option<GitHubClient>>>;
-
-async fn client_of(state: &ClientState<'_>) -> Result<GitHubClient, String> {
+async fn client_of(state: &Session) -> Result<GitHubClient, String> {
     let guard = state.lock().await;
     return Ok(guard.as_ref().ok_or("トークンが未設定です")?.clone());
 }
@@ -305,7 +303,7 @@ fn compact_check(c: &Value) -> Value {
 
 /// 解決する順の山のもと: 実行（100 件）・ブランチ・保護されたブランチ・開いているプルリク・セキュリティのお知らせ
 #[tauri::command]
-pub async fn actions_overview(state: ClientState<'_>, owner: String, repo: String) -> Result<Value, String> {
+pub async fn actions_overview(state: Session, owner: String, repo: String) -> Result<Value, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let full_name = format!("{}/{}", owner, repo);
@@ -400,7 +398,7 @@ fn cancelled_rerun(r: &Value) -> bool {
 /// このアカウント（owner）に入れてある Life Manager の権限（足りない権限を、承認の画面へ促すため）。
 /// 自分で作ったトークンで入っているときは kind = token
 #[tauri::command]
-pub async fn installation_permissions(state: ClientState<'_>, owner: String) -> Result<Value, String> {
+pub async fn installation_permissions(state: Session, owner: String) -> Result<Value, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     match client.list_installations().await {
@@ -422,7 +420,7 @@ pub async fn installation_permissions(state: ClientState<'_>, owner: String) -> 
 
 /// このリポジトリで Actions を使う・止める（管理者だけ。止めると、プッシュしてもワークフローが動かない）
 #[tauri::command]
-pub async fn set_actions_enabled(state: ClientState<'_>, owner: String, repo: String, enabled: bool) -> Result<(), String> {
+pub async fn set_actions_enabled(state: Session, owner: String, repo: String, enabled: bool) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     const ADMIN: Permission = Permission { name: "Administration", access: "Read and write" };
@@ -439,7 +437,7 @@ pub async fn set_actions_enabled(state: ClientState<'_>, owner: String, repo: St
 
 /// Dependabot のお知らせを有効にする（管理者だけ）
 #[tauri::command]
-pub async fn enable_dependabot(state: ClientState<'_>, owner: String, repo: String) -> Result<(), String> {
+pub async fn enable_dependabot(state: Session, owner: String, repo: String) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     const ADMIN: Permission = Permission { name: "Administration", access: "Read and write" };
@@ -451,7 +449,7 @@ pub async fn enable_dependabot(state: ClientState<'_>, owner: String, repo: Stri
 
 /// ワークフローのひな形を選ぶための、リポジトリのいちばん上のファイルとフォルダの名前（フォルダは Assets/ のように / 付き）
 #[tauri::command]
-pub async fn repo_root_files(state: ClientState<'_>, owner: String, repo: String) -> Result<Vec<String>, String> {
+pub async fn repo_root_files(state: Session, owner: String, repo: String) -> Result<Vec<String>, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     client.list_entries(&owner, &repo, "").await.map_err(|e| explain(&e, "ファイルの一覧を読むこと"))
@@ -459,7 +457,7 @@ pub async fn repo_root_files(state: ClientState<'_>, owner: String, repo: String
 
 /// ワークフローの一覧。手で実行できるもの（workflow_dispatch）には、入力の一覧（dispatch）を付ける
 #[tauri::command]
-pub async fn actions_workflows(state: ClientState<'_>, owner: String, repo: String) -> Result<Vec<Value>, String> {
+pub async fn actions_workflows(state: Session, owner: String, repo: String) -> Result<Vec<Value>, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let list = parse(&client.list_workflows(&owner, &repo).await.map_err(|e| explain(&e, "ワークフローを読むこと"))?)?;
@@ -494,7 +492,7 @@ pub async fn actions_workflows(state: ClientState<'_>, owner: String, repo: Stri
 }
 
 #[tauri::command]
-pub async fn run_jobs(state: ClientState<'_>, owner: String, repo: String, run_id: u64, attempt: Option<u64>) -> Result<Vec<Value>, String> {
+pub async fn run_jobs(state: Session, owner: String, repo: String, run_id: u64, attempt: Option<u64>) -> Result<Vec<Value>, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     // attempt を渡すと、その回のジョブ（もう一度動かして止めたときの、前の回の失敗など）
@@ -508,7 +506,7 @@ pub async fn run_jobs(state: ClientState<'_>, owner: String, repo: String, run_i
 
 /// ジョブのログ（時刻を外した行。長いときは後ろの 5000 行）
 #[tauri::command]
-pub async fn job_log(state: ClientState<'_>, owner: String, repo: String, job_id: u64) -> Result<Value, String> {
+pub async fn job_log(state: Session, owner: String, repo: String, job_id: u64) -> Result<Value, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let text = client.job_log(&owner, &repo, job_id).await.map_err(|e| {
@@ -524,7 +522,7 @@ pub async fn job_log(state: ClientState<'_>, owner: String, repo: String, job_id
 
 /// もう一度動かす（failed_only なら失敗したジョブだけ）
 #[tauri::command]
-pub async fn rerun_run(state: ClientState<'_>, owner: String, repo: String, run_id: u64, failed_only: bool) -> Result<(), String> {
+pub async fn rerun_run(state: Session, owner: String, repo: String, run_id: u64, failed_only: bool) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     client.rerun_run(&owner, &repo, run_id, failed_only).await.map_err(|e| explain(&e, "もう一度動かすこと"))?;
@@ -532,7 +530,7 @@ pub async fn rerun_run(state: ClientState<'_>, owner: String, repo: String, run_
 }
 
 #[tauri::command]
-pub async fn cancel_run(state: ClientState<'_>, owner: String, repo: String, run_id: u64) -> Result<(), String> {
+pub async fn cancel_run(state: Session, owner: String, repo: String, run_id: u64) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     client.cancel_run(&owner, &repo, run_id).await.map_err(|e| explain(&e, "止めること"))?;
@@ -541,7 +539,7 @@ pub async fn cancel_run(state: ClientState<'_>, owner: String, repo: String, run
 
 /// 手で実行（workflow_dispatch）。inputs は {名前: 値}（値は文字）
 #[tauri::command]
-pub async fn dispatch_workflow(state: ClientState<'_>, owner: String, repo: String, workflow_id: u64, git_ref: String, inputs: Value) -> Result<(), String> {
+pub async fn dispatch_workflow(state: Session, owner: String, repo: String, workflow_id: u64, git_ref: String, inputs: Value) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     client
@@ -553,7 +551,7 @@ pub async fn dispatch_workflow(state: ClientState<'_>, owner: String, repo: Stri
 
 /// コミットのチェック（プルリクの「チェック」タブ）: Actions などのチェックと、外の CI の状態
 #[tauri::command]
-pub async fn commit_checks(state: ClientState<'_>, owner: String, repo: String, sha: String) -> Result<Value, String> {
+pub async fn commit_checks(state: Session, owner: String, repo: String, sha: String) -> Result<Value, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let (checks, status) = tokio::join!(client.check_runs(&owner, &repo, &sha), client.commit_status(&owner, &repo, &sha));
@@ -574,7 +572,7 @@ pub async fn commit_checks(state: ClientState<'_>, owner: String, repo: String, 
 
 /// いくつかのコミットのチェックのまとめ（プルリクの一覧の印。多くても 30 件）
 #[tauri::command]
-pub async fn commits_checks(state: ClientState<'_>, owner: String, repo: String, shas: Vec<String>) -> Result<HashMap<String, Value>, String> {
+pub async fn commits_checks(state: Session, owner: String, repo: String, shas: Vec<String>) -> Result<HashMap<String, Value>, String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     let mut tasks = tokio::task::JoinSet::new();

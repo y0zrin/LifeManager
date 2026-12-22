@@ -1,0 +1,54 @@
+---
+name: lifemanager
+description: Life Manager（LM）のタスク・日誌・ボード・プルリクエストなどを、コマンド lifemanager で読む・書く手順。「LM のタスクを見せて」「タスクにして」「LM で閉じて」「日誌に書いて」など、Life Manager で管理しているものを読み書きする時に使う。
+---
+
+# Life Manager をコマンドで使う
+
+`lifemanager`（短い名前は `lm`）は、アプリ Life Manager と同じ処理をターミナルから呼ぶコマンドです。
+タスクは GitHub の Issue なので、`gh` で書くと、アプリが付けるラベルや日程の印が抜けます。Life Manager で管理しているものは、このコマンドで読み書きしてください。
+
+## 始める前の確認
+
+```
+lifemanager status
+```
+
+- 「ログインしていません」と出たら、作業を止めて、使う人に「Life Manager を開いて、GitHub でログインしてください」と伝えます。ログインは人が画面で行います。トークンを聞いたり、ファイルから探したりしないでください。
+- `lifemanager` が見つからないときは、`"$LOCALAPPDATA/Life Manager/lifemanager.exe"` を使います（インストールしたあとに開いたターミナルなら、名前だけで動きます）。
+
+## 使い方の調べ方
+
+```
+lifemanager commands
+lifemanager issue --help
+lifemanager issue create --help
+lifemanager commands --json
+```
+
+順に、全部のコマンド、分野ごとの説明、1 つのコマンドの説明、引数まで入った JSON です。コマンドやオプションの名前を推測しないで、ここで確認してください。
+
+## 決まり
+
+- どのプロジェクトかは、毎回 `--repo OWNER/REPO` で指定します。名前は `lifemanager project list` で表示します。どのプロジェクトか分からないときは、使う人に確認します。
+- 結果は標準出力に、案内とエラーは標準エラー出力に出ます。結果を読み取るときは `--json` を付けます。
+- 終了コードは、0 成功、1 失敗、2 使い方の誤り、3 `--yes` が必要、の 4 つです。
+- 3 で終わったコマンドは、まだ何も変えていません。元に戻せないか、ほかの人に影響する操作なので、出てきた文を使う人に見せて、よいと言われてから、同じコマンドに `--yes` を付けて実行します。自分の判断で `--yes` を付けないでください。
+- 書き込みは、使う人が頼んだものだけにします。公開のリポジトリでは、タスクの題・本文・コメントをだれでも読めます。
+- 失敗したときに、そのまま何度もやり直さないでください。先に `issue show` などで今の状態を確認します（届いていたのに返事だけが来なかった場合、同じタスクが 2 つできます）。
+
+## 長い文の渡し方
+
+本文は UTF-8 のファイルに書いて `--body-file` で渡します。改行や記号がそのまま届きます。
+
+```
+lifemanager issue create --repo OWNER/REPO --title '題' --type バグ --body-file body.md --json
+lifemanager issue comment 12 --repo OWNER/REPO --body-file comment.md --json
+```
+
+- Git Bash では、`/` で始まる値がファイルのパスに変えられます。その値を渡すときは、コマンドの前に `MSYS_NO_PATHCONV=1` を付け、ファイルは `C:/…` の形で書きます。
+- Windows PowerShell 5.1 で日本語が文字化けするときは、先に `[Console]::OutputEncoding = [Text.Encoding]::UTF8` を実行します。
+
+## 報告
+
+書き込んだあとは、番号と URL（`--json` の `number` と `url`）を使う人に伝えます。`dropped` に何か入っていたら、その項目は付いていないので、それも伝えます。

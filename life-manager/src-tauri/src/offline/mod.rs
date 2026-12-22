@@ -15,7 +15,7 @@ use serde_json::Value;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use store::{Changes, Conflict, Notice, Op, PendingItem};
-use tauri::{AppHandle, Emitter};
+use crate::host::Host;
 
 /// 送信待ちに並べたときに、画面に出す言葉に添える
 pub const PENDING_NOTE: &str = "（未送信。つながったら GitHub に送ります）";
@@ -28,14 +28,14 @@ pub fn is_offline() -> bool {
 }
 
 /// つながった・つながらなかったを覚える。変わったら画面に知らせる
-pub fn set_offline(app: &AppHandle, offline: bool) {
+pub fn set_offline(app: &Host, offline: bool) {
     if OFFLINE.swap(offline, Ordering::Relaxed) != offline {
-        let _ = app.emit("network-changed", serde_json::json!({ "offline": offline }));
+        app.emit("network-changed", serde_json::json!({ "offline": offline }));
     }
 }
 
 /// 通信の結果から、つながっているかを覚える（GitHub が断ったときも、つながってはいる）
-pub fn note_result<T>(app: &AppHandle, result: &Result<T, String>) {
+pub fn note_result<T>(app: &Host, result: &Result<T, String>) {
     set_offline(app, matches!(result, Err(e) if is_network_error(e)));
 }
 
@@ -59,7 +59,7 @@ pub fn notice_text(notice: &Notice, owner: &str, repo: &str, number: i64) -> Str
 }
 
 /// お知らせを出す（Discord・OS）
-pub async fn deliver_notice(app: &AppHandle, owner: &str, repo: &str, notice: &Notice, number: i64) {
+pub async fn deliver_notice(app: &Host, owner: &str, repo: &str, notice: &Notice, number: i64) {
     let text = notice_text(notice, owner, repo, number);
     if notice.channels.iter().any(|c| c == "os") {
         crate::scheduler::routine::send_os_notification_public(app, "Life Manager", &text);
@@ -70,7 +70,7 @@ pub async fn deliver_notice(app: &AppHandle, owner: &str, repo: &str, notice: &N
 }
 
 /// 直接送れたときのお知らせ（画面への返事を待たせないよう、裏で出す。ローカルのプロジェクトは書けたあと。#335）
-pub fn spawn_notice(app: &AppHandle, owner: &str, repo: &str, notice: Option<Notice>, number: i64) {
+pub fn spawn_notice(app: &Host, owner: &str, repo: &str, notice: Option<Notice>, number: i64) {
     let Some(notice) = notice else { return };
     let (app, owner, repo) = (app.clone(), owner.to_string(), repo.to_string());
     tauri::async_runtime::spawn(async move {
@@ -80,7 +80,7 @@ pub fn spawn_notice(app: &AppHandle, owner: &str, repo: &str, notice: Option<Not
 
 /// GitHub から読む。読めたら手元に写し、つながらないときは最後に読んだ内容を返す
 pub async fn read_through(
-    app: &AppHandle,
+    app: &Host,
     owner: &str,
     repo: &str,
     key: &str,
@@ -100,7 +100,7 @@ pub async fn read_through(
 
 /// read_through と同じ。写しから返したときは、読んだ時刻も返す（つながっていれば None。前の写しで時刻が分からなければ ""。#274）
 pub async fn read_through_at(
-    app: &AppHandle,
+    app: &Host,
     owner: &str,
     repo: &str,
     key: &str,
@@ -124,19 +124,25 @@ fn through_at(result: Result<String, String>, cached: impl FnOnce() -> Option<(S
 }
 
 /// 送信待ちに並べたあと: 画面に知らせ、つながっていそうならすぐ送りはじめる
-fn queued(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) {
+fn queued(app: &Host, client: &GitHubClient, owner: &str, repo: &str) {
     store::notify_changed(app, owner, repo);
-    if !is_offline() {
+    // コマンドは送信待ちを送らない（並んだら失敗にする。unsent）
+    if !is_offline() && !matches!(app.data_dir(), Ok(None)) {
         sync::spawn_flush(app.clone(), client.clone(), owner.to_string(), repo.to_string());
     }
 }
 
+/// コマンドで、つながらずに送信待ちへ並んだ変更があるか（コマンドは終わると送信待ちが消えるので、失敗にする）
+pub fn unsent() -> bool {
+    store::has_memory_outbox()
+}
+
 /// 直接送ってよいか（前の変更がまだ送信待ちなら、追い越さないよう後ろに並べる）
-fn can_send_directly(app: &AppHandle, owner: &str, repo: &str) -> bool {
+fn can_send_directly(app: &Host, owner: &str, repo: &str) -> bool {
     store::read_store(app, owner, repo).outbox.is_empty()
 }
 
-fn remember_issue(app: &AppHandle, owner: &str, repo: &str, json: &str) {
+fn remember_issue(app: &Host, owner: &str, repo: &str, json: &str) {
     if let Ok(issue) = serde_json::from_str::<Value>(json) {
         let _ = store::with_store(app, owner, repo, |s| store::note_issue(s, &issue));
     }
@@ -146,7 +152,7 @@ fn remember_issue(app: &AppHandle, owner: &str, repo: &str, json: &str) {
 
 /// Issue の一覧（open / closed）。cached なら GitHub に聞かず、手元の写しに送信待ちを重ねたものを返す
 pub async fn list_issues(
-    app: &AppHandle,
+    app: &Host,
     client: &GitHubClient,
     owner: &str,
     repo: &str,
@@ -167,7 +173,7 @@ pub async fn list_issues(
 
 /// 仲間の変更を読み直す（#269）。写しのいちばん新しい updated_at より後に変わった Issue だけを読み、写しに入れて、
 /// 送信待ちを重ねた一覧 `{ "open": [...], "closed": [...] }` を返す。写しがまだなければ全部読む。つながらないときは写しをそのまま返す
-pub async fn refresh_issues(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
+pub async fn refresh_issues(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
     match store::latest_updated(&store::read_store(app, owner, repo)) {
         Some(since) => {
             let result = client.list_issues_since(owner, repo, "all", &since).await;
@@ -196,7 +202,7 @@ pub async fn refresh_issues(app: &AppHandle, client: &GitHubClient, owner: &str,
 }
 
 pub async fn create_issue(
-    app: &AppHandle,
+    app: &Host,
     client: &GitHubClient,
     owner: &str,
     repo: &str,
@@ -229,7 +235,7 @@ pub async fn create_issue(
 }
 
 pub async fn update_issue(
-    app: &AppHandle,
+    app: &Host,
     client: &GitHubClient,
     owner: &str,
     repo: &str,
@@ -267,7 +273,7 @@ pub async fn update_issue(
 // --- マイルストーン。つながらないときは送信待ちに並べる（#272） ---
 
 /// 開いているマイルストーン（つながらないときは最後に読んだもの）に、送信待ちの作る・変える・閉じるを重ねたもの
-pub async fn list_milestones(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
+pub async fn list_milestones(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
     match read_through(app, owner, repo, "milestones", client.list_milestones(owner, repo)).await {
         Err(e) if !is_network_error(&e) => return Err(e),
         _ => {}
@@ -277,7 +283,7 @@ pub async fn list_milestones(app: &AppHandle, client: &GitHubClient, owner: &str
 
 /// 閉じたマイルストーン。つながらないときは、前に読んだ分（6-23 #381）。
 /// 送信待ちの「閉じる」「開き直す」も重ねる（切れている間に閉じたものも、段に CLEAR で出す。7-15 #439）
-pub async fn list_closed_milestones(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
+pub async fn list_closed_milestones(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
     match read_through(app, owner, repo, "closed_milestones", client.list_closed_milestones(owner, repo)).await {
         Err(e) if !is_network_error(&e) => return Err(e),
         _ => {}
@@ -286,7 +292,7 @@ pub async fn list_closed_milestones(app: &AppHandle, client: &GitHubClient, owne
 }
 
 pub async fn create_milestone(
-    app: &AppHandle,
+    app: &Host,
     client: &GitHubClient,
     owner: &str,
     repo: &str,
@@ -315,7 +321,7 @@ pub async fn create_milestone(
 
 /// マイルストーンを変える・閉じる・開き直す。number は仮の番号（まだ GitHub にない）でもよい
 pub async fn update_milestone(
-    app: &AppHandle,
+    app: &Host,
     client: &GitHubClient,
     owner: &str,
     repo: &str,
@@ -349,7 +355,7 @@ pub async fn update_milestone(
 
 // --- コメント ---
 
-pub async fn list_comments(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, number: i64) -> Result<String, String> {
+pub async fn list_comments(app: &Host, client: &GitHubClient, owner: &str, repo: &str, number: i64) -> Result<String, String> {
     let number = store::real_number(&store::read_store(app, owner, repo), number);
     if number > 0 {
         let key = format!("comments:{}", number);
@@ -364,7 +370,7 @@ pub async fn list_comments(app: &AppHandle, client: &GitHubClient, owner: &str, 
 }
 
 pub async fn create_comment(
-    app: &AppHandle,
+    app: &Host,
     client: &GitHubClient,
     owner: &str,
     repo: &str,
@@ -417,7 +423,7 @@ fn with_recent_templates(owner: &str, repo: &str, mut list: Vec<IssueTemplate>) 
 }
 
 /// リポジトリのテンプレート。つながらないときは、最後に読んだもの
-pub async fn list_issue_templates(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<Vec<IssueTemplate>, String> {
+pub async fn list_issue_templates(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -> Result<Vec<IssueTemplate>, String> {
     let result = templates::list(client, owner, repo).await;
     note_result(app, &result);
     match result {
@@ -437,7 +443,7 @@ pub async fn list_issue_templates(app: &AppHandle, client: &GitHubClient, owner:
 
 /// テンプレートを置く（1 つのコミット）。置いたものを手元の写しにも足す（直後は GitHub が古い一覧を返すことがあるため）
 pub async fn add_issue_templates(
-    app: &AppHandle,
+    app: &Host,
     client: &GitHubClient,
     owner: &str,
     repo: &str,
@@ -481,7 +487,7 @@ pub fn with_cached_at(json: &str, cached_at: Option<String>) -> Result<Value, St
     return Ok(value);
 }
 
-pub async fn list_timeline(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, number: u32) -> Result<String, String> {
+pub async fn list_timeline(app: &Host, client: &GitHubClient, owner: &str, repo: &str, number: u32) -> Result<String, String> {
     let key = format!("timeline:{}", number);
     return timeline_result(read_through_at(app, owner, repo, &key, client.list_timeline(owner, repo, number)).await);
 }
@@ -500,7 +506,7 @@ fn timeline_result(read: Result<(String, Option<String>), String>) -> Result<Str
 
 /// 子の一覧。つながらないときは前に読んだもの（読んだことがなければ、Issue の一覧の中で親がこの Issue のもの）。
 /// どちらにも、送信待ちの付ける・外すを重ねる。まだ GitHub にない親（仮の番号）は、送信待ちだけから作る
-pub async fn list_sub_issues(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, number: i64) -> Result<String, String> {
+pub async fn list_sub_issues(app: &Host, client: &GitHubClient, owner: &str, repo: &str, number: i64) -> Result<String, String> {
     let number = store::real_number(&store::read_store(app, owner, repo), number);
     let base: Vec<Value> = if number > 0 {
         let key = format!("sub_issues:{}", number);
@@ -516,12 +522,12 @@ pub async fn list_sub_issues(app: &AppHandle, client: &GitHubClient, owner: &str
 }
 
 /// 子にする（ほかの親の子なら、replace_parent で付け替える）
-pub async fn add_sub_issue(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, parent: i64, child: i64, replace_parent: bool) -> Result<String, String> {
+pub async fn add_sub_issue(app: &Host, client: &GitHubClient, owner: &str, repo: &str, parent: i64, child: i64, replace_parent: bool) -> Result<String, String> {
     link_sub_issue(app, client, owner, repo, parent, child, true, replace_parent).await
 }
 
 /// 子から外す（Issue は消えない）
-pub async fn remove_sub_issue(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, parent: i64, child: i64) -> Result<String, String> {
+pub async fn remove_sub_issue(app: &Host, client: &GitHubClient, owner: &str, repo: &str, parent: i64, child: i64) -> Result<String, String> {
     link_sub_issue(app, client, owner, repo, parent, child, false, false).await
 }
 
@@ -529,7 +535,7 @@ pub async fn remove_sub_issue(app: &AppHandle, client: &GitHubClient, owner: &st
 /// 送れたら手元の写しの「子の数」と「親」も合わせる。そうでなければ送信待ちに並べる
 #[allow(clippy::too_many_arguments)]
 async fn link_sub_issue(
-    app: &AppHandle,
+    app: &Host,
     client: &GitHubClient,
     owner: &str,
     repo: &str,
@@ -570,7 +576,7 @@ async fn link_sub_issue(
 // --- 設定（config/*.yaml） ---
 
 /// 設定を読む（つながらないときは最後に読んだ内容。ファイルがないときは空。送信待ちの書き換えがあれば、それを見せる）
-pub async fn read_config(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, key: &str) -> Result<String, String> {
+pub async fn read_config(app: &Host, client: &GitHubClient, owner: &str, repo: &str, key: &str) -> Result<String, String> {
     let kind = config::kind(key)?;
     let read_key = format!("config:{}", key);
     let fetched = client.get_contents(owner, repo, kind.path).await;
@@ -618,7 +624,7 @@ where
     }
 }
 /// 設定を書き換える。つながらないとき・同じ設定の書き換えが送信待ちのときは、送信待ちに並べる。返すのは画面に出す言葉
-pub async fn save_config(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, key: &str, json: String) -> Result<String, String> {
+pub async fn save_config(app: &Host, client: &GitHubClient, owner: &str, repo: &str, key: &str, json: String) -> Result<String, String> {
     let kind = config::kind(key)?;
     // 形を確かめておく（壊れた内容を並べないように）
     config::write_part(kind, None, &json)?;
@@ -664,7 +670,7 @@ const DAYS_KEY: &str = "journal-days";
 
 /// 日誌を書いた日と人（journal/日付/ログイン名.md。日誌のカレンダーの 📓。4-45 #345）。
 /// つながらないときは、最後に読んだ一覧と、この端末で読んだノート。どちらにも、送信待ちのノートを重ねる
-pub async fn list_journal_days(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<Vec<generator::JournalDay>, String> {
+pub async fn list_journal_days(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -> Result<Vec<generator::JournalDay>, String> {
     let fetched = generator::list_journal_days(client, owner, repo).await;
     note_result(app, &fetched);
     let store = store::read_store(app, owner, repo);
@@ -716,7 +722,7 @@ fn put_person(list: &mut Vec<generator::PersonNotes>, person: &str, body: &str) 
 }
 
 /// その日の、人のノート（journal/日付/ログイン名.md。4-43 #340）。つながらないときは最後に読んだもの。送信待ちのノートを重ねる
-pub async fn get_journal_notes(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str, date: &str) -> Result<Vec<generator::PersonNotes>, String> {
+pub async fn get_journal_notes(app: &Host, client: &GitHubClient, owner: &str, repo: &str, date: &str) -> Result<Vec<generator::PersonNotes>, String> {
     let fetched = generator::list_person_notes(client, owner, repo, date).await;
     note_result(app, &fetched);
     let store = store::read_store(app, owner, repo);
@@ -735,7 +741,7 @@ pub async fn get_journal_notes(app: &AppHandle, client: &GitHubClient, owner: &s
 }
 
 /// ログインしている人のログイン名（覚えたものがあれば、それ。なければ GitHub に聞く）
-async fn login_of(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
+async fn login_of(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
     let login = |user: &Value| user["login"].as_str().unwrap_or("").to_string();
     let known = login(&current_user(app, Some(owner), Some(repo)));
     if !known.is_empty() {
@@ -752,7 +758,7 @@ async fn login_of(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &st
 /// 自分のノートを保存する（journal/日付/ログイン名.md だけ。4-43 #340）。つながらないときは送信待ちに並べる。
 /// 返す content は、保存したノート（そろえたもの）
 pub async fn save_journal_notes(
-    app: &AppHandle,
+    app: &Host,
     client: &GitHubClient,
     owner: &str,
     repo: &str,
@@ -789,7 +795,7 @@ pub async fn save_journal_notes(
 
 // --- ログインしている人 ---
 
-fn current_user(app: &AppHandle, owner: Option<&str>, repo: Option<&str>) -> Value {
+fn current_user(app: &Host, owner: Option<&str>, repo: Option<&str>) -> Value {
     let from_repo = match (owner, repo) {
         (Some(o), Some(r)) => store::read_store(app, o, r).reads.remove("user"),
         _ => None,
@@ -800,7 +806,7 @@ fn current_user(app: &AppHandle, owner: Option<&str>, repo: Option<&str>) -> Val
         .unwrap_or(Value::Null)
 }
 
-fn remember_user(app: &AppHandle, owner: Option<&str>, repo: Option<&str>, json: &str) {
+fn remember_user(app: &Host, owner: Option<&str>, repo: Option<&str>, json: &str) {
     let _ = store::write_global(app, "user", json);
     if let (Some(o), Some(r)) = (owner, repo) {
         store::remember(app, o, r, "user", json);
@@ -808,7 +814,7 @@ fn remember_user(app: &AppHandle, owner: Option<&str>, repo: Option<&str>, json:
 }
 
 /// リポジトリごとにトークンが違うことがあるので、リポジトリが分かるときはリポジトリごとにも覚える
-pub async fn get_current_user(app: &AppHandle, client: &GitHubClient, owner: Option<&str>, repo: Option<&str>) -> Result<String, String> {
+pub async fn get_current_user(app: &Host, client: &GitHubClient, owner: Option<&str>, repo: Option<&str>) -> Result<String, String> {
     let result = client.get_authenticated_user().await;
     note_result(app, &result);
     match result {
@@ -842,7 +848,7 @@ pub struct OfflineStatus {
     pub conflicts: Vec<ConflictView>,
 }
 
-pub fn status(app: &AppHandle, owner: &str, repo: &str) -> OfflineStatus {
+pub fn status(app: &Host, owner: &str, repo: &str) -> OfflineStatus {
     let store = store::read_store(app, owner, repo);
     let conflicts = store
         .conflicts
@@ -861,7 +867,7 @@ pub fn status(app: &AppHandle, owner: &str, repo: &str) -> OfflineStatus {
 }
 
 /// 今すぐ送る。送るものがなく、前につながらなかったときは、つながったか確かめる
-pub async fn sync_now(app: &AppHandle, client: &GitHubClient, owner: &str, repo: &str) -> Result<sync::SyncResult, String> {
+pub async fn sync_now(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -> Result<sync::SyncResult, String> {
     if store::read_store(app, owner, repo).outbox.is_empty() {
         if is_offline() {
             let result = client.get_authenticated_user().await;
@@ -902,7 +908,7 @@ fn custom_op(conflict: &Conflict, value: String) -> Option<Op> {
 
 /// ぶつかったものを片付ける。choice: "remote"（GitHub の内容を残す）/ "local"（自分の変更で上書き）/ "custom"（直した value を送る）
 pub fn resolve_conflict(
-    app: &AppHandle,
+    app: &Host,
     client: Option<&GitHubClient>,
     owner: &str,
     repo: &str,

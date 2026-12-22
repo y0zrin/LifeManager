@@ -1,6 +1,7 @@
 //! Issue の成果物: その Issue につながるコミット（メッセージで #11 に触れた・Issue にリンクされた・その Issue に触れたプルリクのコミット）で
 //! 変わったファイルの一覧。この PC にクローンしてあれば、この PC の git からも探す（まだプッシュしていないコミットも）。
 //! ファイルの中身（メディアビューワー）を GitHub から読むのも、ここ
+use crate::host::Session;
 use super::client::GitHubClient;
 use crate::git::media::{commits_mentioning, commits_mentioning_around, is_sha, lfs_oid, local_commit, ChangedFile, LocalCommit, MAX_BYTES};
 use serde::Serialize;
@@ -8,11 +9,8 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use tauri::ipc::Response;
-use tokio::sync::Mutex;
 
-type ClientState<'a> = tauri::State<'a, Mutex<Option<GitHubClient>>>;
-
-async fn client_of(state: &ClientState<'_>) -> Result<GitHubClient, String> {
+async fn client_of(state: &Session) -> Result<GitHubClient, String> {
     let guard = state.lock().await;
     return Ok(guard.as_ref().ok_or("トークンが未設定です")?.clone());
 }
@@ -214,7 +212,7 @@ fn mentions(dir: &std::path::Path, owner: &str, repo: &str, number: u32) -> Vec<
 
 /// Issue の成果物（つながるコミットで変わったファイル）。ローカルのプロジェクトは GitHub に聞かず、作品のフォルダの git だけを見る
 #[tauri::command]
-pub async fn issue_artifacts(state: ClientState<'_>, owner: String, repo: String, number: u32, folder: Option<String>) -> Result<Artifacts, String> {
+pub async fn issue_artifacts(state: Session, owner: String, repo: String, number: u32, folder: Option<String>) -> Result<Artifacts, String> {
     if crate::local::is_local(&owner) {
         let Some(dir) = folder.filter(|f| !f.trim().is_empty()).map(PathBuf::from) else {
             return Ok(Artifacts { commits: Vec::new(), files: Vec::new() });
@@ -278,7 +276,7 @@ pub async fn issue_artifacts(state: ClientState<'_>, owner: String, repo: String
 
 /// GitHub のファイルの中身（コミットの時点。100MB まで。Git LFS のファイルは読めない）
 #[tauri::command]
-pub async fn media_read_github(state: ClientState<'_>, owner: String, repo: String, sha: String, file: String) -> Result<Response, String> {
+pub async fn media_read_github(state: Session, owner: String, repo: String, sha: String, file: String) -> Result<Response, String> {
     crate::data::github_only(&owner)?;
     if !is_sha(&sha) {
         return Err(format!("コミットの番号が正しくありません: {}", sha));

@@ -1,9 +1,9 @@
+use crate::host::Host;
 use chrono::{Datelike, Local, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tauri_plugin_notification::NotificationExt;
 use tokio::sync::Notify;
 use tokio::time;
 
@@ -204,21 +204,15 @@ fn expand_template(template: &str, now: &chrono::DateTime<Local>) -> String {
 
 // --- OS通知送信ヘルパー ---
 
-fn send_os_notification(app: &tauri::AppHandle, title: &str, body: &str) {
-    if let Err(e) = app
-        .notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .show()
-    {
+fn send_os_notification(app: &Host, title: &str, body: &str) {
+    if let Err(e) = app.notify_os(title, body) {
         eprintln!("OS通知送信エラー: {}", e);
     }
 }
 
 // --- 外部公開用ヘルパー ---
 
-pub fn send_os_notification_public(app: &tauri::AppHandle, title: &str, body: &str) {
+pub fn send_os_notification_public(app: &Host, title: &str, body: &str) {
     send_os_notification(app, title, body);
 }
 
@@ -236,7 +230,7 @@ async fn send_discord_if_configured(owner: &str, repo: &str, text: &str) {
 
 // --- バックグラウンドスケジューラ ---
 
-pub async fn start_scheduler(app: tauri::AppHandle) {
+pub async fn start_scheduler(app: Host) {
     // リフレッシュ通知チャネルを登録
     let notify = Arc::new(Notify::new());
     let _ = REFRESH_NOTIFY.set(notify.clone());
@@ -258,7 +252,7 @@ fn ready_to_run() -> bool {
     };
 }
 
-async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
+async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
     // 使っているトークンと、そのクライアント（プロジェクトの切り替え・トークンの入れ替え・ログアウトに、毎回合わせる）
     let mut current: Option<(String, GitHubClient)> = None;
     let mut last_project: Option<(String, String)> = None;
@@ -538,7 +532,7 @@ async fn run_scheduler_loop(app: tauri::AppHandle, refresh: Arc<Notify>) {
 
 /// 設定を読む（offline::read_config）。読めなかったり形が違ったりしたら None（前に読んだものを使い続ける）
 async fn read_config_as<T: serde::de::DeserializeOwned>(
-    app: &tauri::AppHandle,
+    app: &Host,
     b: &Backend,
     owner: &str,
     repo: &str,
@@ -597,7 +591,7 @@ fn due_of(issue: &serde_json::Value) -> Option<String> {
 }
 
 async fn build_notification_message(
-    app: &tauri::AppHandle,
+    app: &Host,
     b: &Backend,
     owner: &str,
     repo: &str,

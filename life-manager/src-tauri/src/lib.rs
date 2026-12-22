@@ -6,9 +6,11 @@ mod data;
 mod frame_guard;
 mod git;
 mod github;
+mod host;
 mod journal;
 mod local;
 mod manual;
+mod marks;
 mod notice_window;
 mod notify;
 mod offline;
@@ -17,8 +19,7 @@ mod tokens;
 
 use credential::CredentialEntry as Entry;
 use github::client::GitHubClient;
-use tauri_plugin_notification::NotificationExt;
-use tokio::sync::Mutex;
+use host::{Host, Session};
 
 // --- 認証 ---
 
@@ -109,7 +110,7 @@ async fn local_open(path: String) -> Result<String, String> {
 
 /// このプロジェクト（この PC だけ）の様子: 作品のフォルダ・データのフォルダ・記録・使う人（設定 → 接続。4-7 #161）
 #[tauri::command]
-async fn local_info(app: tauri::AppHandle, state: tauri::State<'_, Mutex<Option<GitHubClient>>>, name: String) -> Result<local::Info, String> {
+async fn local_info(app: Host, state: Session, name: String) -> Result<local::Info, String> {
     return match data::backend_for(&app, &state, local::LOCAL_OWNER, &name).await? {
         data::Backend::Local(p) => Ok(local::info(&p)),
         data::Backend::GitHub(_) => Err(local::folder_missing(&name)),
@@ -118,7 +119,7 @@ async fn local_info(app: tauri::AppHandle, state: tauri::State<'_, Mutex<Option<
 
 /// GitHub へ移すものの数と、前に移しかけた先（確かめる段。L-11・4-9 #163）
 #[tauri::command]
-async fn local_migrate_plan(app: tauri::AppHandle, state: tauri::State<'_, Mutex<Option<GitHubClient>>>, name: String) -> Result<String, String> {
+async fn local_migrate_plan(app: Host, state: Session, name: String) -> Result<String, String> {
     let p = match data::backend_for(&app, &state, local::LOCAL_OWNER, &name).await? {
         data::Backend::Local(p) => p,
         data::Backend::GitHub(_) => return Err(local::folder_missing(&name)),
@@ -136,13 +137,12 @@ async fn local_migrate_plan(app: tauri::AppHandle, state: tauri::State<'_, Mutex
 /// 終わったら、GitHub のプロジェクトを一覧と作業フォルダ（同じ作品のフォルダ）に足し、ローカルのプロジェクトに移した印（migrated）を付ける
 #[tauri::command]
 async fn local_migrate(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     name: String,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
-    use tauri::Emitter;
     let p = match data::backend_for(&app, &state, local::LOCAL_OWNER, &name).await? {
         data::Backend::Local(p) => p,
         data::Backend::GitHub(_) => return Err(local::folder_missing(&name)),
@@ -287,7 +287,7 @@ fn set_local_folder(owner: String, repo: String, path: Option<String>) -> Result
 /// GitHub にあるブランチ・タグ・コミットから履歴を作る（スマホ版や、作業フォルダのない PC のブランチ画面・全体図）
 #[tauri::command]
 async fn github_history(
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<git::history::History, String> {
@@ -302,7 +302,7 @@ async fn github_history(
 /// GitHub にある 1 つのコミットの内容（作業フォルダのないときの「変更内容を見る」。形は git_show と同じ）
 #[tauri::command]
 async fn github_commit_detail(
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    state: Session,
     owner: String,
     repo: String,
     hash: String,
@@ -316,7 +316,7 @@ async fn github_commit_detail(
 
 #[tauri::command]
 async fn switch_project(
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -345,7 +345,7 @@ async fn switch_project(
 
 #[tauri::command]
 async fn set_project_token(
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    state: Session,
     owner: String,
     repo: String,
     token: String,
@@ -364,7 +364,7 @@ fn has_project_token(owner: String, repo: String) -> Result<bool, String> {
 /// プロジェクト専用のトークンを外す（いつものトークンを使うようになる）
 #[tauri::command]
 async fn clear_project_token(
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -376,7 +376,7 @@ async fn clear_project_token(
 /// いつものトークンを入れる（貼ったトークンの前後の空白は外す）
 #[tauri::command]
 async fn set_token(
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    state: Session,
     token: String,
 ) -> Result<String, String> {
     tokens::set_default(&tokens::clean(&token)?)?;
@@ -387,7 +387,7 @@ async fn set_token(
 
 #[tauri::command]
 async fn load_token(
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    state: Session,
 ) -> Result<String, String> {
     // 前のセットアップが、いつものトークンを最初のプロジェクト専用にも入れていたのを外す
     tokens::drop_duplicate_project_tokens(&project_list());
@@ -432,7 +432,7 @@ fn active_client() -> Option<GitHubClient> {
 }
 
 /// 今開いているプロジェクトで使うトークンで、クライアントを作り直す（トークンがなければ外す）
-async fn reload_active_client(state: &tauri::State<'_, Mutex<Option<GitHubClient>>>) {
+async fn reload_active_client(state: &Session) {
     let mut guard = state.lock().await;
     *guard = active_client();
 }
@@ -467,7 +467,7 @@ async fn auth_start() -> Result<github::auth::DeviceCode, String> {
 /// days は、この PC で使う日数（過ぎたらログインし直し）
 #[tauri::command]
 async fn auth_poll(
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    state: Session,
     device_code: String,
     days: Option<u32>,
 ) -> Result<github::auth::Poll, String> {
@@ -483,7 +483,7 @@ async fn auth_poll(
 /// （どれも、だれかの合鍵なので）。使うリポジトリの一覧は、login のアカウントの分としてしまうので、
 /// 次に同じアカウントでログインすれば続きから使え、別の人には前の人の一覧が出ない
 #[tauri::command]
-async fn sign_out(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, login: Option<String>) -> Result<String, String> {
+async fn sign_out(state: Session, login: Option<String>) -> Result<String, String> {
     if let Some(login) = login.as_deref() {
         tokens::put_away_projects(login)?;
     }
@@ -522,7 +522,7 @@ fn list_accounts() -> Vec<AccountSummary> {
 /// 今のアカウントをしまう（別のアカウントを足すとき。そのあとログインの画面になる）
 #[tauri::command]
 async fn stash_account(
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    state: Session,
     login: String,
     avatar_url: Option<String>,
 ) -> Result<(), String> {
@@ -534,7 +534,7 @@ async fn stash_account(
 /// しまってあるアカウントに切り替える（今のアカウントはしまう）
 #[tauri::command]
 async fn switch_account(
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    state: Session,
     current: String,
     current_avatar: Option<String>,
     target: String,
@@ -555,7 +555,7 @@ async fn switch_account(
 
 /// しまってあるアカウントを、今のアカウントにする（今のアカウントがないとき: 足すのをやめた・ログアウトした）
 #[tauri::command]
-async fn restore_account(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, login: String) -> Result<(), String> {
+async fn restore_account(state: Session, login: String) -> Result<(), String> {
     tokens::restore(&login)?;
     reload_active_client(&state).await;
     Ok(())
@@ -660,7 +660,7 @@ fn token_overview() -> TokenOverview {
 /// ログインした人が使えるリポジトリ（最初のセットアップで選ぶため）。
 /// 「GitHub でログイン」なら、Life Manager App を入れたリポジトリだけ（更新の新しい順）
 #[tauri::command]
-async fn list_user_repos(state: tauri::State<'_, Mutex<Option<GitHubClient>>>) -> Result<String, String> {
+async fn list_user_repos(state: Session) -> Result<String, String> {
     let client = account_client(&state).await?;
     if tokens::default_token().is_some_and(|t| tokens::kind_of(&t) == "app") {
         let mut repos = client.list_installed_repos().await?;
@@ -673,7 +673,7 @@ async fn list_user_repos(state: tauri::State<'_, Mutex<Option<GitHubClient>>>) -
 /// Life Manager App を入れてある先（初回の「使用するリポジトリを選ぶ」と、2 つ目からの「リポジトリを追加する」を分けるため）。
 /// [{ id, account: { login, type, id }, repository_selection: "all" | "selected", html_url }]
 #[tauri::command]
-async fn list_installations(state: tauri::State<'_, Mutex<Option<GitHubClient>>>) -> Result<String, String> {
+async fn list_installations(state: Session) -> Result<String, String> {
     let client = account_client(&state).await?;
     let list: Vec<serde_json::Value> = client
         .list_installations()
@@ -717,7 +717,7 @@ fn token_permission_message(err: &str, what: &str) -> String {
 
 /// 自分宛ての招待。{"repos": [リポジトリへの招待], "orgs": [組織への招待]}
 #[tauri::command]
-async fn list_my_invitations(state: tauri::State<'_, Mutex<Option<GitHubClient>>>) -> Result<String, String> {
+async fn list_my_invitations(state: Session) -> Result<String, String> {
     let client = account_client(&state).await?;
     let repos = parse_json(&client.list_my_repo_invitations().await?)?;
     // 組織の招待を読むには read:org が要る。トークンで入った人は読めないことがあるので、そのときは無しとする
@@ -730,7 +730,7 @@ async fn list_my_invitations(state: tauri::State<'_, Mutex<Option<GitHubClient>>
 
 /// リポジトリへの招待を受ける（accept = true）・断る
 #[tauri::command]
-async fn answer_invitation(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, id: u64, accept: bool) -> Result<(), String> {
+async fn answer_invitation(state: Session, id: u64, accept: bool) -> Result<(), String> {
     let client = account_client(&state).await?;
     client.answer_repo_invitation(id, accept).await.map_err(|e| {
         let what = if accept { "招待を受けること" } else { "招待を断ること" };
@@ -741,7 +741,7 @@ async fn answer_invitation(state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
 
 /// 自分用のリポジトリを作る（作ったリポジトリを返す）
 #[tauri::command]
-async fn create_my_repo(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, name: String, private: bool) -> Result<String, String> {
+async fn create_my_repo(state: Session, name: String, private: bool) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("リポジトリの名前を入れてください".into());
@@ -764,7 +764,7 @@ async fn create_my_repo(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, na
 
 /// 設定 → チーム に出すもの。自分の権限（管理者・書き込み）、組織のリポジトリか、メンバー、送った招待（管理者だけ）
 #[tauri::command]
-async fn team_overview(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, owner: String, repo: String) -> Result<String, String> {
+async fn team_overview(state: Session, owner: String, repo: String) -> Result<String, String> {
     crate::data::github_only(&owner)?;
     let client = current_client(&state).await?;
     let info = parse_json(&client.get_repo(&owner, &repo).await?)?;
@@ -842,7 +842,7 @@ fn invite_outcome(status: u16, body: &str, user_exists: Option<bool>) -> InviteO
 /// 名前で招待する（1 人ずつ呼ぶ）。permission は組織のリポジトリのときだけ（pull / triage / push / maintain / admin）
 #[tauri::command]
 async fn invite_member(
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    state: Session,
     owner: String,
     repo: String,
     username: String,
@@ -858,7 +858,7 @@ async fn invite_member(
 
 /// 送った招待を取り消す
 #[tauri::command]
-async fn cancel_invitation(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, owner: String, repo: String, id: u64) -> Result<(), String> {
+async fn cancel_invitation(state: Session, owner: String, repo: String, id: u64) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     let client = current_client(&state).await?;
     client.cancel_repo_invitation(&owner, &repo, id).await.map_err(|e| token_permission_message(&e, "招待を取り消すこと"))
@@ -866,7 +866,7 @@ async fn cancel_invitation(state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
 
 /// メンバーを外す（管理者だけ。組織のリポジトリでは、組織のメンバーとしての権限は残る）
 #[tauri::command]
-async fn remove_member(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, owner: String, repo: String, username: String) -> Result<(), String> {
+async fn remove_member(state: Session, owner: String, repo: String, username: String) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     let client = current_client(&state).await?;
     let username = username.trim().trim_start_matches('@');
@@ -880,14 +880,14 @@ async fn remove_member(state: tauri::State<'_, Mutex<Option<GitHubClient>>>, own
 }
 
 /// 今のトークンの GitHub クライアント。通信のあいだほかの操作を待たせないよう、複製してすぐにロックを離す
-async fn current_client(state: &tauri::State<'_, Mutex<Option<GitHubClient>>>) -> Result<GitHubClient, String> {
+async fn current_client(state: &Session) -> Result<GitHubClient, String> {
     let guard = state.lock().await;
     return Ok(guard.as_ref().ok_or("トークンが未設定です")?.clone());
 }
 
 /// アカウントで使う先（リポジトリの一覧・App を入れた先・自分あての招待）を読むクライアント。
 /// ローカルのプロジェクトを開いていると今のクライアントはない（1.1）ので、いつものトークンで作る（6-8 #367）
-async fn account_client(state: &tauri::State<'_, Mutex<Option<GitHubClient>>>) -> Result<GitHubClient, String> {
+async fn account_client(state: &Session) -> Result<GitHubClient, String> {
     let current = state.lock().await.clone();
     return account_client_from(current, tokens::default_token);
 }
@@ -905,8 +905,8 @@ pub(crate) fn account_client_from(current: Option<GitHubClient>, default_token: 
 /// cached が true なら GitHub に聞かず、手元の写しに送信待ちの変更を重ねたものを返す（送信待ちが変わったときの表示の更新用）
 #[tauri::command]
 async fn list_issues(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     issue_state: Option<String>,
@@ -920,8 +920,8 @@ async fn list_issues(
 /// 仲間の変更を読み直す（#269）。変わった Issue だけを読み、送信待ちを重ねた `{ open, closed }` を返す
 #[tauri::command]
 async fn refresh_issues(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -931,8 +931,8 @@ async fn refresh_issues(
 
 #[tauri::command]
 async fn create_issue(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     title: String,
@@ -950,8 +950,8 @@ async fn create_issue(
 /// notice は GitHub に送れたときに出すお知らせ（「{issue}」は番号に置き換わる）
 #[tauri::command]
 async fn update_issue(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     issue_number: i64,
@@ -975,8 +975,8 @@ async fn update_issue(
 /// owner / repo が分かるときは、そのリポジトリの写しにも覚える（リポジトリごとにトークンが違うことがあるため）
 #[tauri::command]
 async fn get_current_user(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: Option<String>,
     repo: Option<String>,
 ) -> Result<String, String> {
@@ -991,8 +991,8 @@ async fn get_current_user(
 
 #[tauri::command]
 async fn list_collaborators(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -1004,8 +1004,8 @@ async fn list_collaborators(
 
 #[tauri::command]
 async fn list_labels(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -1015,8 +1015,8 @@ async fn list_labels(
 
 #[tauri::command]
 async fn create_label(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     name: String,
@@ -1029,8 +1029,8 @@ async fn create_label(
 
 #[tauri::command]
 async fn update_label(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     current_name: String,
@@ -1044,8 +1044,8 @@ async fn update_label(
 
 #[tauri::command]
 async fn delete_label(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     name: String,
@@ -1070,8 +1070,8 @@ pub(crate) const DEFAULT_LABELS: [(&str, &str, &str); 7] = [
 
 #[tauri::command]
 async fn setup_labels(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -1083,8 +1083,8 @@ async fn setup_labels(
 
 #[tauri::command]
 async fn list_milestones(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -1110,8 +1110,8 @@ fn write_clipboard(text: String) -> Result<(), String> {
 /// 閉じたマイルストーン（マイルストーンの画面の段。6-23 #381）
 #[tauri::command]
 async fn list_closed_milestones(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -1121,8 +1121,8 @@ async fn list_closed_milestones(
 
 #[tauri::command]
 async fn create_milestone(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     title: String,
@@ -1135,8 +1135,8 @@ async fn create_milestone(
 
 #[tauri::command]
 async fn update_milestone(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     milestone_number: i64,
@@ -1153,8 +1153,8 @@ async fn update_milestone(
 
 #[tauri::command]
 async fn list_comments(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     issue_number: i64,
@@ -1165,8 +1165,8 @@ async fn list_comments(
 
 #[tauri::command]
 async fn create_comment(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     issue_number: i64,
@@ -1180,8 +1180,8 @@ async fn create_comment(
 /// Issue テンプレート（リポジトリの .github/ISSUE_TEMPLATE/*.md）。つながらないときは最後に読んだもの
 #[tauri::command]
 async fn list_issue_templates(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<Vec<github::templates::IssueTemplate>, String> {
@@ -1192,8 +1192,8 @@ async fn list_issue_templates(
 /// Issue テンプレートをリポジトリに置く（1 つのコミット）。置いたあとの一覧を返す
 #[tauri::command]
 async fn add_issue_templates(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     templates: Vec<github::templates::IssueTemplate>,
@@ -1206,8 +1206,8 @@ async fn add_issue_templates(
 /// Issue の変更の履歴（タイムライン）。つながっているときだけ
 #[tauri::command]
 async fn list_issue_timeline(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     issue_number: u32,
@@ -1220,8 +1220,8 @@ async fn list_issue_timeline(
 
 #[tauri::command]
 async fn list_sub_issues(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     issue_number: i64,
@@ -1233,8 +1233,8 @@ async fn list_sub_issues(
 /// child_number は子にする Issue の番号（まだ GitHub に送っていない Issue は仮の番号。#273）。replace_parent なら、ほかの親から付け替える
 #[tauri::command]
 async fn add_sub_issue(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     issue_number: i64,
@@ -1247,8 +1247,8 @@ async fn add_sub_issue(
 
 #[tauri::command]
 async fn remove_sub_issue(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     issue_number: i64,
@@ -1262,15 +1262,15 @@ async fn remove_sub_issue(
 
 /// 送信待ちの一覧・ぶつかったもの・最後の通信ができなかったか
 #[tauri::command]
-fn offline_status(app: tauri::AppHandle, owner: String, repo: String) -> offline::OfflineStatus {
+fn offline_status(app: Host, owner: String, repo: String) -> offline::OfflineStatus {
     return data::offline_status(&app, &owner, &repo);
 }
 
 /// 送信待ちを今すぐ送る
 #[tauri::command]
 async fn sync_outbox(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<offline::sync::SyncResult, String> {
@@ -1284,8 +1284,8 @@ async fn sync_outbox(
 /// ぶつかったものを片付ける。choice: "remote"（GitHub の内容を残す）/ "local"（自分の変更で上書き）/ "custom"（直した value を送る）
 #[tauri::command]
 async fn resolve_conflict(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     id: u64,
@@ -1303,8 +1303,8 @@ async fn resolve_conflict(
 // つながらないときは最後に読んだ内容を返し、書き換えは送信待ちに並べる（offline モジュール）
 
 async fn read_config(
-    app: &tauri::AppHandle,
-    state: &tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: &Host,
+    state: &Session,
     owner: &str,
     repo: &str,
     key: &str,
@@ -1314,8 +1314,8 @@ async fn read_config(
 }
 
 async fn save_config(
-    app: &tauri::AppHandle,
-    state: &tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: &Host,
+    state: &Session,
     owner: &str,
     repo: &str,
     key: &str,
@@ -1329,8 +1329,8 @@ async fn save_config(
 
 #[tauri::command]
 async fn get_routines(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -1339,8 +1339,8 @@ async fn get_routines(
 
 #[tauri::command]
 async fn save_routines(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     routines: String,
@@ -1353,8 +1353,8 @@ async fn save_routines(
 /// 日誌を書いた日と人（日誌のカレンダーの 📓。4-45 #345）
 #[tauri::command]
 async fn list_journal_days(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<Vec<journal::generator::JournalDay>, String> {
@@ -1365,8 +1365,8 @@ async fn list_journal_days(
 /// その日の、人のノート（4-43 #340）
 #[tauri::command]
 async fn get_journal_notes(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     date: String,
@@ -1378,8 +1378,8 @@ async fn get_journal_notes(
 /// 自分のノートを保存する。つながらないときは送信待ちに並べる（pending: true）
 #[tauri::command]
 async fn save_journal_notes(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     date: String,
@@ -1393,16 +1393,11 @@ async fn save_journal_notes(
 
 #[tauri::command]
 async fn send_notification(
-    app: tauri::AppHandle,
+    app: Host,
     title: String,
     body: String,
 ) -> Result<String, String> {
-    app.notification()
-        .builder()
-        .title(&title)
-        .body(&body)
-        .show()
-        .map_err(|e| format!("通知送信エラー: {}", e))?;
+    app.notify_os(&title, &body).map_err(|e| format!("通知送信エラー: {}", e))?;
     return Ok("通知を送信しました".to_string());
 }
 
@@ -1410,8 +1405,8 @@ async fn send_notification(
 
 #[tauri::command]
 async fn get_notification_schedules(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -1420,8 +1415,8 @@ async fn get_notification_schedules(
 
 #[tauri::command]
 async fn save_notification_schedules(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     schedules: String,
@@ -1433,8 +1428,8 @@ async fn save_notification_schedules(
 
 #[tauri::command]
 async fn get_event_notification_config(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -1443,8 +1438,8 @@ async fn get_event_notification_config(
 
 #[tauri::command]
 async fn save_event_notification_config(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     config_json: String,
@@ -1456,8 +1451,8 @@ async fn save_event_notification_config(
 
 #[tauri::command]
 async fn get_reminders(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -1467,8 +1462,8 @@ async fn get_reminders(
 /// まだ GitHub に作っていない Issue（仮の番号）のリマインダーは、その Issue を送ったあとで GitHub に書く
 #[tauri::command]
 async fn save_reminders(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     reminders: String,
@@ -1485,8 +1480,8 @@ fn refresh_scheduler() {
 
 #[tauri::command]
 async fn get_board_config(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -1495,8 +1490,8 @@ async fn get_board_config(
 
 #[tauri::command]
 async fn save_board_config(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     config: String,
@@ -1508,8 +1503,8 @@ async fn save_board_config(
 
 #[tauri::command]
 async fn get_estimate_config(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -1518,8 +1513,8 @@ async fn get_estimate_config(
 
 #[tauri::command]
 async fn save_estimate_config(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     config: String,
@@ -1531,8 +1526,8 @@ async fn save_estimate_config(
 
 #[tauri::command]
 async fn get_saved_views(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
 ) -> Result<String, String> {
@@ -1541,8 +1536,8 @@ async fn get_saved_views(
 
 #[tauri::command]
 async fn save_saved_views(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Mutex<Option<GitHubClient>>>,
+    app: Host,
+    state: Session,
     owner: String,
     repo: String,
     views: String,
@@ -1654,7 +1649,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(Mutex::new(None::<GitHubClient>))
+        .manage(Session::default())
         .setup(|app| {
             // おしらせの窓・インジケーターを作れなくても、アプリは起動する（知らせはアプリの中に出す）
             #[cfg(desktop)]
@@ -1669,7 +1664,7 @@ pub fn run() {
             let app_handle = app.handle().clone();
             credential::init_android_data_dir(&app_handle);
             tauri::async_runtime::spawn(async move {
-                scheduler::routine::start_scheduler(app_handle).await;
+                scheduler::routine::start_scheduler(Host::app(app_handle)).await;
             });
             Ok(())
         })

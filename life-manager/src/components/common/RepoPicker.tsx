@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { checkToken } from "../../lib/auth";
+import { checkToken, type TokenReport } from "../../lib/auth";
 import { isEnter, isEscape } from "../../lib/keys";
 import { ago } from "../../lib/pulls";
 import { repoCard, type RepoCard } from "../../lib/repoCard";
@@ -16,7 +16,7 @@ interface RepoPickerProps {
   /** 今のリポジトリ */
   owner: string;
   repo: string;
-  /** 今のアカウント */
+  /** 今のアカウント。ローカルのプロジェクトを開いているときは使う人の名前（git の名前）なので、ログインの鍵のアカウントが分かったら、そちらを使う（7-23） */
   login: string;
   /** この PC の作業フォルダ（キーは "owner/repo"） */
   folders: Record<string, string>;
@@ -88,13 +88,13 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
   const currentKey = `${owner}/${repo}`;
   const [index, setIndex] = useState(() => Math.max(0, projects.findIndex((p) => repoKey(p) === currentKey)));
   const [cards, setCards] = useState<Record<string, CardState>>({});
-  const [avatar, setAvatar] = useState<string | null>(null);
+  const [report, setReport] = useState<TokenReport | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   // 開くときに「クローンしますか？」を出している
   const [askClone, setAskClone] = useState(false);
   const [noClone, setNoClone] = useState(readNoClone);
-  const { busy, note, setNote, pickFolder, clone, clearFolder, remove } = useRepoFolderActions(folders, onSetFolder, onRemove, login);
+  const { busy, note, setNote, pickFolder, clone, clearFolder, remove } = useRepoFolderActions(folders, onSetFolder, onRemove, report?.login ?? (isLocalProject(owner) ? undefined : login));
   const stripRef = useRef<HTMLDivElement>(null);
   const host = usePortalHost();
 
@@ -104,7 +104,7 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
   const focusedKey = focused ? repoKey(focused) : "";
 
   useEffect(() => {
-    checkToken({ repos: [] }).then((r) => setAvatar(r.avatar_url)).catch(() => {});
+    checkToken({ repos: [] }).then(setReport).catch(() => {});
   }, []);
 
   // 見ているカードを読む（← → を続けて押したときは、止まったところだけ）
@@ -203,6 +203,7 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
   }, [busy, menuOpen, askClone, move, open, onClose, focused]);
 
   const quest = document.documentElement.dataset.theme === "quest";
+  const me = report?.login ?? login;
 
   function renderFacts(card: CardState | undefined) {
     if (!card) {
@@ -297,9 +298,9 @@ export function RepoPicker({ projects, owner, repo, login, folders, onSwitch, on
         <span>Life Manager</span>
         <span className="picker-grow" />
         <button type="button" className="picker-me" onClick={onOpenAccounts} title={tr("アカウントを選ぶ画面を開く")}>
-          {avatar ? <img className="picker-me-face" src={avatar} alt="" /> : <span className="picker-me-face" aria-hidden="true">{login.slice(0, 1).toUpperCase()}</span>}
+          {report?.avatar_url ? <img className="picker-me-face" src={report.avatar_url} alt="" /> : <span className="picker-me-face" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span>}
           <span className="picker-me-who">
-            {trx("{login}<0>アカウントを切り替える</0>", { login }, [<small />])}
+            {trx("{login}<0>アカウントを切り替える</0>", { login: me }, [<small />])}
           </span>
         </button>
         <button type="button" className="picker-close" onClick={onClose} aria-label={tr("閉じる")} title={tr("閉じる（Esc）")}>×</button>

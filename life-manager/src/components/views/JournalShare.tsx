@@ -95,6 +95,9 @@ export function JournalShare({ date, journal, user, onDiscord, onSaveMarkdown, o
               role="menuitem"
               onClick={() =>
                 void run(async () => {
+                  // メールのアプリが起動していないと、開くまでに時間がかかる・何も出ないことがあるので、貼れるようにコピーもしておく（7-29）
+                  const copied = await copyText(report()).then(() => true, () => false);
+                  onStatus(copied ? tr("メールのアプリを開いています（日報の文はコピーしました）") : tr("メールのアプリを開いています"));
                   try {
                     await openUrl(mailtoUrl(report()));
                   } catch (e) {

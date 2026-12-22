@@ -14,6 +14,7 @@ mod marks;
 mod notice_window;
 mod notify;
 mod offline;
+mod process_lock;
 mod scheduler;
 mod tokens;
 
@@ -92,20 +93,37 @@ async fn local_probe(path: String) -> Result<local::projects::Probe, String> {
     return Ok(local::projects::probe(std::path::Path::new(path.trim())));
 }
 
+/// 一覧（キーチェーン）を、アプリとコマンドの両方から同時に書き換えないための鍵
+fn projects_lock() -> Option<std::fs::File> {
+    return process_lock::hold("projects");
+}
+
 /// ローカルのプロジェクトを作る（git_init なら先に git init -b main）。一覧に足し、作業フォルダにも入れ、開くプロジェクトにする
 #[tauri::command]
 async fn local_create(path: String, name: String, git_init: bool) -> Result<String, String> {
-    let list = read_projects();
-    let entry = local::projects::create(std::path::Path::new(path.trim()), &name, git_init, &list)?;
-    return register_local(list, entry);
+    let entry = local_add(&path, Some((&name, git_init)))?;
+    set_repo_config(local::LOCAL_OWNER.to_string(), entry["repo"].as_str().unwrap_or_default().to_string())?;
+    return Ok(entry.to_string());
+}
+
+/// ローカルのプロジェクトを作って（new が None なら、もうあるものを開いて）、一覧に足す。一覧の 1 件を返す
+fn local_add(path: &str, new: Option<(&str, bool)>) -> Result<serde_json::Value, String> {
+    let _lock = projects_lock();
+    let (list, root) = (read_projects(), std::path::Path::new(path.trim()));
+    let entry = match new {
+        Some((name, git_init)) => local::projects::create(root, name, git_init, &list)?,
+        None => local::projects::open(root, &list)?,
+    };
+    register_local(list, &entry)?;
+    return Ok(entry);
 }
 
 /// もう .lifemanager があるフォルダを開く（別の PC へコピーしたときなど）。一覧に足し、開くプロジェクトにする
 #[tauri::command]
 async fn local_open(path: String) -> Result<String, String> {
-    let list = read_projects();
-    let entry = local::projects::open(std::path::Path::new(path.trim()), &list)?;
-    return register_local(list, entry);
+    let entry = local_add(&path, None)?;
+    set_repo_config(local::LOCAL_OWNER.to_string(), entry["repo"].as_str().unwrap_or_default().to_string())?;
+    return Ok(entry.to_string());
 }
 
 /// このプロジェクト（この PC だけ）の様子: 作品のフォルダ・データのフォルダ・記録・使う人（設定 → 接続。4-7 #161）
@@ -147,6 +165,7 @@ async fn local_migrate(
         data::Backend::Local(p) => p,
         data::Backend::GitHub(_) => return Err(local::folder_missing(&name)),
     };
+    let _migrating = process_lock::hold_or(&process_lock::name_of("migrate", &p.data), "このプロジェクトは、今、ほかで GitHub へ移しているところです")?;
     // 移すのはローカルのプロジェクトを開いているとき（今のクライアントはない）なので、いつものトークンで作る（6-10 #371）
     let client = account_client(&state).await.map_err(|_| "GitHub でログインしていません。ログインしてから、もう一度移してください".to_string())?;
     // 担当は、移す人の GitHub のアカウントにする（ローカルの名前は GitHub のアカウントとは限らない）
@@ -158,6 +177,7 @@ async fn local_migrate(
         let _ = emitter.emit("migrate-progress", serde_json::json!({ "step": step, "done": done, "total": total }));
     };
     let progress = local::migrate::run(&p, &remote, &owner, &repo, &login, &report).await?;
+    let projects_lock = projects_lock();
     let mut list = read_projects();
     let same = |e: &serde_json::Value| {
         local::projects::kind_of(e) == "github"
@@ -169,6 +189,7 @@ async fn local_migrate(
     }
     local::projects::mark_migrated(&mut list, &name, &progress.target());
     write_projects(&list)?;
+    drop(projects_lock);
     set_local_folder(owner.clone(), repo.clone(), Some(p.root.display().to_string()))?;
     // Discord の Webhook はこの PC にプロジェクトごとに置いてあるので、移した先にまだなければ写す（通知の設定は config で移る）
     if notify::discord::load_webhook_url_for_project(&owner, &repo).is_none() {
@@ -179,21 +200,21 @@ async fn local_migrate(
     return Ok(serde_json::json!({ "owner": owner, "repo": repo, "tasks": progress.tasks.len() }).to_string());
 }
 
-/// ローカルのプロジェクトを一覧（なければ足す）・作業フォルダ（_local/名前）・開くプロジェクトに入れる。一覧の 1 件を返す
-fn register_local(mut list: Vec<serde_json::Value>, entry: serde_json::Value) -> Result<String, String> {
+/// ローカルのプロジェクトを一覧（なければ足す）と、作業フォルダ（_local/名前）に入れる
+fn register_local(mut list: Vec<serde_json::Value>, entry: &serde_json::Value) -> Result<(), String> {
     let name = entry["repo"].as_str().unwrap_or_default().to_string();
     let path = entry["path"].as_str().unwrap_or_default().to_string();
     if !list.iter().any(|p| local::projects::kind_of(p) == "local" && p["repo"].as_str() == Some(name.as_str())) {
         list.push(entry.clone());
         write_projects(&list)?;
     }
-    set_local_folder(local::LOCAL_OWNER.to_string(), name.clone(), Some(path))?;
-    set_repo_config(local::LOCAL_OWNER.to_string(), name)?;
-    return Ok(entry.to_string());
+    set_local_folder(local::LOCAL_OWNER.to_string(), name, Some(path))?;
+    return Ok(());
 }
 
 #[tauri::command]
 fn add_project(owner: String, repo: String, name: String, token: Option<String>) -> Result<String, String> {
+    let _lock = projects_lock();
     let entry = Entry::new("life-manager", "projects").map_err(|e| e.to_string())?;
     let mut projects: Vec<serde_json::Value> = match entry.get_password() {
         Ok(json) => serde_json::from_str(&json).unwrap_or_default(),
@@ -227,6 +248,7 @@ fn add_project(owner: String, repo: String, name: String, token: Option<String>)
 
 #[tauri::command]
 fn remove_project(owner: String, repo: String) -> Result<String, String> {
+    let _lock = projects_lock();
     let entry = Entry::new("life-manager", "projects").map_err(|e| e.to_string())?;
     let mut projects: Vec<serde_json::Value> = match entry.get_password() {
         Ok(json) => serde_json::from_str(&json).unwrap_or_default(),
@@ -263,6 +285,7 @@ fn load_local_folders() -> Result<String, String> {
 /// フォルダを保存する。None や空文字なら設定を外す。保存後の一覧を返す
 #[tauri::command]
 fn set_local_folder(owner: String, repo: String, path: Option<String>) -> Result<String, String> {
+    let _lock = process_lock::hold("folders");
     let entry = Entry::new("life-manager", "local-folders").map_err(|e| e.to_string())?;
     let mut folders: serde_json::Map<String, serde_json::Value> = match entry.get_password() {
         Ok(json) => serde_json::from_str(&json).unwrap_or_default(),

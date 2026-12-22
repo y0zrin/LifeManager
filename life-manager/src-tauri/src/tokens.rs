@@ -17,18 +17,7 @@ const REFRESH_NOTE_KEY: &str = "login-refresh-note";
 /// アプリとコマンド（lifemanager）で、鍵を新しくする順番を待つ（返したものを離すと終わる）。更新の鍵は 1 回しか使えないので、
 /// 同時に新しくすると、片方が断られてログインが消える。待ったあとは、鍵を読み直して、もう新しくなっていればそれを使う
 async fn wait_other_processes() -> Option<std::fs::File> {
-    tokio::task::spawn_blocking(|| {
-        let file = std::fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(false)
-            .open(std::env::temp_dir().join("life-manager-login.lock"))
-            .ok()?;
-        file.lock().ok()?;
-        Some(file)
-    })
-    .await
-    .ok()?
+    tokio::task::spawn_blocking(|| crate::process_lock::hold("login")).await.ok()?
 }
 
 fn project_key(owner: &str, repo: &str) -> String {

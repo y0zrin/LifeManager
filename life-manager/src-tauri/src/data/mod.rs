@@ -25,7 +25,8 @@ pub async fn backend_for(
     repo: &str,
 ) -> Result<Backend, String> {
     let client = if local::is_local(owner) { None } else { state.lock().await.clone() };
-    return Ok(match choose(owner, repo, projects_json, client)? {
+    let open = if app.is_app() { LocalProject::open } else { LocalProject::open_beside_app };
+    return Ok(match choose_with(open, owner, repo, projects_json, client)? {
         Backend::Local(project) => Backend::Local(project.with_app(app.clone())),
         github => github,
     });
@@ -44,12 +45,18 @@ pub fn local_backend(app: &Host, name: &str) -> Result<Backend, String> {
     });
 }
 
+pub fn choose(owner: &str, repo: &str, projects: impl FnOnce() -> String, client: Option<GitHubClient>) -> Result<Backend, String> {
+    return choose_with(LocalProject::open, owner, repo, projects, client);
+}
+
+type Open = fn(&std::path::Path, &str) -> Result<LocalProject, String>;
+
 /// 置き場を選ぶ（キーチェーンを読むところを外に出して、テストできるようにしてある）。
 /// プロジェクトの一覧は、ローカルのプロジェクトのときだけ読む
-pub fn choose(owner: &str, repo: &str, projects: impl FnOnce() -> String, client: Option<GitHubClient>) -> Result<Backend, String> {
+fn choose_with(open: Open, owner: &str, repo: &str, projects: impl FnOnce() -> String, client: Option<GitHubClient>) -> Result<Backend, String> {
     if local::is_local(owner) {
         let root = local_folder_of(&projects(), repo).ok_or_else(|| local::folder_missing(repo))?;
-        return Ok(Backend::Local(LocalProject::open(&root, repo)?));
+        return Ok(Backend::Local(open(&root, repo)?));
     }
     return Ok(Backend::GitHub(client.ok_or("トークンが未設定です")?));
 }

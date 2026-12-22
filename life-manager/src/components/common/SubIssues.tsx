@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { GitHubIssue } from "../../lib/types";
+import type { GitHubIssue, WriteFailure } from "../../lib/types";
 import { issueRef } from "../../lib/issueRef";
 import { githubMessage, isSameRepo, repoOf } from "../../lib/subIssues";
 import { IssueIndexContext, useParentOf } from "./SubIssueMarks";
@@ -25,8 +25,8 @@ interface SubIssuesProps {
   api: SubIssueApi;
   /** 子の詳細を開く（一覧にまだない子のときは、その子の中身も渡す） */
   onOpenIssue: (n: number, fallback?: GitHubIssue) => void;
-  onCloseIssue: (n: number) => Promise<void>;
-  onReopenIssue: (n: number) => Promise<void>;
+  onCloseIssue: (n: number) => Promise<WriteFailure>;
+  onReopenIssue: (n: number) => Promise<WriteFailure>;
 }
 
 /** 詳細のいちばん上の「↑ 親」。押すと親の詳細へ（ほかのリポジトリの親は GitHub で開く） */
@@ -138,8 +138,8 @@ export function SubIssues({ issue, allIssues, api, onOpenIssue, onCloseIssue, on
 
   function toggle(child: GitHubIssue) {
     run(async () => {
-      if (child.state === "closed") await onReopenIssue(child.number);
-      else await onCloseIssue(child.number);
+      const why = child.state === "closed" ? await onReopenIssue(child.number) : await onCloseIssue(child.number);
+      if (why !== null) throw why;
       const state = child.state === "closed" ? "open" : "closed";
       setChildren((prev) => (prev ?? []).map((c) => (c.number === child.number ? { ...c, state } : c)));
       return state === "closed" ? tr("{issueRef} をクローズしました", { issueRef: issueRef(child.number) }) : tr("{issueRef} をリオープンしました", { issueRef: issueRef(child.number) });

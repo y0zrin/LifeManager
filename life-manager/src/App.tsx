@@ -87,7 +87,7 @@ import { AccountPicker } from "./components/common/AccountPicker";
 import { AddRepoWizard } from "./components/common/AddRepoWizard";
 import { NotGitFolder } from "./components/common/NotGitFolder";
 import { MemoFab } from "./components/common/MemoFab";
-import type { GitCommit, GitFileChange, GitHubIssue, GitSetupStatus, Project, ViewType } from "./lib/types";
+import type { GitCommit, GitFileChange, GitHubIssue, GitSetupStatus, Project, ViewType, WriteFailure } from "./lib/types";
 import type { LabelFilters } from "./lib/taskList";
 import "./App.css";
 import { isEscape } from "./lib/keys";
@@ -795,12 +795,22 @@ function App() {
     setPullCreate({ head, issue });
     setView("pulls");
   }, [setView]);
+  // リポジトリの画面（PC）では上のバーに知らせを出さないので、タスクを変えられなかったときは、git の操作と同じ右下の知らせに出す（7-34）
+  const shown = <A extends unknown[]>(write: (...args: A) => Promise<WriteFailure>) => async (...args: A) => {
+    const why = await write(...args);
+    if (why !== null && !isMobile && repoView && git.status) git.notify("error", why);
+    return why;
+  };
+  const closeIssue = shown(gh.closeIssue);
+  const reopenIssue = shown(gh.reopenIssue);
+  const changeIssueStatus = shown(gh.changeIssueStatus);
+  const updateIssue = shown(gh.updateIssue);
   // 作業を始める（作業タブの ① で選んだとき）: 自分が担当でなければ自分を担当にし、状態を「進行中」にする（ボードと合わせる）
   const startWork = async (n: number) => {
     const issue = gh.issues.find((i) => i.number === n);
     if (!issue) return;
     if (gh.currentUser && !issue.assignees?.some((a) => a.login === gh.currentUser)) await gh.assignToMe(n);
-    if (!issue.labels.some((l) => l.name === "状態:進行中")) await gh.changeIssueStatus(n, "状態:進行中");
+    if (!issue.labels.some((l) => l.name === "状態:進行中")) await changeIssueStatus(n, "状態:進行中");
   };
   // Actions: 解決する順の山（サイドバーの 🔴・🟠 の数のため、画面を開いていなくても読む）と、プルリクのチェックから開く実行
   const actions = useActions(gh.owner, gh.repo, gh.connected && !gh.isLocal && !isMobile, view === "actions", gh.currentUser);
@@ -1142,9 +1152,9 @@ function App() {
         availableLabels={gh.visibleLabels}
         milestones={gh.milestones}
         collaborators={gh.collaborators}
-        updateIssue={gh.updateIssue}
-        onCloseIssue={gh.closeIssue}
-        onReopenIssue={gh.reopenIssue}
+        updateIssue={updateIssue}
+        onCloseIssue={closeIssue}
+        onReopenIssue={reopenIssue}
         onToggleTodo={gh.updateIssueBody}
         reminders={gh.reminders}
         onAddReminder={gh.addReminder}
@@ -1322,8 +1332,8 @@ function App() {
               onOpenIssue={setSelectedIssue}
               currentUser={gh.currentUser}
               onStartIssue={startWork}
-              onCloseIssue={gh.closeIssue}
-              onReopenIssue={gh.reopenIssue}
+              onCloseIssue={closeIssue}
+              onReopenIssue={reopenIssue}
               closedIssues={gh.closedIssues}
               onCreatePull={createPull}
               onOpenPull={openPull}
@@ -1338,12 +1348,8 @@ function App() {
               onListComments={gh.listComments}
               onComment={gh.createComment}
               members={gh.collaborators}
-              onStopIssue={async (n) => {
-                await gh.changeIssueStatus(n, "状態:未着手");
-              }}
-              onHandOverIssue={gh.isLocal ? undefined : async (n, to) => {
-                await gh.updateIssue(n, { assignees: [to] });
-              }}
+              onStopIssue={(n) => changeIssueStatus(n, "状態:未着手")}
+              onHandOverIssue={gh.isLocal ? undefined : (n, to) => updateIssue(n, { assignees: [to] })}
             />
           )}
 
@@ -1431,7 +1437,7 @@ function App() {
                 void gh.loadAll();
                 void gh.clearStatusAfterMerge(closes);
               }}
-              onPullCreatedForIssue={(n) => gh.changeIssueStatus(n, "状態:チェック待ち")}
+              onPullCreatedForIssue={(n) => changeIssueStatus(n, "状態:チェック待ち")}
               onFixLocally={folder && git.status ? fixPullLocally : undefined}
               localBranch={git.status?.branch ?? null}
               onOpenRun={openRun}

@@ -547,8 +547,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
           tr("日程"),
           ganttDates ? tr("{md} → {md2}（{ganttDays} 日）", { md: md(ganttDates.start), md2: md(ganttDates.end), ganttDays }) : none(),
           <>
-            <p className="idm-editor-hint">{tr("ガントの帯になります。")}{!isMobile && tr("ガントで帯をドラッグしても変えられます。")}</p>
-            <div className="idm-field">
+            <div className="idm-field" title={isMobile ? undefined : tr("ガントで帯をドラッグしても変えられます。")}>
               {tr("開始")}
               <input type="date" className="idm-input" value={ganttStart} onChange={(e) => setGanttStart(e.target.value)} />{tr("→ 終了")}
               <input type="date" className="idm-input" value={ganttEnd} onChange={(e) => setGanttEnd(e.target.value)} />

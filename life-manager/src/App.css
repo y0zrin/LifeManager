@@ -5287,12 +5287,6 @@ html.vt-pick.vt-up::view-transition-new(task-detail) { animation-name: vt-from-t
   background: var(--bg-primary);
 }
 
-.idm-editor-hint {
-  margin: 0 0 8px;
-  color: var(--text-faint);
-  font-size: var(--font-xs);
-}
-
 .idm-editor-btns {
   display: flex;
   justify-content: flex-end;
@@ -16726,7 +16720,9 @@ button.lh:hover {
   text-overflow: ellipsis;
 }
 
+/* 入りきらないときは、期間の方を「…」にする（CLEAR ★ は切らない。7-27） */
 .ms-kick .ms-clear {
+  flex: none;
   color: var(--accent-green-hover);
   font-weight: 900;
   letter-spacing: 0.12em;

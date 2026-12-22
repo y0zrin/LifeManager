@@ -25,9 +25,9 @@ import {
   type GroupKey, type LabelFilters, type ListMode, type SortKey,
 } from "../../lib/taskList";
 import { Avatar } from "../common/Avatar";
-import { inCategory, SECTION_PREFIX } from "../../lib/section";
+import { groupHeading, inCategory, SECTION_PREFIX } from "../../lib/section";
 import { addedCategories } from "../../lib/labelCategory";
-import { tr, trx, jaOf, labelText } from "../../lib/i18n";
+import { tr, trx, jaOf } from "../../lib/i18n";
 import { followMeAssignees, followMeFilter } from "../../lib/project";
 
 /** 並び・まとめ方・カード／表は、次に開いたときも同じにする */
@@ -630,7 +630,7 @@ export function DashboardView({
           <Fragment key={g.title || "all"}>
             {g.title && (
               <div className="task-group-head">
-                {trx("{title}<0>{length} 件</0>", { title: labelText(g.title), length: g.rows.length }, [<span />])}
+                {trx("{title}<0>{length} 件</0>", { title: groupHeading(g.title), length: g.rows.length }, [<span />])}
                 <EstimateSumText sum={sumEstimates(g.rows.map((r) => r.issue), unit)} />
               </div>
             )}

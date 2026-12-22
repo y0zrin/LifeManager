@@ -34,9 +34,9 @@ fn say(text: &str) {
     put(std::io::stdout(), text);
 }
 
-/// 案内とエラー
+/// 案内とエラー。渡された引数の値もそのまま出すので、URL に入った鍵はここで隠す（7-42）
 fn warn(text: &str) {
-    put(std::io::stderr(), text);
+    put(std::io::stderr(), &folder::hide_secret(text));
 }
 
 /// lifemanager.exe（lm.exe）の入口。終了コードを返す

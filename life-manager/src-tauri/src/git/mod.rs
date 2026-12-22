@@ -14,5 +14,7 @@ mod setup;
 mod status;
 mod watch;
 
+pub(crate) use status::RepoStatus;
+
 #[cfg(test)]
 pub(crate) mod scenario_tests;

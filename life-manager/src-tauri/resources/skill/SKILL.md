@@ -37,6 +37,24 @@ lifemanager commands --json
 - 書き込みは、使う人が頼んだものだけにします。公開のリポジトリでは、タスクの題・本文・コメントをだれでも読めます。
 - 失敗したときに、そのまま何度もやり直さないでください。先に `issue show` などで今の状態を確認します（届いていたのに返事だけが来なかった場合、同じタスクが 2 つできます）。
 
+## タスクの作業を進める
+
+コードを変える作業は、`git` を直接使わずに `work` のコマンドで始めて終えます。ブランチの名前・担当・状態がアプリの「作業をする」とそろうので、ほかのメンバーの画面にも作業中と表示されます。
+
+```
+lifemanager work start 12 --repo OWNER/REPO
+lifemanager git commit --repo OWNER/REPO --all --message '要約' --issue 12
+lifemanager git push --repo OWNER/REPO
+lifemanager pull create --repo OWNER/REPO --head ブランチ --closes 12
+lifemanager pull merge 34 --repo OWNER/REPO
+lifemanager work drop-branch --repo OWNER/REPO
+```
+
+- 作業フォルダは `work status` で表示します。ファイルはそのフォルダの中で直接書き換えます。
+- 途中で終えるときは `work stop 12`、ほかの人に渡すときは `work hand-over 12 --to 名前` です。どちらも、続きのブランチをタスクのコメントに残します。
+- 作業の報告は `issue comment 12` で書きます。
+- 競合したら、`git conflicts` で場所を読み、ファイルを直してから `git resolve ファイル --edited`、最後に `git continue` を実行します。どちらの中身を残すか決められないときは、使う人に確認します。
+
 ## 長い文の渡し方
 
 本文は UTF-8 のファイルに書いて `--body-file` で渡します。改行や記号がそのまま届きます。

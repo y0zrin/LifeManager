@@ -1,5 +1,5 @@
 //! プルリク
-use super::issue::{explain, written};
+use super::issue::{explain, set_status, written};
 use crate::cli::project::{body_of, Project};
 use crate::cli::spec::{flag, many, number_of, one, required, usage, Args, Danger, Fail, Reply, Spec, BODY, BODY_FILE, REPO};
 use crate::cli::{payload, view};
@@ -492,19 +492,6 @@ async fn compare(args: Args) -> Result<Reply, Fail> {
     Ok(Reply::json(json).text(text.trim_end()))
 }
 
-/// タスクの状態のラベルを付け替える（閉じているタスクは変えない）
-async fn wait_for_check(p: &Project, number: i64) -> Result<(), String> {
-    let issue = p.issue(number).await?;
-    let mut labels = view::names(&issue, "labels", "name");
-    if issue["state"] != "open" || labels.iter().any(|l| l == "状態:チェック待ち") {
-        return Ok(());
-    }
-    labels.retain(|l| !l.starts_with("状態:"));
-    labels.push("状態:チェック待ち".into());
-    let (h, s, o, r) = p.parts();
-    crate::update_issue(h, s, o, r, number, None, None, None, Some(labels), None, None, None, None, None).await.map(|_| ())
-}
-
 async fn create(args: Args) -> Result<Reply, Fail> {
     let text = body_of(&args)?;
     let closes = args.all("--closes").iter().map(|n| number_of(n)).collect::<Result<Vec<i64>, Fail>>()?;
@@ -531,7 +518,7 @@ async fn create(args: Args) -> Result<Reply, Fail> {
         notes.push(format!("注意: レビューは頼めませんでした: {}", why));
     }
     for n in &closes {
-        match wait_for_check(&p, *n).await {
+        match set_status(&p, *n, "チェック待ち").await {
             Ok(()) => notes.push(format!("#{} の状態を「チェック待ち」にしました", n)),
             Err(e) => notes.push(format!("注意: #{} の状態は変更できませんでした: {}", n, explain(e))),
         }

@@ -71,7 +71,7 @@ pub const BODY_FILE: Opt = one("--body-file", "ファイル", "本文を UTF-8 �
 pub struct Spec {
     /// 「issue list」のような名前（1 語か 2 語）
     pub name: &'static str,
-    /// 位置で渡す引数（「番号」など。最後が「…」なら何個でも）
+    /// 位置で渡す引数（「番号」など。最後が「…」なら何個でも。「[ファイル…]」のように [ ] で囲むと省略できる）
     pub words: &'static [&'static str],
     pub about: &'static str,
     pub opts: &'static [Opt],
@@ -301,8 +301,8 @@ fn read_options(spec: &Spec, rest: &[String]) -> Result<(Args, bool), Fail> {
 }
 
 fn check_words(spec: &Spec, args: &Args) -> Result<(), Fail> {
-    let endless = spec.words.last().is_some_and(|w| w.ends_with('…'));
-    if args.words.len() < spec.words.len() {
+    let endless = spec.words.last().is_some_and(|w| w.trim_end_matches(']').ends_with('…'));
+    if args.words.len() < spec.words.iter().filter(|w| !w.starts_with('[')).count() {
         return usage(format!("{} を指定してください（{}）", spec.words[args.words.len()], line_of(spec)));
     }
     if args.words.len() > spec.words.len() && !endless {
@@ -443,6 +443,7 @@ mod tests {
         Spec { name: "issue show", words: &["番号"], about: "中身", opts: &[REPO], danger: Danger::Read, covers: &[], run: nothing },
         Spec { name: "issue comment", words: &["番号"], about: "コメント", opts: &[REPO, BODY], danger: Danger::Write, covers: &[], run: nothing },
         Spec { name: "git stage", words: &["ファイル…"], about: "ステージ", opts: &[], danger: Danger::Write, covers: &[], run: nothing },
+        Spec { name: "git diff", words: &["[ファイル…]"], about: "差分", opts: &[], danger: Danger::Read, covers: &[], run: nothing },
         Spec { name: "status", words: &[], about: "状態", opts: &[], danger: Danger::Read, covers: &[], run: nothing },
     ];
 
@@ -463,7 +464,10 @@ mod tests {
         let Parsed::Run(1, args, false) = read("task show --repo o/r #12").unwrap() else { panic!() };
         assert_eq!(args.number(0), Ok(12));
         assert!(matches!(read("git stage a.txt b.txt").unwrap(), Parsed::Run(3, a, _) if a.words.len() == 2));
-        assert!(matches!(read("status").unwrap(), Parsed::Run(4, _, false)));
+        // 省略できる引数
+        assert!(matches!(read("git diff").unwrap(), Parsed::Run(4, a, _) if a.words.is_empty()));
+        assert!(matches!(read("git diff a.txt b.txt").unwrap(), Parsed::Run(4, a, _) if a.words.len() == 2));
+        assert!(matches!(read("status").unwrap(), Parsed::Run(5, _, false)));
     }
 
     #[test]

@@ -2,7 +2,9 @@
 //! アプリの処理と同じ関数を、画面なしで呼ぶ。コマンドは表（table）に 1 件ずつ書き、引数の読み取りと使い方の表示は表から作る（spec）。
 //! ログインはアプリのものを使う。結果は標準出力に、案内とエラーは標準エラー出力に出す。
 //! つながらないときは送信待ちにしない（エラーで終わる）
+mod branch;
 mod change;
+mod folder;
 mod payload;
 mod project;
 mod spec;
@@ -57,9 +59,10 @@ pub fn main() -> i32 {
 
 fn run(spec: &spec::Spec, args: spec::Args, json: bool) -> i32 {
     if spec.danger == Danger::Confirm && !args.has("--yes") {
-        let target = args.words.iter().cloned().chain(args.get("--repo")).collect::<Vec<_>>().join("・");
+        let target = args.words.iter().cloned().chain(["--repo", "--folder", "--to", "--name", "--email"].iter().filter_map(|o| args.get(o))).collect::<Vec<_>>().join("・");
+        let target = if target.is_empty() { target } else { format!("（{}）", target) };
         return finish(Fail::Confirm(format!(
-            "まだ実行していません: {}（{}）\n元に戻せないか、ほかの人に影響する操作です。実行してよいかを使う人に確認してから、同じコマンドに --yes を付けてください",
+            "まだ実行していません: {}{}\n元に戻せないか、ほかの人に影響する操作です。実行してよいかを使う人に確認してから、同じコマンドに --yes を付けてください",
             spec.about, target
         )));
     }
@@ -144,11 +147,8 @@ mod tests {
         }
         let excluded: BTreeSet<&str> = table::EXCLUDED.iter().map(|(n, _)| *n).collect();
         let missing: Vec<&String> = handlers.iter().filter(|h| !seen.contains_key(*h) && !excluded.contains(h.as_str())).collect();
-        // 4-51〜4-55 でコマンドにする。全部できたら 0 にする
-        assert!(missing.len() <= LEFT, "コマンドの表にない処理: {:?}", missing);
+        assert!(missing.is_empty(), "コマンドの表にない処理: {:?}（コマンドを作るか、table::EXCLUDED にわけを書く）", missing);
     }
-
-    const LEFT: usize = 58;
 
     // UT-135: 表の中が食い違っていない（名前が重ならない・分野の説明がある・書き込むコマンドが読むだけになっていない）
     #[test]

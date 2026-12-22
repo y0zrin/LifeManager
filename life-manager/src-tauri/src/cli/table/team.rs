@@ -513,7 +513,11 @@ async fn history(args: Args) -> Result<Reply, Fail> {
     let p = Project::open(&args)?;
     crate::data::github_only(&p.owner)?;
     let (_, s, o, r) = p.parts();
-    let got = json!(crate::github_history(s, o, r).await.map_err(explain)?);
+    Ok(commits(json!(crate::github_history(s, o, r).await.map_err(explain)?), limit))
+}
+
+/// 履歴（GitHub のものと、この PC の git のもの）を、新しい順に limit 件表示する
+pub fn commits(got: Value, limit: usize) -> Reply {
     let mut at: HashMap<&str, Vec<&str>> = HashMap::new();
     for f in got["refs"].as_array().into_iter().flatten() {
         at.entry(f["hash"].as_str().unwrap_or("")).or_default().push(f["name"].as_str().unwrap_or(""));
@@ -529,7 +533,7 @@ async fn history(args: Args) -> Result<Reply, Fail> {
         out.push(view::lean(json!({ "sha": hash, "date": c["date"], "author": c["author"], "subject": c["subject"], "parents": c["parents"], "refs": refs })));
     }
     let count = format!("{} 件（{} 件{}のうち）", out.len(), all.len(), if got["truncated"] == true { "以上" } else { "" });
-    Ok(Reply::json(Value::Array(out)).text(lines.join("\n")).note(count))
+    Reply::json(Value::Array(out)).text(lines.join("\n")).note(count)
 }
 
 async fn commit(args: Args) -> Result<Reply, Fail> {

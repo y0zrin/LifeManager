@@ -27,12 +27,12 @@ pub(crate) fn isolate_git_config() {
 }
 
 /// テストごとの使い捨てフォルダ（終わったら消す）
-struct Sandbox {
+pub(crate) struct Sandbox {
     root: PathBuf,
 }
 
 impl Sandbox {
-    fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         isolate_git_config();
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
         let root = std::env::temp_dir().join(format!("lm-git-{}-{}-{}", name, std::process::id(), n));
@@ -41,7 +41,7 @@ impl Sandbox {
         Sandbox { root }
     }
 
-    fn dir(&self, name: &str) -> PathBuf {
+    pub fn dir(&self, name: &str) -> PathBuf {
         self.root.join(name)
     }
 }
@@ -52,20 +52,20 @@ impl Drop for Sandbox {
     }
 }
 
-fn block<T>(f: impl std::future::Future<Output = T>) -> T {
+pub(crate) fn block<T>(f: impl std::future::Future<Output = T>) -> T {
     tauri::async_runtime::block_on(f)
 }
 
-fn s(p: &Path) -> String {
+pub(crate) fn s(p: &Path) -> String {
     p.to_string_lossy().to_string()
 }
 
 /// 準備用に git を直接呼ぶ（失敗したらテストを止める）
-fn git(dir: &Path, args: &[&str]) -> String {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     run(dir, args).unwrap_or_else(|e| panic!("{}", e)).output
 }
 
-fn write(dir: &Path, file: &str, content: &str) {
+pub(crate) fn write(dir: &Path, file: &str, content: &str) {
     let path = dir.join(file);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).unwrap();
@@ -73,7 +73,7 @@ fn write(dir: &Path, file: &str, content: &str) {
     fs::write(path, content).unwrap();
 }
 
-fn read(dir: &Path, file: &str) -> String {
+pub(crate) fn read(dir: &Path, file: &str) -> String {
     fs::read_to_string(dir.join(file)).unwrap()
 }
 
@@ -84,14 +84,14 @@ fn configure(dir: &Path, name: &str) {
     git(dir, &["config", "core.autocrlf", "false"]);
 }
 
-fn init_repo(dir: &Path) {
+pub(crate) fn init_repo(dir: &Path) {
     fs::create_dir_all(dir).unwrap();
     git(dir, &["init", "-q", "-b", "main"]);
     configure(dir, "Aoki");
 }
 
 /// 画面から呼ぶのと同じコマンドで、ステージしてコミットする
-fn commit_all(dir: &Path, message: &str) {
+pub(crate) fn commit_all(dir: &Path, message: &str) {
     block(git_stage(s(dir), vec![".".into()])).unwrap();
     block(git_commit(s(dir), vec![message.into()], false, false)).unwrap();
 }
@@ -105,13 +105,13 @@ fn head(dir: &Path) -> String {
 }
 
 /// GitHub の代わりの空リポジトリと、A さん・B さんの作業フォルダ（どちらも main に最初のコミットがある）
-struct Team {
+pub(crate) struct Team {
     _sb: Sandbox,
-    a: PathBuf,
-    b: PathBuf,
+    pub a: PathBuf,
+    pub b: PathBuf,
 }
 
-fn team(name: &str) -> Team {
+pub(crate) fn team(name: &str) -> Team {
     let sb = Sandbox::new(name);
     let remote = sb.dir("remote.git");
     fs::create_dir_all(&remote).unwrap();

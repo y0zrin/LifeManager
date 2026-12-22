@@ -452,6 +452,19 @@ pub async fn written(p: &Project, number: &Value, url: &Value, extra: Value) -> 
     Ok(Reply::json(json).text(format!("#{}{}", number, url)))
 }
 
+/// 開いているタスクの状態を変える（「チェック待ち」など。もうその状態なら何もしない）
+pub async fn set_status(p: &Project, number: i64, status: &str) -> Result<(), String> {
+    let issue = p.issue(number).await?;
+    let (mut labels, wanted) = (view::names(&issue, "labels", "name"), format!("状態:{}", status));
+    if issue["state"] != "open" || labels.contains(&wanted) {
+        return Ok(());
+    }
+    labels.retain(|l| !l.starts_with("状態:"));
+    labels.push(wanted);
+    let (h, s, o, r) = p.parts();
+    crate::update_issue(h, s, o, r, number, None, None, None, Some(labels), None, None, None, None, None).await.map(|_| ())
+}
+
 /// 付かなかったものがあれば、案内を付ける
 fn with_dropped(reply: Reply, dropped: &[String]) -> Reply {
     if dropped.is_empty() {

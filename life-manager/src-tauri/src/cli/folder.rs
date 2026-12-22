@@ -8,7 +8,7 @@ use crate::git::runner::GitRun;
 use serde_json::json;
 use std::path::Path;
 
-pub const IN_REPO: Opt = one("--repo", "OWNER/REPO", "プロジェクト（project folder で決めた作業フォルダを使う）");
+pub const IN_REPO: Opt = one("--repo", "OWNER/REPO", "プロジェクト（project folder で決めた作業フォルダを使う。--folder とどちらか 1 つを指定する）");
 pub const IN_FOLDER: Opt = one("--folder", "フォルダ", "git のフォルダ（プロジェクトにしていないとき、--repo の代わりに指定する）");
 
 pub struct Place {
@@ -89,9 +89,10 @@ impl Place {
     /// git の結果
     pub fn ran(&self, run: GitRun, note: impl Into<String>) -> Reply {
         let (command, output) = (hide_secret(&run.command), hide_secret(run.output.trim_end()));
-        let text = if output.is_empty() { command.clone() } else { output.clone() };
-        let mut reply = Reply::json(json!({ "folder": self.folder, "command": command, "output": output })).text(text);
         let note = note.into();
+        // 出力がなければ案内だけを出す（案内もなければ、実行した git のコマンド）
+        let text = if output.is_empty() && note.is_empty() { command.clone() } else { output.clone() };
+        let mut reply = Reply::json(json!({ "folder": self.folder, "command": command, "output": output })).text(text);
         if !note.is_empty() {
             reply = reply.note(note);
         }

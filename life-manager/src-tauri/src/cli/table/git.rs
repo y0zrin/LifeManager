@@ -27,7 +27,7 @@ pub const TABLE: &[Spec] = &[
     spec!("git install", [], "この PC に Git をインストールする（数分かかる。管理者の確認が出る）", [], Confirm, ["git_install"], install),
     spec!("git set-identity", [], "コミットに使う名前とメールアドレスを決める（この PC の全部のリポジトリで使う）", [required("--name", "名前", "コミットに残る名前"), required("--email", "メールアドレス", "コミットに残るメールアドレス")], Confirm, ["git_set_identity"], set_identity),
     spec!("git check-folder", ["フォルダ"], "フォルダの様子（git のリポジトリか・コミットとファイルの数・origin）を表示する", [], Read, ["git_folder_state", "git_check_folder"], check_folder),
-    spec!("git clone", ["OWNER/REPO"], "リポジトリをこの PC にクローンして、プロジェクトの作業フォルダにする（GitHub のほかは URL で指定する）", [required("--to", "フォルダ", "親のフォルダ（この中に、リポジトリの名前のフォルダができる）")], Write, ["git_clone_url", "git_clone"], clone),
+    spec!("git clone", ["OWNER/REPO"], "リポジトリをこの PC にクローンして、プロジェクトの作業フォルダにする（GitHub にないリポジトリは、OWNER/REPO の代わりに URL を書く）", [required("--to", "フォルダ", "親のフォルダ（なければ作る。この中に、リポジトリの名前のフォルダができる）")], Write, ["git_clone_url", "git_clone"], clone),
     spec!("git init", [], "フォルダを git のリポジトリにする", [NEW_FOLDER, one("--gitignore", "visualstudio|unity|unreal|none", ".gitignore のひな形を置いて、最初のコミットもする"), one("--message", "文", "最初のコミットの文（省略すると「最初のコミット」）")], Write, ["git_init", "git_publish_prepare"], init),
     spec!("git publish", [], "フォルダのコミットを、GitHub の空のリポジトリへ送って、プロジェクトの作業フォルダにする", [NEW_FOLDER, required("--to", "OWNER/REPO", "送る先（project create-repo で作れる。GitHub のほかは URL）"), flag("--replace-origin", "origin がほかのリポジトリでも、この送り先に変える")], Confirm, ["git_publish_push", "git_remote_exists"], publish),
     spec!("git use-account", [], "このフォルダの git が、アプリのアカウントで GitHub とやりとりするようにする", [IN_REPO, IN_FOLDER], Write, ["git_use_account"], use_account),
@@ -142,13 +142,15 @@ async fn app_login() -> Option<String> {
 async fn clone(args: Args) -> Result<Reply, Fail> {
     let from = args.words[0].clone();
     no_secret(&from)?;
-    let parent = full_path(&args.need("--to"))?;
+    let to = args.need("--to");
     let github = parse_github(&from);
     if let Some((o, r)) = &github {
         if let Some(there) = folder_by(o, r)?.filter(|f| Path::new(f).is_dir()) {
             return Err(format!("{}/{} の作業フォルダは、もう {} に決まっています。別の場所に作るときは、先に project folder --repo {}/{} --clear で外してください", o, r, there, o, r).into());
         }
     }
+    std::fs::create_dir_all(to.trim()).map_err(|e| format!("フォルダ {} を作れませんでした: {}", to, e))?;
+    let parent = full_path(&to)?;
     let login = if github.is_some() { app_login().await } else { None };
     let got = git::git_clone_url(parent, from.clone(), login.clone()).await.map_err(said)?;
     let mut reply = Reply::json(json!({ "folder": got.path, "command": hide_secret(&got.run.command), "repo": Value::Null })).text(&got.path);

@@ -22,7 +22,7 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "project info",
         words: &[],
-        about: "プロジェクトの様子（公開か・開いているタスクの数・作業フォルダなど）を表示する",
+        about: "プロジェクトの様子（公開か・開いているタスクの数・作業フォルダなど。この PC だけのプロジェクトでは、データのフォルダと記録の様子）を表示する",
         opts: &[REPO],
         danger: Danger::Read,
         covers: &["repo_card", "local_info"],
@@ -140,7 +140,7 @@ async fn projects() -> Result<Reply, Fail> {
         .iter()
         .map(|p| {
             let folder = p["folder"].as_str().map(|f| format!("  {}", f)).unwrap_or_default();
-            format!("{}{}{}", p["repo"].as_str().unwrap_or(""), if p["local_only"] == true { "（この PC だけ）" } else { "" }, folder)
+            format!("{}{}{}", p["repo"].as_str().unwrap_or(""), if p["local_only"] == true { "  [この PC だけ]" } else { "" }, folder)
         })
         .collect();
     let text = if lines.is_empty() { "プロジェクトはまだありません".to_string() } else { lines.join("\n") };
@@ -275,7 +275,7 @@ async fn folder(args: Args) -> Result<Reply, Fail> {
         crate::set_local_folder(owner, repo, to.clone())?;
         now = to;
     }
-    Ok(Reply::json(json!({ "repo": full, "folder": now })).text(now.unwrap_or_else(|| "作業フォルダは決まっていません".into())))
+    Ok(Reply::json(json!({ "repo": full, "folder": now })).text(now.unwrap_or_else(|| format!("作業フォルダは決まっていません。クローンしてあれば project folder --repo {} --set フォルダ で決め、なければ git clone {} --to 親のフォルダ で作れます", full, full))))
 }
 
 async fn remove(args: Args) -> Result<Reply, Fail> {

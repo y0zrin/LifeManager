@@ -159,7 +159,7 @@ async fn milestones(args: Args) -> Result<Reply, Fail> {
         .map(|m| {
             let count = |k: &str| m[k].as_u64().unwrap_or(0);
             let due = view::text(m, "due").map(|d| format!("  〜{}", d)).unwrap_or_default();
-            format!("{} {}  {}/{}{}", m["number"], m["title"].as_str().unwrap_or(""), count("closed_issues"), count("closed_issues") + count("open_issues"), due)
+            format!("{} {}  {}/{} 件完了{}", m["number"], m["title"].as_str().unwrap_or(""), count("closed_issues"), count("closed_issues") + count("open_issues"), due)
         })
         .collect();
     Ok(Reply::json(Value::Array(all)).text(lines.join("\n")))

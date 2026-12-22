@@ -96,7 +96,7 @@ pub fn issue(i: &Value) -> Value {
     }))
 }
 
-/// 一覧の 1 行「#12 [進行中] 題  @y0zrin  〜2026-12-25」
+/// 一覧の 1 行「#12 [進行中] 題  優先:高  3pt  @y0zrin  〜2026-12-25」
 pub fn issue_line(i: &Value) -> String {
     let mut out = format!("#{} ", i["number"]);
     let status = if i["state"] == "closed" { Some(if i["state_reason"] == "not_planned" { "予定なし" } else { "完了" }.to_string()) } else { text(i, "status") };
@@ -104,6 +104,12 @@ pub fn issue_line(i: &Value) -> String {
         out.push_str(&format!("[{}] ", s));
     }
     out.push_str(i["title"].as_str().unwrap_or(""));
+    if let Some(p) = text(i, "priority") {
+        out.push_str(&format!("  優先:{}", p));
+    }
+    if let Some(e) = text(i, "estimate") {
+        out.push_str(&format!("  {}", e));
+    }
     for a in i["assignees"].as_array().into_iter().flatten().filter_map(|a| a.as_str()) {
         out.push_str(&format!("  @{}", a));
     }
@@ -185,7 +191,7 @@ mod tests {
         assert_eq!((&i["type"], &i["status"], &i["section"], &i["estimate"]), (&json!("バグ"), &json!("進行中"), &json!("仕事"), &json!("3pt")));
         assert_eq!((&i["start"], &i["due"], &i["depends"], &i["parent"]), (&json!("2026-12-22"), &json!("2026-12-25"), &json!([3]), &json!(7)));
         assert!(i.get("priority").is_none() && i.get("sub_issues").is_none() && i.get("body").is_none());
-        assert_eq!(issue_line(&i), "#12 [進行中] ジャンプ  @a  〜2026-12-25");
+        assert_eq!(issue_line(&i), "#12 [進行中] ジャンプ  3pt  @a  〜2026-12-25");
         // 日程がなければ、マイルストーンの期限
         let mut plain = raw.clone();
         plain["body"] = Value::Null;

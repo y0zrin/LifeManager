@@ -24,7 +24,7 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "routine add",
         words: &["名前"],
-        about: "ルーチンを追加する（同じ名前があれば書き直す）",
+        about: "ルーチンを追加する（同じ名前があれば書き直す）。その時刻に Life Manager が開いている PC（トレイにあるときも）が、タスクを作る",
         opts: &[
             REPO,
             required("--title", "題", "作るタスクの題"),
@@ -175,14 +175,20 @@ fn key_of(args: &Args) -> Result<String, Fail> {
     Ok(key)
 }
 
+/// config save にそのまま渡せる JSON
+fn as_file(v: Value) -> Reply {
+    let text = serde_json::to_string_pretty(&v).unwrap_or_default();
+    Reply::json(v).text(text)
+}
+
 async fn config_show(args: Args) -> Result<Reply, Fail> {
     let key = key_of(&args)?;
     let p = Project::open(&args)?;
     let now = load(&p, &key).await?;
     if now.is_null() {
-        return Ok(Reply::json(default_of(&key)).note("まだ設定がないので、アプリの初めの値を表示しています"));
+        return Ok(as_file(default_of(&key)).note("まだ設定がないので、アプリの初めの値を表示しています"));
     }
-    Ok(Reply::json(now))
+    Ok(as_file(now))
 }
 
 /// 設定がないときに、アプリが使う値（画面の board.ts・estimate.ts・shared.ts と同じ）

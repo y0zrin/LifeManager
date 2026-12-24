@@ -7,6 +7,7 @@ import type { GitActions } from "../../hooks/useGitActions";
 import { isEnter } from "../../lib/keys";
 import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
+import { searchKey } from "../../lib/searchKey";
 
 interface GitToolbarProps {
   git: GitState;
@@ -98,8 +99,8 @@ function BranchSwitcher({ git: g, actions, disabled, remote }: { git: GitState; 
 
   const st = g.status;
   if (!st) return null;
-  const q = query.trim().toLowerCase();
-  const list = sortBranches(g.branches, st.default_branch).filter((b) => !q || b.name.toLowerCase().includes(q));
+  const q = searchKey(query).trim();
+  const list = sortBranches(g.branches, st.default_branch).filter((b) => !q || searchKey(b.name).includes(q));
 
   function choose(name: string) {
     setOpen(false);

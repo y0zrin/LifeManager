@@ -6,6 +6,7 @@ import type { Project } from "../../lib/types";
 import { isLocalProject } from "../../lib/project";
 import { repoKey as keyOf, useRepoFolderActions } from "../../hooks/useRepoFolderActions";
 import { tr } from "../../lib/i18n";
+import { searchKey } from "../../lib/searchKey";
 
 interface RepoSwitcherProps {
   projects: Project[];
@@ -88,8 +89,8 @@ export function RepoSwitcher({ projects, owner, repo, folders, onSwitch, onRemov
   const currentKey = `${owner}/${repo}`;
   const current = projects.find((p) => keyOf(p) === currentKey);
   const label = current?.name || currentKey;
-  const q = query.trim().toLowerCase();
-  const shown = projects.filter((p) => !q || keyOf(p).toLowerCase().includes(q) || (p.name ?? "").toLowerCase().includes(q));
+  const q = searchKey(query).trim();
+  const shown = projects.filter((p) => !q || searchKey(keyOf(p)).includes(q) || searchKey(p.name ?? "").includes(q));
 
   async function choose(p: Project) {
     setIsOpen(false);

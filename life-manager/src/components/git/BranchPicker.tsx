@@ -4,6 +4,7 @@ import { shortWhen, type BranchEntry } from "../../lib/history";
 import type { GitCommit } from "../../lib/types";
 import { isEnter } from "../../lib/keys";
 import { tr, trx } from "../../lib/i18n";
+import { searchKey } from "../../lib/searchKey";
 
 interface BranchPickerProps {
   entries: BranchEntry[];
@@ -25,8 +26,8 @@ export function BranchPicker({ entries, selected, byHash, local, onPick, onMenu 
   useDismiss(ref, open, close);
 
   const index = entries.findIndex((e) => e.name === selected);
-  const q = query.trim().toLowerCase();
-  const list = entries.filter((e) => !q || e.name.toLowerCase().includes(q));
+  const q = searchKey(query).trim();
+  const list = entries.filter((e) => !q || searchKey(e.name).includes(q));
   const main = list.filter((e) => e.isDefault || e.isCurrent);
   const others = list.filter((e) => !e.isDefault && !e.isCurrent);
 

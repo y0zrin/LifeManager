@@ -30,6 +30,7 @@ import { dropLocalComment, pruneLocalComments, putLocalComment, useLocalComments
 import { isMobile, keyHint } from "../../lib/platform";
 import { labelCategories } from "../../lib/labelCategory";
 import { labelText, tr, trx, localeTag } from "../../lib/i18n";
+import { searchKey } from "../../lib/searchKey";
 
 /** 詳細のタブ: 履歴（コメントと変更。はじめはこれ）・設定（ラベル・担当・ガントなど）・つながり（サブイシュー・関連）。内容（本文）はタブの上にいつも出す。スマホ（1.1.1）では、本文もタブ（はじめはこれ） */
 type DetailTab = "body" | "history" | "settings" | "links" | "artifacts";
@@ -153,9 +154,10 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
     ? allIssues
         .filter((i) => {
           if (i.number === issue.number || isSending(i.number)) return false;
-          const numMatch = depSearch.match(/^#?(\d+)$/);
+          const q = searchKey(depSearch).trim();
+          const numMatch = q.match(/^#?(\d+)$/);
           if (numMatch) return String(i.number).includes(numMatch[1]);
-          return i.title.toLowerCase().includes(depSearch.toLowerCase());
+          return searchKey(i.title).includes(q);
         })
         .slice(0, 5)
     : [];

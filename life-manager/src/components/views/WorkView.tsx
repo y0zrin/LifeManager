@@ -18,6 +18,7 @@ import { listSep, tr, trx } from "../../lib/i18n";
 import { isMobile, keyHint } from "../../lib/platform";
 import { isLocalProject } from "../../lib/project";
 import { defaultBranchOf, myWork, opensFree, parseIssueChoice, syncStep, workStashMessage, type IssueChoice } from "../../lib/workChoice";
+import { searchKey } from "../../lib/searchKey";
 
 /** コミット欄の書きかけ（画面を切り替えても消えないよう、App で持つ） */
 export interface CommitDraft {
@@ -1650,7 +1651,7 @@ function IssueStep({ issues, milestones, owner, repo, issue, closedIssue, choice
     askedRemote.current.add(pickedOwn);
     void checkRemote(pickedOwn).then((ok) => setOnRemote((m) => ({ ...m, [pickedOwn]: ok })));
   }, [pickedOwn, pickedLocal, checkRemote]);
-  const q = query.trim().toLowerCase().replace(/^#/, "");
+  const q = searchKey(query).trim().replace(/^#/, "");
   const inProgress = (i: GitHubIssue) => i.labels.some((l) => l.name === IN_PROGRESS);
   const mine = (i: GitHubIssue) => !!currentUser && !!i.assignees?.some((a) => a.login === currentUser);
   const inMilestone = (i: GitHubIssue) => (ms === "all" ? true : ms === "none" ? !i.milestone : String(i.milestone?.number ?? "") === ms);
@@ -1658,7 +1659,7 @@ function IssueStep({ issues, milestones, owner, repo, issue, closedIssue, choice
   const list = [...issues]
     .filter(inMilestone)
     .sort((a, b) => Number(mine(b)) - Number(mine(a)) || Number(inProgress(b)) - Number(inProgress(a)) || b.number - a.number)
-    .filter((i) => !q || String(i.number).startsWith(q) || i.title.toLowerCase().includes(q));
+    .filter((i) => !q || String(i.number).startsWith(q) || searchKey(i.title).includes(q));
   const missing = typeof choice === "number" && !issue && !closedIssue;
   const now = issue ?? closedIssue;
   const others = (i: GitHubIssue) => (i.assignees ?? []).map((a) => a.login).filter((l) => l !== currentUser);

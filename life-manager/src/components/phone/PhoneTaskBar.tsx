@@ -6,6 +6,7 @@ import { GROUP_LABELS, SORT_LABELS, type GroupKey, type ListMode, type SortKey }
 import { openCreate } from "../../lib/create";
 import { isEnter } from "../../lib/keys";
 import { tr, trx } from "../../lib/i18n";
+import { searchKey } from "../../lib/searchKey";
 import { FilterIcon, PhoneBar, PhoneBtn, PhoneRow, PhoneSeg } from "./PhoneBar";
 
 interface PhoneTaskBarProps {
@@ -43,7 +44,7 @@ export function PhoneTaskBar(p: PhoneTaskBarProps) {
   // 自分/全員 は段で選ぶので、「自分」は絞り込みに数えない
   const mine = !!f.currentUser && f.assignee === f.currentUser;
   const filtered = filterCount(f) - (mine ? 1 : 0);
-  const number = /^#?(\d+)$/.exec(p.search.trim())?.[1];
+  const number = /^#?(\d+)$/.exec(searchKey(p.search).trim())?.[1];
 
   return (
     <>

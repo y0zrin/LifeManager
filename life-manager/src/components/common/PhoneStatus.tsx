@@ -3,6 +3,7 @@ import { CELEBRATE_EVENT, type CelebrateDetail } from "../../lib/celebrate";
 import { isLoadError, phoneNotice, repeatsDone } from "../../lib/statusLine";
 import { SNACK_EVENT, type SnackDetail } from "../../lib/snack";
 import { tr } from "../../lib/i18n";
+import { usePhone } from "../../hooks/usePhone";
 
 /** 終わった操作の結果を出しておく長さ */
 const DONE_MS = 4000;
@@ -29,6 +30,7 @@ interface Shown {
  * 結果は少しで消え、エラーは × を押すか、ほかの画面へ移るまで残る。状態を変えた時などは「元に戻す」も出す（1.1.1）
  */
 export function PhoneStatus({ status, no }: PhoneStatusProps) {
+  const phone = usePhone();
   const [shown, setShown] = useState<Shown | null>(null);
   const timer = useRef(0);
   const seq = useRef(0);
@@ -58,7 +60,7 @@ export function PhoneStatus({ status, no }: PhoneStatusProps) {
     // 一覧を読めないあいだは、読み直すたびに同じエラーが来る。閉じたあとに、同じ文をまた出さない
     if (repeated && isLoadError(status)) return;
     const kind = phoneNotice(status);
-    const said = [...celebrated.current].find((label) => repeatsDone(status, label));
+    const said = [...celebrated.current].find((label) => repeatsDone(status, label, phone));
     if (said) celebrated.current.delete(said);
     // 「元に戻す」は、同じことを言う文や、読み直しの途中の文では消さない
     if (same.current !== null && (!kind || (kind === "done" && status.startsWith(same.current)))) return;
@@ -67,6 +69,7 @@ export function PhoneStatus({ status, no }: PhoneStatusProps) {
       return;
     }
     put({ text: status, kind }, kind === "error" ? 0 : DONE_MS);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, no, put]);
 
   // タスクを完了にしたときは、完了の知らせが出るので、結果の文は重ねない

@@ -1742,6 +1742,11 @@ function App() {
               onReopenMilestone={gh.reopenMilestone}
               onRefresh={gh.loadMilestones}
               onSelectIssue={setSelectedIssue}
+              columns={boardColumns(gh.boardConfig)}
+              onCloseIssue={closeIssue}
+              onReopenIssue={reopenIssue}
+              onPromote={gh.promoteIssue}
+              onStatusChange={gh.changeIssueStatus}
               repoKey={`${gh.owner}/${gh.repo}`}
               quest={display.settings.theme === "quest"}
               bar={display.settings.milestoneBar}

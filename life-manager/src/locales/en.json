@@ -3965,5 +3965,13 @@
  "サブイシューを作る": "New sub-issue",
  "既存の Issue をサブイシューにする": "Add an existing issue as a sub-issue",
  "関連するタスクをつなぐ": "Link a related task",
- "区画の設定": "Column settings"
+ "区画の設定": "Column settings",
+ "開始日": "Start date",
+ "開始: {date}": "Start {date}",
+ "終わった {length} 件": "Done: {length}",
+ "バーンダウン": "Burndown",
+ "見積もりで数える": "Count estimates instead",
+ "ボードでタスクを足す": "Add tasks on the board",
+ "ボスを置く": "Place a boss",
+ "マイルストーンを作る": "Create a milestone"
 }

@@ -106,7 +106,7 @@ export function PhoneTaskBar(p: PhoneTaskBarProps) {
         <div className="m-sheet-line" />
         <SheetOption icon="↕️" onClick={() => setSheet("view")}>{tr("並び・まとめる・見せ方")}</SheetOption>
         <SheetOption icon="☑️" onClick={() => { close(); p.onPick(); }}>{tr("選んでまとめて変える")}</SheetOption>
-        <SheetOption icon="🔄" onClick={() => { close(); p.onRefresh(); }}>{tr("更新")}</SheetOption>
+        <SheetOption icon="🔄" onClick={() => { close(); p.onRefresh(); }}>{tr("読み直す")}</SheetOption>
       </MobileSheet>
 
       <MobileSheet open={sheet === "view"} title={tr("並び・まとめる・見せ方")} onClose={close}>

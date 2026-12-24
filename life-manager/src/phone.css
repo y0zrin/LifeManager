@@ -2026,3 +2026,164 @@ html.phone .bd-desk.open .bd-desk-items {
 html.phone .bd-desk.open .bd-notes {
   flex: none;
 }
+
+/* --- マイルストーン（上のパネルは見るだけ） --- */
+
+html.phone .ms-select {
+  height: auto;
+  margin: 0;
+  padding: 3px;
+  overflow: visible;
+  border: 0;
+  background: none;
+}
+
+html.phone .ms-panel.main {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 10px;
+  padding: 10px 14px 12px;
+  border-radius: 16px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ms-accent) 18%, transparent);
+}
+
+html.phone .ms-info {
+  display: contents;
+}
+
+html.phone .ms-art {
+  grid-row: 1 / span 3;
+  width: 56px;
+  height: 56px;
+}
+
+html.phone .ms-view .phone-list {
+  padding: 0;
+}
+
+/* 「STAGE 3」は右に出ているので、小さな絵の中では出さない */
+html.phone .ms-art .stage-badge .word {
+  display: none;
+}
+
+html.phone .ms-gekiha {
+  padding: 0 4px;
+  border-width: 2px;
+  font-size: 16px;
+}
+
+html.phone .ms-kick {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  min-width: 0;
+  gap: 6px;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+html.phone .ms-name {
+  grid-column: 2;
+  grid-row: 2;
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.35;
+}
+
+html.phone .ms-party {
+  grid-column: 3;
+  grid-row: 2;
+  gap: 4px;
+  margin: 0;
+}
+
+html.phone .ms-party > span:first-child:not(.ms-face) {
+  display: none;
+}
+
+html.phone .ms-face {
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
+}
+
+html.phone .ms-desc {
+  grid-column: 2 / -1;
+  grid-row: 3;
+  margin: 0;
+  font-size: 14px;
+}
+
+html.phone .ms-meter-label,
+html.phone .ms-panel .stage-meter,
+html.phone .ms-facts {
+  grid-column: 1 / -1;
+}
+
+html.phone .ms-meter-label {
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+
+html.phone .ms-hp-tag {
+  font-size: 14px;
+}
+
+html.phone .ms-facts {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+html.phone .ms-facts:empty {
+  display: none;
+}
+
+/* 「終わった 5 件 ▾」 */
+html.phone .ms-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  margin: 2px 0 8px;
+  padding: 0 14px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+html.phone .ms-fold:disabled {
+  opacity: 1;
+}
+
+/* バーンダウン */
+html.phone .burndown {
+  padding: 0 10px 10px;
+}
+
+html.phone .bd-kpis {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+html.phone .bd-kpi:last-child {
+  grid-column: 1 / -1;
+}
+
+html.phone .bd-kpi-k,
+html.phone .bd-kpi-s,
+html.phone .bd-box .bd-title,
+html.phone .bd-legend,
+html.phone .bd-svg text {
+  font-size: 14px;
+}
+
+/* 確認や見本の計画の窓: 押せる物を大きく */
+html.phone .git-dialog .btn-sm,
+html.phone .git-dialog .btn-primary,
+html.phone .git-dialog .chk {
+  min-height: 44px;
+}

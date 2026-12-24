@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { BoardColumn, BoardConfig, BoardGenre, GitHubLabel } from "../../lib/types";
 import { BOARD_COUNT, BOARD_GENRES, boardColumns, genreOf } from "../../lib/board";
-import { tr, trx } from "../../lib/i18n";
+import { labelText, tr, trx } from "../../lib/i18n";
 import { plainText } from "../../lib/splitNote";
 
 interface BoardColumnsSettingProps {
@@ -124,7 +124,7 @@ export function BoardColumnsSetting({ boardConfig, labels, onSave, lean = false,
           {!used.has("none") && <option value="none">{tr("未分類（状態のラベルなし）")}</option>}
           {statusLabels.map((l) => (
             <option key={l.name} value={l.name}>
-              {l.name}
+              {labelText(l.name)}
             </option>
           ))}
         </select>

@@ -1,0 +1,3666 @@
+/* スマホの画面（幅 639px 以下のスマホ版。1.1.1）。
+   html.phone は usePhoneRoot が付ける。折りたたみを開いた時・PC の細い窓では付かないので、ここの決まりは当たらない。
+   並べ方: 上 = 見るだけ、中 = メイン、下 = 操作（ドックのすぐ上の段）。文字は 14px 以上、押す物は 44px 以上（段のボタンは 48px） */
+
+html.phone {
+  /* 画面のいちばん下の枠（知らせの段・操作の段・ドック）の高さ。PhoneFoot が測って --phone-bottom に入れる */
+  --bottom-nav-height: var(--phone-bottom, 64px);
+  --header-height: 52px;
+  --phone-dock: 64px;
+  --phone-hit: 48px;
+  --phone-radius: 14px;
+  --font-xs: 14px;
+  --font-sm: 14px;
+  --font-md: 15px;
+  --font-lg: 16px;
+  --font-xl: 18px;
+  --font-2xl: 20px;
+
+  /* 面と線 */
+  --row-bg: color-mix(in srgb, var(--picker-card) 60%, var(--picker-chip));
+  --row-line: color-mix(in srgb, var(--text-primary) 15%, transparent);
+  --row-edge: color-mix(in srgb, var(--text-primary) 26%, transparent);
+  /* 期限が近い日 */
+  --soon: color-mix(in srgb, var(--accent-yellow) 76%, var(--text-primary));
+  /* 決めるボタンと数の赤（どのテーマでも、白い字が読める濃さ） */
+  --phone-go: #1a7f37;
+  --phone-red: #c62828;
+  --phone-on: #ffffff;
+}
+
+/* --- 上: 画面の名前とリポジトリ --- */
+
+html.phone .phone-head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--header-height);
+  padding: 0 16px 0 14px;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+html.phone .phone-head h1 {
+  flex: 1 0 auto;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+html.phone .phone-head-repo {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- 下: 知らせの段・操作の段・ドック --- */
+
+html.phone .phone-foot {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 12;
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+html.phone .bottom-nav {
+  position: static;
+  box-sizing: content-box;
+  height: var(--phone-dock);
+}
+
+html.phone .phone-slot:not(:empty) + .bottom-nav {
+  border-top: 1px solid var(--border-default);
+}
+
+html.phone .phone-slot:empty + .bottom-nav {
+  border-top: 0;
+}
+
+html.phone .bottom-nav-btn {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+html.phone .bottom-nav-btn.active {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+html.phone .bottom-nav-badge {
+  top: 5px;
+  min-width: 20px;
+  border-radius: 10px;
+  background: var(--phone-red);
+  color: var(--phone-on);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+html.phone .phone-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 60px;
+  padding: 0 8px;
+}
+
+html.phone .phone-row + .phone-row {
+  margin-top: -6px;
+}
+
+html.phone .phone-btn,
+html.phone .phone-seg {
+  flex: none;
+  height: var(--phone-hit);
+  min-height: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--row-bg);
+  color: var(--text-primary);
+}
+
+html.phone .phone-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 0 12px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+html.phone .phone-btn:disabled {
+  opacity: 0.4;
+}
+
+html.phone .phone-btn--icon {
+  width: var(--phone-hit);
+  padding: 0;
+  font-size: 20px;
+}
+
+html.phone .phone-btn--wide {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+html.phone .phone-btn.on {
+  border-color: var(--accent-blue);
+  box-shadow: inset 0 0 0 1px var(--accent-blue);
+}
+
+html.phone .phone-btn-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.phone .phone-svg {
+  width: 22px;
+  height: 22px;
+}
+
+html.phone .phone-memo {
+  border-color: transparent;
+  background: var(--accent-green);
+}
+
+html.phone .phone-memo.at-right {
+  order: 1;
+}
+
+html.phone .phone-seg {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+html.phone .phone-seg--fit {
+  flex: none;
+}
+
+html.phone .phone-seg > button {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 0;
+  padding: 0 4px;
+  border: 0;
+  border-left: 1px solid var(--border-default);
+  border-radius: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+html.phone .phone-seg > button:first-child {
+  border-left: 0;
+}
+
+html.phone .phone-seg > button.on {
+  background: var(--accent-blue-bg);
+  box-shadow: inset 0 -3px 0 var(--accent-blue);
+  font-weight: 700;
+}
+
+/* 段の中の数 */
+html.phone .phone-n {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--accent-blue);
+  color: var(--bg-primary);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+
+html.phone .phone-n.red {
+  background: var(--phone-red);
+  color: var(--phone-on);
+}
+
+/* つながっていない・まだ送っていない変更がある時の段 */
+html.phone .phone-sync {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  min-height: 0;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--border-default);
+  border-radius: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 15px;
+  text-align: left;
+}
+
+html.phone .phone-sync-text {
+  flex: 1;
+}
+
+html.phone .phone-sync--warn .sync-dot {
+  background: var(--accent-yellow);
+}
+
+/* メモのボタンは段にあるので、段のない画面でだけ、角に出す */
+html.phone .app-shell:has(.phone-bar) .memo-fab-wrap {
+  display: none;
+}
+
+/* --- 画面の下の知らせ --- */
+
+html.phone .phone-status {
+  right: 8px;
+  bottom: calc(var(--phone-over, var(--phone-bottom, 64px)) + 8px);
+  left: 8px;
+  display: flex;
+  align-items: center;
+  max-width: none;
+  min-height: 52px;
+  padding: 0 4px 0 16px;
+  border: 0;
+  border-radius: var(--phone-radius);
+  background: var(--text-primary);
+  box-shadow: var(--shadow-popover);
+  color: var(--bg-primary);
+  font-size: 15px;
+}
+
+html.phone .phone-status.git-notice--error {
+  box-shadow: inset 6px 0 0 var(--phone-red), var(--shadow-popover);
+}
+
+html.phone .phone-status .git-notice-text {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+}
+
+html.phone .phone-status .git-notice-close,
+html.phone .phone-status-undo {
+  position: static;
+  flex: none;
+  min-width: var(--phone-hit);
+  height: var(--phone-hit);
+  min-height: 0;
+  max-height: none;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 15px;
+}
+
+html.phone .phone-status-undo {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+html.phone .app-shell:not(:has(.phone-bar)) .phone-status {
+  bottom: calc(var(--phone-bottom, 64px) + var(--fab-gap) + var(--fab-size) + 8px);
+}
+
+/* --- 下から出るパネル --- */
+
+html.phone .m-sheet {
+  max-height: min(88vh, calc(100vh - var(--kb, 0px) - 8px));
+  padding: 0 0 env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--border-default);
+  border-radius: 22px 22px 0 0;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  animation: phone-sheet 0.2s var(--ease-out);
+}
+
+/* キーボードが画面の下にかぶる端末では、その分だけ上げる */
+html.phone .m-sheet-dim {
+  z-index: 210;
+  padding-bottom: var(--kb, 0px);
+  overscroll-behavior: contain;
+}
+
+@keyframes phone-sheet {
+  from { translate: 0 40%; }
+}
+
+html.phone .m-sheet-grab {
+  touch-action: none;
+}
+
+html.phone .m-sheet-grip {
+  width: 36px;
+  margin: 10px auto 4px;
+  background: var(--text-muted);
+}
+
+html.phone .m-sheet-head {
+  margin: 0;
+  padding: 6px 20px 8px;
+}
+
+html.phone .m-sheet-head h3 {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .m-sheet-body {
+  overscroll-behavior: contain;
+  padding-bottom: 10px;
+}
+
+html.phone .m-opt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 50px;
+  padding: 4px 20px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 16px;
+  text-align: left;
+}
+
+html.phone .m-opt.on {
+  background: var(--accent-blue-bg);
+  font-weight: 700;
+}
+
+html.phone .m-opt:disabled {
+  opacity: 0.45;
+}
+
+html.phone .m-opt-icon {
+  flex: none;
+  width: 26px;
+  font-size: 20px;
+  line-height: 1;
+  text-align: center;
+}
+
+html.phone .m-opt-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.phone .m-opt-text small {
+  display: block;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .m-sheet-line {
+  margin: 4px 0;
+  border-top: 1px solid var(--border-default);
+}
+
+/* パネルの中の入力とボタン */
+html.phone .m-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 14px 6px;
+}
+
+html.phone .m-form-row {
+  display: flex;
+  gap: 8px;
+}
+
+html.phone .m-field {
+  width: 100%;
+  min-height: var(--phone-hit);
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 16px;
+}
+
+html.phone .m-field:focus {
+  border-color: var(--accent-blue);
+  outline: none;
+}
+
+html.phone .m-label {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .m-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html.phone .m-chip {
+  height: 44px;
+  min-height: 0;
+  max-width: 100%;
+  padding: 0 14px;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: 22px;
+  background: var(--row-bg);
+  color: var(--text-primary);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .m-chip.on {
+  border-color: var(--accent-blue);
+  background: var(--accent-blue-bg);
+  font-weight: 700;
+}
+
+html.phone .m-go,
+html.phone .m-sub,
+html.phone .m-form .btn-primary,
+html.phone .m-form .btn-sm {
+  flex: 1;
+  height: var(--phone-hit);
+  min-height: var(--phone-hit);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--phone-go);
+  color: var(--phone-on);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+html.phone .m-sub,
+html.phone .m-form .btn-sm {
+  border-color: var(--border-default);
+  background: var(--row-bg);
+  color: var(--text-primary);
+}
+
+html.phone .m-go:disabled,
+html.phone .m-form .btn-primary:disabled {
+  opacity: 0.45;
+}
+
+/* 完了の知らせも、ほかの知らせと同じ所・同じ形に */
+html.phone .cel-toasts {
+  right: 8px;
+  bottom: calc(var(--phone-over, var(--phone-bottom, 64px)) + 8px);
+  left: 8px;
+  align-items: stretch;
+  transform: none;
+}
+
+html.phone .cel-toast {
+  min-height: 52px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--phone-radius);
+  background: var(--text-primary);
+  box-shadow: var(--shadow-popover);
+  color: var(--bg-primary);
+  font-size: 15px;
+  font-weight: 400;
+  white-space: normal;
+}
+
+html.phone .cel-toast.has-undo {
+  justify-content: space-between;
+  padding: 2px 4px 2px 16px;
+}
+
+html.phone .cel-undo {
+  flex: none;
+  height: var(--phone-hit);
+  padding: 0 12px;
+  border: 0;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* --- 画面の中の枠と行 --- */
+
+html.phone .phone-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px 12px;
+}
+
+html.phone .ph-panel {
+  overflow: hidden;
+  border: 1px solid var(--row-edge);
+  border-radius: var(--phone-radius);
+  background: var(--row-bg);
+}
+
+html.phone .ph-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px 6px;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+html.phone .ph-empty {
+  margin: 0;
+  padding: 10px 14px 14px;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+/* 数 4 つと、状態ごとの帯 */
+html.phone .ph-nums {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 8px 6px;
+}
+
+html.phone .ph-nums > div {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: center;
+}
+
+html.phone .ph-nums b {
+  display: block;
+  color: var(--text-primary);
+  font-size: 24px;
+}
+
+html.phone .ph-nums b.soon {
+  color: var(--soon);
+}
+
+html.phone .ph-nums small {
+  display: block;
+  font-size: 14px;
+}
+
+html.phone .ph-states {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin: 2px 14px 8px;
+  overflow: hidden;
+  border-radius: 5px;
+}
+
+html.phone .ph-states i {
+  flex: 1 1 0;
+  min-width: 3px;
+}
+
+html.phone .ph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 0 14px 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .ph-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 3px;
+}
+
+/* 1 件の行 */
+html.phone .ph-li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding-left: 14px;
+  border-top: 1px solid var(--row-line);
+}
+
+html.phone .ph-li:first-child {
+  border-top: 0;
+}
+
+html.phone .ph-li-icon {
+  flex: none;
+  width: 24px;
+  font-size: 18px;
+  text-align: center;
+}
+
+html.phone .ph-li-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 7px 12px 7px 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+html.phone .ph-li-main b {
+  font-weight: 600;
+}
+
+html.phone .ph-clamp {
+  /* 文節の途中で折り返さない（対応していない端末では、ふつうの折り返し） */
+  word-break: auto-phrase;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+html.phone .ph-sub {
+  display: block;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .ph-li-x {
+  flex: none;
+  width: var(--phone-hit);
+  height: var(--phone-hit);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 20px;
+}
+
+/* --- メニュー --- */
+
+html.phone .phone-page .tw--compact {
+  margin: 0;
+  border: 1px solid var(--row-edge);
+  border-radius: var(--phone-radius);
+  background: var(--row-bg);
+}
+
+/* 画面の札（ドックのすぐ上の段。4 つずつ） */
+html.phone .phone-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+}
+
+html.phone .phone-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  height: 74px;
+  padding: 0 2px;
+  border: 1px solid var(--row-edge);
+  border-radius: var(--phone-radius);
+  background: var(--row-bg);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+html.phone .phone-tile-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+html.phone .phone-tile-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: pre-line;
+}
+
+html.phone .phone-tile .phone-n {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+}
+
+/* メニューから開いた画面で、メニューへ戻る印 */
+html.phone .bottom-nav-back {
+  font-size: 30px;
+  line-height: 19px;
+}
+
+/* パネルの行の右の「⋯」 */
+html.phone .m-opt-row {
+  display: flex;
+  align-items: center;
+}
+
+html.phone .m-opt-row .m-opt {
+  flex: 1;
+  min-width: 0;
+}
+
+html.phone .m-opt-more {
+  flex: none;
+  width: 52px;
+  height: 50px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 20px;
+}
+
+html.phone .m-note,
+html.phone .m-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+html.phone .m-note {
+  padding: 8px 20px;
+}
+
+html.phone .m-note.err {
+  color: var(--accent-red);
+}
+
+html.phone .m-text {
+  padding: 0 6px;
+  color: var(--text-primary);
+}
+
+/* --- 上の区分（見るだけの数と条件） --- */
+
+html.phone .ph-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  margin-bottom: 8px;
+  padding: 8px 14px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .ph-top b {
+  color: var(--text-primary);
+  font-size: 18px;
+}
+
+html.phone .ph-top b.soon {
+  color: var(--soon);
+}
+
+html.phone .ph-top-right {
+  margin-left: auto;
+}
+
+html.phone .ph-top-line {
+  flex: 1 0 100%;
+}
+
+/* --- タスクのカード --- */
+
+html.phone .phone-list {
+  padding: 8px 10px 12px;
+}
+
+html.phone .task-group-head {
+  margin: 10px 4px 6px;
+  font-size: 15px;
+}
+
+html.phone .pt-card.issue-card {
+  display: flex;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 1px solid var(--row-edge);
+  border-radius: var(--phone-radius);
+  background: var(--row-bg);
+  box-shadow: none;
+}
+
+html.phone .pt-card.issue-card--picked {
+  border-color: var(--accent-blue);
+  background: var(--accent-blue-bg);
+}
+
+html.phone .pt-card.issue-card--failed {
+  border-color: var(--accent-red);
+}
+
+html.phone .pt-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--phone-hit);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+html.phone .pt-check i {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--text-secondary);
+  border-radius: 50%;
+  color: transparent;
+  font-size: 15px;
+  font-style: normal;
+  line-height: 1;
+}
+
+html.phone .pt-check--pick i {
+  border-radius: 6px;
+}
+
+html.phone .pt-card--done .pt-check i {
+  border-color: transparent;
+  background: var(--phone-go);
+  color: var(--phone-on);
+}
+
+html.phone .pt-check[aria-checked="true"] i {
+  border-color: transparent;
+  background: var(--accent-blue);
+  color: var(--bg-primary);
+}
+
+html.phone .pt-check[aria-checked="false"] i {
+  border-color: var(--text-secondary);
+  background: none;
+  color: transparent;
+}
+
+html.phone .pt-body {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px 4px 0;
+}
+
+html.phone .pt-main {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+html.phone .pt-main:disabled {
+  opacity: 1;
+}
+
+html.phone .pt-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+html.phone .pt-meta > * {
+  flex: none;
+}
+
+html.phone .pt-meta .pt-cut {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.phone .pt-meta .due-chip,
+html.phone .pt-meta .est-chip {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+}
+
+html.phone .pt-meta .due-chip--soon,
+html.phone .pt-meta .due-chip--over {
+  color: var(--soon);
+  font-weight: 700;
+}
+
+html.phone .pt-title {
+  display: -webkit-box;
+  margin-top: 1px;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+html.phone .pt-card--done .pt-title {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+
+html.phone .pt-parent {
+  display: block;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .pt-low {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+}
+
+html.phone .pt-state {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 46px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+html.phone .pt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--c) 60%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--c) 16%, var(--row-bg));
+  color: var(--text-primary);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+html.phone .pt-pill::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+  content: "";
+}
+
+html.phone .pt-tags {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+html.phone .pt-tags .sub-badge {
+  flex: none;
+  margin: 0;
+  font-size: 14px;
+}
+
+html.phone .pt-tag {
+  flex: none;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 7px;
+  overflow: hidden;
+  border: 1px solid var(--text-muted);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .pt-send {
+  padding: 4px 0 8px;
+  font-size: 14px;
+}
+
+/* 段の中の、字だけの所 */
+html.phone .phone-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .phone-btn.go {
+  border-color: transparent;
+  background: var(--phone-go);
+  color: var(--phone-on);
+  font-weight: 700;
+}
+
+html.phone .phone-btn.left {
+  justify-content: flex-start;
+}
+
+/* 札の上に、端末の選ぶ画面を出す欄を重ねる */
+html.phone .m-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+html.phone .m-pick > select,
+html.phone .m-pick > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  opacity: 0;
+}
+
+html.phone .m-pick:focus-within {
+  outline: 2px solid var(--accent-blue);
+}
+
+/* 日付の欄は、どこを押してもカレンダーが開くように */
+html.phone .m-pick > input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* パネルの下の段 */
+html.phone .m-sheet-foot {
+  gap: 8px;
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--border-default);
+}
+
+html.phone .m-sheet-row {
+  padding: 6px 20px 8px;
+  border-top: 0;
+}
+
+html.phone .m-sheet-label {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* 絞り込みの中身 */
+html.phone .m-sheet-body .task-filter-grid {
+  gap: 10px;
+  padding: 0 14px 8px;
+  border-top: 0;
+}
+
+html.phone .task-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html.phone .task-filter-name {
+  flex: 1 0 100%;
+  min-height: 24px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .task-filter-opt {
+  height: 44px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--border-default);
+  border-radius: 22px;
+  background: var(--row-bg);
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .task-filter-opt.on {
+  border-color: var(--accent-blue);
+  background: var(--accent-blue-bg);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+html.phone .task-filter-mode button {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+html.phone .m-sheet select,
+html.phone .m-bulk .btn-sm {
+  width: 100%;
+  height: var(--phone-hit);
+  font-size: 16px;
+}
+
+/* 作る欄（くわしく） */
+html.phone .phone-form .input-full,
+html.phone .phone-form .textarea-full {
+  margin: 0;
+  font-size: 16px;
+}
+
+html.phone .phone-form .label-selector {
+  gap: 8px;
+}
+
+html.phone .phone-form .label-chip,
+html.phone .phone-form .assignee-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 22px;
+  font-size: 14px;
+}
+
+html.phone .phone-form .form-date {
+  min-width: 0;
+  height: var(--phone-hit);
+  font-size: 15px;
+}
+
+html.phone .phone-form .form-hint,
+html.phone .phone-form .form-check {
+  font-size: 14px;
+}
+
+html.phone .phone-form .form-check {
+  min-height: 44px;
+  gap: 8px;
+}
+
+html.phone .phone-form .form-check input {
+  width: 22px;
+  height: 22px;
+}
+
+html.phone .phone-form .est-picker {
+  flex-wrap: wrap;
+}
+
+html.phone .phone-form .est-picker button {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+/* 選んでいないラベルは、薄くせずに、色を縁だけに出す（付いている色は style なので !important） */
+html.phone .phone-form .label-chip:not(.active),
+html.phone .phone-form .assignee-chip:not(.active) {
+  border: 1px solid var(--row-edge);
+  background: var(--row-bg) !important;
+  color: var(--text-primary) !important;
+  opacity: 1;
+}
+
+html.phone .phone-form .issue-templates-row > button {
+  min-height: 44px;
+  border-radius: 22px;
+  font-size: 14px;
+}
+
+html.phone .empty-message {
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+/* --- タスクの詳細（画面いっぱい。上に題、中にタブの中身、下にタブと操作） --- */
+
+html.phone .palette-overlay.issue-overlay {
+  padding: 0;
+  background: var(--bg-primary);
+}
+
+html.phone .modal-content.idm-phone {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+}
+
+html.phone .idm-phone .phone-head {
+  flex: none;
+}
+
+html.phone .idm-mid {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 8px 10px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html.phone .idm-mid > * {
+  flex: none;
+}
+
+html.phone .idm-foot {
+  flex: none;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+html.phone .idm-foot .phone-seg small {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+html.phone .idm-foot .phone-row + .phone-row .phone-btn:not(.phone-btn--icon):not(.phone-btn--wide) {
+  min-width: 76px;
+}
+
+/* 細い画面では、絵を出さずに「コメント」の字を全部出す */
+@media (max-width: 385px) {
+  html.phone .idm-foot .phone-btn--wide {
+    padding: 0 4px;
+  }
+
+  html.phone .idm-say {
+    display: none;
+  }
+}
+
+html.phone .idm-sos {
+  border-color: var(--phone-red);
+}
+
+/* 題と、今の状態 */
+html.phone .idm-top {
+  padding: 12px 14px;
+}
+
+html.phone .idm-top h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+html.phone .idm-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .idm-meta .due-chip,
+html.phone .idm-meta .est-chip {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+}
+
+html.phone .idm-meta .due-chip--soon,
+html.phone .idm-meta .due-chip--over {
+  color: var(--soon);
+  font-weight: 700;
+}
+
+html.phone .idm-meta-ms {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .idm-checks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .idm-checks > span {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--row-line);
+}
+
+html.phone .idm-checks i {
+  display: block;
+  height: 100%;
+  background: var(--accent-green-hover);
+}
+
+/* 本文。チェックは、行のどこを押しても付け外しできる大きさに */
+html.phone .idm-tab-body .task-list-body {
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+}
+
+html.phone .idm-phone .gfm {
+  color: var(--text-primary);
+  font-size: 16px;
+}
+
+html.phone .idm-phone .gfm-tasks {
+  padding-left: 0;
+}
+
+/* 押すと開く行（設定・つながり） */
+html.phone .idm-li {
+  width: 100%;
+  padding: 6px 14px;
+  border: 0;
+  border-top: 1px solid var(--row-line);
+  border-radius: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 15px;
+  text-align: left;
+}
+
+html.phone .idm-phone .idm-key {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+html.phone .idm-phone .idm-val {
+  flex: 1;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: 15px;
+  text-align: right;
+}
+
+html.phone .idm-phone .idm-none,
+html.phone .idm-phone .idm-person,
+html.phone .idm-phone .idm-dep {
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .idm-phone .idm-none {
+  color: var(--text-secondary);
+}
+
+/* ラベルの札。色は style で決まっているので !important（濃い色に黒い字だと読めないため、字はテーマの色で出す） */
+html.phone .idm-phone .label-badge {
+  margin: 1px 4px 3px 0 !important;
+  border: 1px solid var(--label);
+  background: color-mix(in srgb, var(--label) 20%, var(--row-bg)) !important;
+  color: var(--text-primary) !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+}
+
+html.phone .phone-form .label-chip.active {
+  border: 1px solid var(--accent-blue);
+  background: var(--accent-blue-bg) !important;
+  color: var(--text-primary) !important;
+}
+
+html.phone .m-sheet .link-button {
+  min-height: 44px;
+  font-size: 15px;
+}
+
+html.phone .idm-go {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 20px;
+}
+
+html.phone .idm-phone .idm-props {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 0;
+  background: none;
+}
+
+html.phone .idm-phone .idm-grp {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--row-edge);
+  border-radius: var(--phone-radius);
+  background: var(--row-bg);
+}
+
+html.phone .idm-phone .idm-grp-title {
+  margin: 0;
+  padding: 10px 14px 4px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  letter-spacing: 0;
+}
+
+html.phone .idm-grp-title + .idm-li {
+  border-top: 0;
+}
+
+/* 設定のパネルの中 */
+html.phone .idm-sheet .idm-field,
+html.phone .idm-sheet .idm-label-group {
+  gap: 8px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .idm-sheet .idm-label-group > small {
+  flex: 1 0 100%;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .idm-sheet .idm-input,
+html.phone .idm-sheet .est-other,
+html.phone .m-form .input-full {
+  width: 100%;
+  min-height: var(--phone-hit);
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 16px;
+}
+
+html.phone .idm-sheet .idm-pick {
+  min-height: 44px;
+  padding: 0 14px;
+  border-width: 1px;
+  border-radius: 22px;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .idm-sheet .idm-editor-btns {
+  gap: 8px;
+  margin: 0;
+}
+
+html.phone .idm-sheet .idm-dep {
+  min-height: 44px;
+  padding: 0 0 0 14px;
+  border-radius: 22px;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .idm-sheet .idm-dep > span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  font-size: 18px;
+}
+
+html.phone .idm-sheet .idm-remind {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+}
+
+html.phone .idm-sheet .chk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-right: 14px;
+  font-size: 16px;
+}
+
+html.phone .idm-sheet .chk input {
+  width: 22px;
+  height: 22px;
+}
+
+html.phone .m-sheet .sub-issues-add,
+html.phone .m-sheet .related-issues-add {
+  display: block;
+  margin: 0;
+}
+
+/* 幅は style で決まっている（PC の欄）ので !important */
+html.phone .idm-sheet input.idm-input {
+  width: 100% !important;
+}
+
+html.phone .m-sheet .suggestion-dropdown {
+  position: static;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 8px 0 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+html.phone .m-sheet .suggestion-item {
+  min-height: var(--phone-hit);
+  padding: 4px 6px;
+  font-size: 15px;
+}
+
+html.phone .m-sheet .suggestion-item > * {
+  font-size: 15px;
+}
+
+html.phone .m-text.err {
+  color: var(--accent-red);
+}
+
+/* 履歴 */
+html.phone .idm-tab-history,
+html.phone .idm-tab-artifacts {
+  padding: 10px 14px;
+}
+
+html.phone .idm-phone .timeline-event,
+html.phone .idm-phone .timeline-when,
+html.phone .idm-phone .timeline-comment-who,
+html.phone .idm-phone .issue-timeline-note {
+  font-size: 14px;
+}
+
+html.phone .idm-phone .issue-timeline .btn-sm,
+html.phone .idm-phone .issue-timeline .btn-primary {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+
+/* つながり */
+html.phone .idm-phone .sub-issues,
+html.phone .idm-phone .related-issues {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+html.phone .idm-phone .sub-issues-head,
+html.phone .idm-phone .related-issues-head {
+  margin: 0;
+  padding: 10px 14px 6px;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+html.phone .idm-phone .related-issues {
+  border-top: 1px solid var(--row-edge);
+}
+
+html.phone .idm-phone .sub-issues-bar {
+  margin: 0 14px 8px;
+}
+
+html.phone .idm-phone .sub-issues-list {
+  margin: 0;
+}
+
+html.phone .idm-phone .sub-issue {
+  gap: 6px;
+  min-height: 52px;
+  padding: 0;
+  border-top: 1px solid var(--row-line);
+  border-radius: 0;
+}
+
+html.phone .idm-phone .sub-issue-state,
+html.phone .idm-phone .sub-issue-remove,
+html.phone .idm-phone .related-chip-remove {
+  flex: none;
+  width: var(--phone-hit);
+  height: var(--phone-hit);
+  min-height: 0;
+  color: var(--text-secondary);
+  font-size: 20px;
+}
+
+html.phone .idm-phone .sub-issue-title {
+  min-height: var(--phone-hit);
+  padding: 4px 0;
+  font-size: 15px;
+  white-space: normal;
+}
+
+html.phone .idm-phone .sub-issue-number,
+html.phone .idm-phone .sub-issue-status {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .idm-phone .sub-issues-note {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+html.phone .idm-phone .related-issues-chips {
+  display: block;
+}
+
+html.phone .idm-phone .related-chip {
+  display: flex;
+  max-width: none;
+  padding: 0 0 0 14px;
+  border: 0;
+  border-top: 1px solid var(--row-line);
+  border-radius: 0;
+  background: none;
+}
+
+html.phone .idm-phone .related-chip-title {
+  flex: 1;
+  max-width: none;
+  min-height: 52px;
+  color: var(--text-primary);
+  font-size: 15px;
+  text-align: left;
+  white-space: normal;
+}
+
+html.phone .idm-phone .related-chip-number,
+html.phone .idm-phone .related-chip-note {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .idm-phone .parent-crumb {
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 6px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--row-edge);
+  border-radius: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 15px;
+  text-align: left;
+  white-space: normal;
+}
+
+/* 成果物 */
+html.phone .idm-phone .af-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+html.phone .idm-phone .af-kind,
+html.phone .idm-phone .af-body small,
+html.phone .idm-phone .af-commits {
+  font-size: 14px;
+}
+
+html.phone .idm-phone .af-commit {
+  max-width: 100%;
+}
+
+html.phone .idm-phone .af-play {
+  width: 44px;
+  height: 44px;
+}
+
+/* マイルストーン達成の画面のボタン */
+html.phone .ms-cel-btn {
+  min-height: 44px;
+}
+
+/* 達成の題は、切らずに折り返す */
+html.phone .ms-cel-title,
+html.phone .ms-cel-banner {
+  overflow: visible;
+  letter-spacing: 0.02em;
+  white-space: normal;
+  text-overflow: clip;
+  text-wrap: balance;
+}
+
+html.phone .ms-cel-banner {
+  padding-right: 36px;
+  padding-left: 36px;
+  font-size: 22px;
+}
+
+html.phone .idm-phone .gfm-task {
+  margin: 0;
+}
+
+html.phone .idm-phone .gfm-task-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 4px 0;
+  border-top: 1px solid var(--row-line);
+}
+
+html.phone .idm-phone .gfm-task-line input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
+html.phone .idm-phone .gfm-task.done > .gfm-task-line .gfm-task-text,
+html.phone .idm-phone .timeline-when,
+html.phone .idm-phone .af-body small {
+  color: var(--text-secondary);
+}
+
+/* --- ボード（付箋を 2 列に。「移動」は付箋の下の段） --- */
+
+html.phone .bd-conds {
+  flex: none;
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .bd-wall {
+  display: block;
+  padding: 14px 10px 56px;
+}
+
+html.phone .bd-wall.look-summer {
+  padding-top: 20px;
+}
+
+html.phone .bd-board {
+  min-height: 0;
+  margin-bottom: 14px;
+  padding: 10px 12px 6px;
+}
+
+html.phone .bd-wall.look-summer > .bd-board,
+html.phone .bd-wall.look-kingyo > .bd-board {
+  margin-bottom: 28px;
+}
+
+/* 文鳥: 止まり木の上に、パートナーの文鳥が入るすき間 */
+html.phone .bd-wall.look-buncho {
+  padding: 54px 12px 60px;
+}
+
+html.phone .bd-wall.look-buncho > .bd-board {
+  margin-bottom: 64px;
+}
+
+html.phone .bd-partner {
+  top: -50px;
+  width: 50px;
+}
+
+html.phone .bd-title {
+  font-size: 18px;
+}
+
+html.phone .bd-count,
+html.phone .bd-head .est-sum {
+  font-size: 15px;
+}
+
+html.phone .bd-notes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 18px 12px;
+}
+
+html.phone .bd-notes:empty {
+  display: none;
+}
+
+html.phone .bd-slot,
+html.phone .bd-note {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+html.phone .bd-note {
+  flex: 1;
+  width: auto;
+  min-height: 0;
+  padding: 14px 10px 4px;
+}
+
+html.phone .bd-nt {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+html.phone .bd-line,
+html.phone .bd-foot,
+html.phone .bd-flag,
+html.phone .bd-late {
+  font-size: 14px;
+}
+
+html.phone .bd-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+html.phone .bd-flag {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.phone .bd-late {
+  top: -10px;
+  right: 6px;
+  bottom: auto;
+  background: #ffffff;
+}
+
+html.phone .bd-foot {
+  flex-wrap: nowrap;
+  min-height: 44px;
+  margin-top: auto;
+}
+
+html.phone .bd-magnet {
+  width: 22px;
+  height: 22px;
+  font-size: 14px;
+}
+
+html.phone .bd-hanko {
+  width: 38px;
+  height: 38px;
+  font-size: 14px;
+}
+
+html.phone .bd-mine,
+html.phone .bd-who {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .bd-move {
+  position: static;
+  flex: none;
+  height: 44px;
+  min-height: 0;
+  margin: 0 -6px 0 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #0000001a;
+  color: inherit;
+  font-family: var(--font-family);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+html.phone .bd-add {
+  align-self: stretch;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 0 4px;
+  font-size: 15px;
+  opacity: 1;
+  text-align: left;
+}
+
+/* 自分の机 */
+html.phone .bd-desk-tab {
+  height: calc(39px + var(--desk-edge-w, 6px));
+  min-height: 45px;
+  padding: 10px 26px var(--desk-edge-w, 6px);
+  font-size: 14px;
+}
+
+html.phone .bd-desk-name b {
+  font-size: 15px;
+}
+
+/* 机の飾り（風鈴・湯気・煙）は、付箋に重なるので出さない */
+html.phone .bd-desk::after {
+  display: none;
+}
+
+html.phone .bd-desk-name small,
+html.phone .bd-desk-group-h,
+html.phone .bd-desk-group-h small {
+  font-size: 14px;
+  opacity: 1;
+}
+
+html.phone .bd-desk-chip {
+  height: 44px;
+  font-size: 15px;
+}
+
+html.phone .bd-desk-no {
+  opacity: 1;
+}
+
+html.phone .bd-desk.open .bd-desk-items {
+  padding: 6px 2px 20px;
+}
+
+html.phone .bd-desk.open .bd-notes {
+  flex: none;
+}
+
+/* --- マイルストーン（上のパネルは見るだけ） --- */
+
+html.phone .ms-select {
+  height: auto;
+  margin: 0;
+  padding: 3px;
+  overflow: visible;
+  border: 0;
+  background: none;
+}
+
+html.phone .ms-panel.main {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 10px;
+  padding: 10px 14px 12px;
+  border-radius: 16px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ms-accent) 18%, transparent);
+}
+
+html.phone .ms-info {
+  display: contents;
+}
+
+html.phone .ms-art {
+  grid-row: 1 / span 3;
+  width: 56px;
+  height: 56px;
+}
+
+html.phone .ms-view .phone-list {
+  padding: 0;
+}
+
+/* 「STAGE 3」は右に出ているので、小さな絵の中では出さない */
+html.phone .ms-art .stage-badge .word {
+  display: none;
+}
+
+html.phone .ms-gekiha {
+  padding: 0 4px;
+  border-width: 2px;
+  font-size: 16px;
+}
+
+html.phone .ms-kick {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  min-width: 0;
+  gap: 6px;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+html.phone .ms-name {
+  grid-column: 2;
+  grid-row: 2;
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.35;
+}
+
+html.phone .ms-party {
+  grid-column: 3;
+  grid-row: 2;
+  gap: 4px;
+  margin: 0;
+}
+
+html.phone .ms-party > span:first-child:not(.ms-face) {
+  display: none;
+}
+
+html.phone .ms-face {
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
+}
+
+html.phone .ms-desc {
+  grid-column: 2 / -1;
+  grid-row: 3;
+  margin: 0;
+  font-size: 14px;
+}
+
+html.phone .ms-meter-label,
+html.phone .ms-panel .stage-meter,
+html.phone .ms-facts {
+  grid-column: 1 / -1;
+}
+
+html.phone .ms-meter-label {
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+
+html.phone .ms-hp-tag {
+  font-size: 14px;
+}
+
+html.phone .ms-facts {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+html.phone .ms-facts:empty {
+  display: none;
+}
+
+/* 「終わった 5 件 ▾」 */
+html.phone .ms-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  margin: 2px 0 8px;
+  padding: 0 14px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+html.phone .ms-fold:disabled {
+  opacity: 1;
+}
+
+/* バーンダウン */
+html.phone .burndown {
+  padding: 0 10px 10px;
+}
+
+html.phone .bd-kpis {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+html.phone .bd-kpi:last-child {
+  grid-column: 1 / -1;
+}
+
+html.phone .bd-kpi-k,
+html.phone .bd-kpi-s,
+html.phone .bd-box .bd-title,
+html.phone .bd-legend,
+html.phone .bd-svg text {
+  font-size: 14px;
+}
+
+/* 窓（確認・助けを求める・見本の計画・リポジトリの追加 など）も、下から出るパネルの形にする */
+html.phone .palette-overlay.git-dialog-back {
+  align-items: flex-end;
+  overflow: hidden;
+  padding: 0 0 var(--kb, 0px);
+}
+
+html.phone .git-dialog-back > .git-dialog {
+  width: 100%;
+  max-width: 100%;
+  max-height: min(88vh, calc(100vh - var(--kb, 0px) - 8px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 14px 0;
+  border: 0;
+  border-top: 1px solid var(--border-default);
+  border-radius: 22px 22px 0 0;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 15px;
+  animation: phone-sheet 0.2s var(--ease-out);
+}
+
+html.phone .git-dialog h3 {
+  padding: 0 6px;
+  font-size: 17px;
+}
+
+html.phone .git-dialog-back > .git-dialog > .git-dialog-actions {
+  position: sticky;
+  bottom: 0;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: auto -14px 0;
+  padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+html.phone .git-dialog-actions > button {
+  flex: 1;
+  min-height: var(--phone-hit);
+  font-size: 16px;
+}
+
+html.phone .git-dialog :is(.btn-sm, .btn-primary, .link-button, .chk) {
+  min-height: 44px;
+}
+
+html.phone .git-dialog :is(.input-full, .textarea-full, select) {
+  min-height: var(--phone-hit);
+  font-size: 16px;
+}
+
+html.phone .git-dialog input[type="checkbox"] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+html.phone .git-dialog-actions > button {
+  max-width: 100%;
+  padding-inline: 8px;
+}
+
+html.phone .token-entry-actions {
+  margin-bottom: 14px;
+}
+
+html.phone .token-entry-actions > button {
+  flex: 1;
+  min-height: var(--phone-hit);
+}
+
+html.phone .git-dialog :is(.wizard-item, .add-project-more) {
+  min-height: var(--phone-hit);
+}
+
+html.phone .help-person {
+  min-height: 44px;
+  font-size: 15px;
+}
+
+/* --- 日誌（ノートを先に。日・月・人は下の段） --- */
+
+html.phone .ph-title-n {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+html.phone .jp-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+html.phone .jp .jv-today {
+  font-size: 14px;
+}
+
+html.phone .jp-ms {
+  display: flex;
+  flex: 1 1 120px;
+  gap: 10px;
+  justify-content: flex-end;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+html.phone .jp-ms > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .jp .ph-top {
+  margin-bottom: 0;
+}
+
+html.phone .jp > .ph-panel {
+  scroll-margin-top: calc(var(--header-height) + 8px);
+}
+
+/* ノート: 書いた分だけ高くなる。書いている間は、キーボードと保存の段の上に収める */
+html.phone .jp-ta {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 20px);
+  min-height: 132px;
+  margin: 0 10px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.6;
+  resize: none;
+  field-sizing: content;
+}
+
+html.phone .jp-ta:focus {
+  border-color: var(--accent-blue);
+  outline: none;
+}
+
+html.phone.phone-writing .jp-ta {
+  max-height: calc(100vh - var(--kb, 0px) - var(--header-height) - 140px);
+}
+
+html.phone .jp-note {
+  padding: 0 14px 12px;
+  font-size: 16px;
+}
+
+html.phone .jp-plan {
+  border-top: 1px solid var(--row-line);
+}
+
+/* 書いている間の段（キーボードのすぐ上） */
+html.phone.phone-writing .phone-foot,
+html.phone.phone-writing .memo-fab-wrap {
+  display: none;
+}
+
+html.phone .phone-write {
+  position: fixed;
+  right: 0;
+  bottom: var(--kb, 0px);
+  left: 0;
+  z-index: 60;
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+/* 1 週間 */
+html.phone .phone-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  padding: 6px 8px 0;
+}
+
+html.phone .phone-week button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 58px;
+  min-height: 0;
+  padding: 3px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text-primary);
+  line-height: 1.15;
+}
+
+html.phone .phone-week small {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .phone-week b {
+  min-width: 26px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+html.phone .phone-week .today b,
+html.phone .jc-mday.today b,
+html.phone .jv-today {
+  background: color-mix(in srgb, var(--view-timeline) 52%, black);
+  color: var(--phone-on);
+}
+
+html.phone .phone-week .on {
+  background: var(--accent-blue-bg);
+  box-shadow: inset 0 0 0 2px var(--accent-blue);
+}
+
+html.phone .phone-week span {
+  font-size: 14px;
+  line-height: 1.1;
+}
+
+/* 月のカレンダー（パネル） */
+html.phone .m-sheet .jc {
+  padding: 0 10px 12px;
+}
+
+html.phone .m-sheet .jc-nav {
+  width: 48px;
+  height: 44px;
+  font-size: 14px;
+}
+
+html.phone .m-sheet .jc-today {
+  height: 44px;
+  margin-left: auto;
+  padding: 0 16px;
+  font-size: 15px;
+}
+
+html.phone .m-sheet .jc-month {
+  min-width: 96px;
+}
+
+html.phone .m-sheet .jc-month small,
+html.phone .m-sheet .jc-dows {
+  font-size: 14px;
+}
+
+html.phone .m-sheet .jc-mday {
+  height: 58px;
+  font-size: 16px;
+}
+
+html.phone .m-sheet .jc-mday .jc-jr,
+html.phone .m-sheet .jc-flag {
+  font-size: 14px;
+}
+
+html.phone .m-sheet .jc-mday.out {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+/* 明日の予定に選ぶタスク */
+html.phone .m-sheet .jv-pick {
+  max-height: none;
+  margin: 0;
+  padding: 0 10px 10px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+html.phone .m-sheet .jv-pick .idm-input {
+  height: 48px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+
+html.phone .m-sheet .jv-pick-g,
+html.phone .m-sheet .jv-pick-row .jv-st {
+  font-size: 14px;
+}
+
+html.phone .m-sheet .jv-pick-g {
+  color: var(--text-secondary);
+}
+
+html.phone .m-sheet .jv-pick-row {
+  min-height: 48px;
+  padding: 0 6px;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+/* --- ヒストリー（「あなた」と「チーム」に分ける） --- */
+
+html.phone .ph-top-h {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+html.phone .phone-page > .ph-top {
+  margin-bottom: 0;
+}
+
+/* チームの仕事の内訳 */
+html.phone .tw-cparts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .tw-cparts b {
+  color: var(--text-primary);
+}
+
+/* 日ごとのまとまり */
+html.phone .ph-day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html.phone .ph-day + .ph-day {
+  margin-top: 12px;
+}
+
+html.phone .ph-day > h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 0 6px;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .ph-day > h3 small {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+html.phone .ph-ev .avatar-sm {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+
+html.phone .ph-li-time {
+  flex: none;
+  padding-right: 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* 🆘 の流れ（助けを求めた・答えた・解決した）と、完了 */
+html.phone .ph-ev.t-help {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-red) 22%, transparent), transparent 70%);
+}
+
+html.phone .ph-ev.t-answer {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-yellow) 18%, transparent), transparent 70%);
+}
+
+html.phone .ph-ev.t-resolved,
+html.phone .ph-ev.t-done {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-green) 18%, transparent), transparent 70%);
+}
+
+html.phone .av-ms-slot {
+  margin: 6px 10px 6px 14px;
+}
+
+html.phone button.av-ms-body {
+  min-height: var(--phone-hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  opacity: 1;
+}
+
+html.phone .av-ms-kicker,
+html.phone .av-ms-sub,
+html.phone .av-ms .av-when {
+  font-size: 14px;
+}
+
+/* --- ガント（マイルストーン・目盛り・絞り込みは下の段。押したタスクの詳しい内容は、その上） ---
+   行・帯・目盛りの高さは、GanttMobileChart の PHONE_SIZES と合わせる */
+
+html.phone .mg-top {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 8px 14px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .mg-top b {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .mg-inner {
+  padding-bottom: 12px;
+}
+
+html.phone .mg-head {
+  height: 44px;
+}
+
+html.phone .mg-tick {
+  bottom: 2px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+html.phone .mg-tick.weekend {
+  color: color-mix(in srgb, var(--accent-red) 70%, var(--text-primary));
+}
+
+html.phone .mg-tag {
+  padding: 0 6px;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+html.phone .mg-row {
+  height: 56px;
+}
+
+html.phone .mg-title {
+  height: 32px;
+  gap: 6px;
+  padding: 4px 10px 0;
+  font-size: 15px;
+}
+
+html.phone .mg-num,
+html.phone .mg-row.closed .mg-name {
+  color: var(--text-secondary);
+}
+
+html.phone .mg-num,
+html.phone .mg-title .gantt-kari,
+html.phone .mg-title .gantt-est,
+html.phone .mg-title .gantt-rel,
+html.phone .mg-title .gantt-none {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+html.phone .mg-title .gantt-kari,
+html.phone .mg-title .gantt-none {
+  color: var(--text-secondary);
+}
+
+html.phone .mg-title .gantt-rel {
+  text-shadow: none;
+}
+
+html.phone .mg-bar,
+html.phone .mg-late {
+  top: 33px;
+  height: 16px;
+}
+
+html.phone .mg-late {
+  font-size: 14px;
+  line-height: 16px;
+}
+
+html.phone .mg-fold {
+  min-height: var(--phone-hit);
+  padding: 10px 14px;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+/* 押したタスクの詳しい内容 */
+html.phone .mg-info {
+  max-height: 52%;
+  padding: 2px 14px 10px;
+  box-shadow: none;
+  font-size: 14px;
+}
+
+html.phone .mg-info-title {
+  display: flex;
+  align-items: center;
+  font-size: 16px;
+}
+
+html.phone .mg-info-title > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .mg-info-title .ph-li-x {
+  margin-right: -14px;
+}
+
+html.phone .mg-info-meta,
+html.phone .mg-info-body,
+html.phone .mg-info-links .gantt-info-label,
+html.phone .mg-info-none,
+html.phone .mg-link .gantt-link-warn,
+html.phone .mg-link-late {
+  font-size: 14px;
+}
+
+html.phone .mg-info-meta,
+html.phone .mg-info-none {
+  margin-top: 0;
+  color: var(--text-secondary);
+}
+
+html.phone .mg-info-body {
+  -webkit-line-clamp: 2;
+}
+
+/* 先行・後続の札: 1 行に並べて、横に流す */
+html.phone .mg-info-links {
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-right: -14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+html.phone .mg-info-links > * {
+  flex: none;
+}
+
+html.phone .mg-link .gantt-link {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  font-size: 15px;
+}
+
+html.phone .mg-link .gantt-link.off {
+  color: var(--text-secondary);
+}
+
+html.phone .mg-info-actions > button {
+  height: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+
+/* --- ブランチ（前後のブランチ・一覧・ほかの操作は下の段） --- */
+
+html.phone .ph-page-in {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* 縦は画面の送り、横は前後のブランチへ */
+  touch-action: pan-y;
+}
+
+html.phone .ph-page-in > .ph-top {
+  margin-bottom: 0;
+}
+
+html.phone .ph-top-h {
+  overflow-wrap: anywhere;
+}
+
+html.phone .ph-commit .c-dot {
+  flex: none;
+  margin: 0 1px;
+}
+
+html.phone .ph-commit .c-dot.merge {
+  margin: 0;
+}
+
+html.phone .ph-commit.flash {
+  animation: flash 1.8s var(--ease-out);
+}
+
+html.phone .ph-auto + .ph-li,
+html.phone .ph-li + .ph-auto {
+  border-top: 1px solid var(--row-line);
+}
+
+/* まとめの中のコミットは、右へずらす */
+html.phone .ph-auto > .ph-commit + .ph-commit {
+  margin-left: 24px;
+}
+
+html.phone .ph-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+html.phone .ph-chips > * {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 9px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+}
+
+/* 分かれた所から下は、既定のブランチのコミット */
+html.phone .ph-fork {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 6px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .ph-fork::before,
+html.phone .ph-fork::after {
+  flex: 1;
+  border-top: 1px dashed var(--border-default);
+  content: "";
+}
+
+html.phone .ph-shared .ph-li-main {
+  color: var(--text-secondary);
+}
+
+/* 既定のブランチのコミットの点は、全体図と同じ色 */
+html.phone .ph-shared-dots .c-dot:not(.merge):not(.auto) {
+  background: var(--lane-0);
+}
+
+html.phone .ph-at {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+/* コミットの内容 */
+html.phone .m-sheet--wrap .m-sheet-head h3 {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  word-break: auto-phrase;
+}
+
+html.phone .ph-cd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  padding: 0 20px 8px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .ph-cd-body {
+  margin: 0;
+  padding: 2px 20px 10px;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* --- 全体図（1 行の高さは、OverviewView の ROW_H と合わせる） --- */
+
+/* 引く動きは大きめ（1.06 倍）から始まるので、その間に画面の幅が広がって、そのまま戻らない。ほかの画面と同じ動きにする */
+html.phone .view-enter.zoom-out,
+html.phone .view-enter.zoom-in {
+  animation-name: view-in;
+}
+
+html.phone .repo-screen {
+  height: calc(100vh - var(--header-height) - var(--phone-bottom, 64px));
+}
+
+html.phone .o-canvas {
+  min-width: 100%;
+  margin: 0;
+}
+
+html.phone .o-date,
+html.phone .lbl-row {
+  height: 36px;
+  font-size: 14px;
+  line-height: 36px;
+}
+
+html.phone .o-canvas .rchip,
+html.phone .o-canvas .lh {
+  font-size: 14px;
+}
+
+html.phone .o-canvas .rchip {
+  padding: 0 9px;
+  border-radius: 12px;
+  line-height: 24px;
+}
+
+html.phone .o-canvas button.lh {
+  min-width: 54px;
+  min-height: 0;
+}
+
+html.phone .o-pick {
+  position: absolute;
+  right: 0;
+  left: 0;
+  background: color-mix(in srgb, var(--accent-blue) 24%, transparent);
+}
+
+html.phone .o-info .mg-info-title > span {
+  display: -webkit-box;
+  padding: 8px 0 4px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+html.phone .o-info .mg-info-actions {
+  margin-top: 8px;
+}
+
+/* --- ファイルを見る画面（成果物・コミットのファイル） --- */
+
+/* 下から出るパネル（210）の下、タスクの詳細の上 */
+html.phone .mv-back {
+  z-index: 205;
+  padding: 0;
+}
+
+html.phone .mv {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html.phone .mv-path b {
+  font-size: 16px;
+}
+
+html.phone .mv-path small {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* 中身を上、設定（スプライトシート・3D）をその下に */
+html.phone .mv-main {
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html.phone .mv-main.full {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html.phone .mv-panel {
+  max-height: 38vh;
+  border-top: 1px solid var(--border-default);
+  border-left: 0;
+  font-size: 14px;
+}
+
+html.phone .mv-panel h4 {
+  font-size: 15px;
+}
+
+html.phone .mv-label,
+html.phone .mv-info,
+html.phone .mv-note {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .mv-num {
+  height: 44px;
+  font-size: 16px;
+}
+
+html.phone .mv-panel input[type="range"] {
+  height: 44px;
+}
+
+html.phone .mv-hint {
+  display: none;
+}
+
+html.phone .mv-image-wrap {
+  margin: 16px;
+}
+
+html.phone .mv-code,
+html.phone .mv-patch {
+  padding-top: 8px;
+  font-size: 14px;
+}
+
+html.phone .mv-patch {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+html.phone .mv-patch .diff {
+  font-size: 14px;
+}
+
+html.phone .mv-ln {
+  width: 44px;
+  padding-right: 10px;
+  color: var(--text-secondary);
+}
+
+html.phone .mv-md {
+  padding: 12px 16px 24px;
+  color: var(--text-primary);
+}
+
+html.phone .mv-table-wrap {
+  padding: 12px;
+}
+
+html.phone .mv-table {
+  font-size: 14px;
+}
+
+html.phone .mv-audio {
+  padding: 20px 14px;
+}
+
+/* 下の段: 見せ方のボタン（横に流す）と、前後のファイル */
+html.phone .mv-foot {
+  flex: none;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+html.phone .mv-tools {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 8px 0;
+  scrollbar-width: none;
+}
+
+html.phone .mv-tools:empty {
+  display: none;
+}
+
+html.phone .mv .btn-sm,
+html.phone .mv .btn-primary {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+
+/* --- オーバービュー・ルーチン・設定 --- */
+
+/* 中身が短い時は、画面の下に寄せる */
+html.phone .ph-low {
+  min-height: calc(100vh - var(--header-height) - var(--phone-bottom, 64px));
+}
+
+html.phone .ph-low > .ph-panel:last-of-type {
+  margin-top: auto;
+}
+
+html.phone .phone-page > .ph-top {
+  margin-bottom: 0;
+}
+
+html.phone .ph-li-go {
+  flex: none;
+  padding-right: 14px;
+  color: var(--text-secondary);
+  font-size: 22px;
+}
+
+html.phone .ph-sub--main {
+  color: var(--text-primary);
+}
+
+html.phone .ph-sub--wrap {
+  white-space: normal;
+  word-break: auto-phrase;
+}
+
+html.phone .ph-empty--only {
+  padding-top: 14px;
+}
+
+/* 名前・横の帯・数の 1 行 */
+html.phone .ph-meter {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 0 14px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+html.phone .ph-meter:last-child {
+  margin-bottom: 10px;
+}
+
+html.phone .ph-meter-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .ph-meter-bar {
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+html.phone .ph-meter-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--accent-blue);
+}
+
+html.phone .ph-meter-bar i.none {
+  background: var(--text-muted);
+}
+
+html.phone .ph-pace-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 14px 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .ph-pace-line b {
+  color: var(--text-primary);
+}
+
+/* 8 週の流れ（週を押すと、下にその週の数） */
+html.phone .ph-legend i.created,
+html.phone .ph-weeks i.created {
+  background: var(--accent-blue);
+}
+
+html.phone .ph-legend i.closed,
+html.phone .ph-weeks i.closed {
+  background: var(--accent-green);
+}
+
+html.phone .ph-weeks {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+html.phone .ph-weeks button {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
+}
+
+html.phone .ph-weeks button.on {
+  background: var(--accent-blue-bg);
+  color: var(--text-primary);
+}
+
+html.phone .ph-weeks span {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  height: 84px;
+}
+
+html.phone .ph-weeks i {
+  width: 11px;
+  border-radius: 3px 3px 0 0;
+}
+
+html.phone .ph-weeks small {
+  font-size: 14px;
+  letter-spacing: -0.04em;
+}
+
+html.phone .ph-weeks-note {
+  margin: 0;
+  padding: 6px 14px 12px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+/* メンバーの今 */
+html.phone .ph-member + .ph-member {
+  border-top: 1px solid var(--row-line);
+}
+
+html.phone .ph-member .mn-avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+html.phone .ph-doing {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px 8px 52px;
+}
+
+/* ルーチンの追加と編集 */
+html.phone .ph-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+html.phone .ph-weekdays button {
+  min-width: 0;
+  height: var(--phone-hit);
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--row-bg);
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .ph-weekdays button.on {
+  border-color: var(--accent-blue);
+  background: var(--accent-blue-bg);
+  font-weight: 700;
+}
+
+html.phone .ph-fields {
+  display: flex;
+  gap: 8px;
+}
+
+html.phone .ph-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+html.phone .m-form > .phone-seg {
+  flex: none;
+  width: 100%;
+}
+
+/* 設定の区分の中身 */
+html.phone .settings-pane-body {
+  font-size: 15px;
+}
+
+html.phone .settings-pane-body .form-card {
+  padding: 14px 12px;
+  border-radius: var(--phone-radius);
+}
+
+html.phone .settings-pane-body :is(.btn-sm, .btn-primary, .select-sm, .link-button, .ls-tab, .ls-chip, .ls-add) {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 15px;
+}
+
+html.phone .settings-pane-body :is(.input-full, .textarea-full, .select-sm) {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+html.phone .settings-pane-body .team-guide-text {
+  overflow-wrap: anywhere;
+}
+
+html.phone .settings-pane-body .flex-row {
+  flex-wrap: wrap;
+}
+
+html.phone .settings-pane-body .flex-row > .input-full {
+  flex: 1 0 100%;
+}
+
+html.phone .settings-pane-body .setup-check-sum {
+  color: color-mix(in srgb, var(--accent-green) 65%, var(--text-primary));
+  white-space: nowrap;
+}
+
+html.phone .settings-pane-body input:is([type="checkbox"], [type="radio"]) {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+html.phone .settings-pane-body .gantt-color {
+  min-height: 48px;
+}
+
+html.phone .settings-pane-body .gantt-color input {
+  width: 36px;
+  height: 32px;
+}
+
+/* イベント通知の表は、どのマスも指で押せる大きさに */
+html.phone .settings-event-row {
+  padding: 0 0 0 var(--space-sm);
+}
+
+html.phone .settings-event-row > label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+}
+
+html.phone .settings-event-header {
+  padding-right: 0;
+}
+
+/* プロジェクトごとのトークンは、表にしないで縦に並べる */
+html.phone .token-projects thead {
+  display: none;
+}
+
+html.phone .token-projects :is(table, tbody, tr, td) {
+  display: block;
+}
+
+html.phone .token-projects tr {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+html.phone .token-projects td {
+  padding: 2px 0;
+  border-bottom: 0;
+}
+
+html.phone .theme-card-on {
+  flex: none;
+  white-space: nowrap;
+}
+
+html.phone .token-projects td:first-child {
+  font-weight: 700;
+}
+
+html.phone .theme-card-name {
+  flex-wrap: wrap;
+}
+
+html.phone .settings-pane-body .display-opt small,
+html.phone .settings-pane-body .status-banner {
+  color: var(--text-primary);
+}
+
+html.phone .settings-pane-body label:has(> input[type="checkbox"]) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+html.phone .ls-form .ls-input {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+html.phone .ls-form .btn-sm.ls-danger {
+  color: color-mix(in srgb, var(--accent-red) 70%, var(--text-primary));
+}
+
+html.phone .settings-pane-body .color-picker-input {
+  width: 44px;
+  height: 44px;
+}
+
+/* 達成の帯: 白い字が読めるように、地を濃くする（字の色は、どのテーマも白） */
+html.phone .av-ms {
+  --ms-hot: color-mix(in srgb, color-mix(in srgb, var(--accent-yellow) 40%, var(--accent-red)) 58%, black);
+  --ms-warm: color-mix(in srgb, var(--accent-yellow) 48%, black);
+}
+
+html.phone .av-ms-slab {
+  background: linear-gradient(100deg, var(--ms-hot), var(--ms-warm));
+}
+
+/* ガントの期限の札 */
+html.phone .mg-tag.due {
+  background: color-mix(in srgb, var(--accent-red) 62%, black);
+}
+
+html.phone .af-kind.sprite {
+  background: color-mix(in srgb, var(--accent-blue) 55%, black);
+}
+
+/* --- 字の色 --- */
+
+/* 補助の字は、明るいテーマだと地との差が 4.5 に届かないので、1 段濃い色にする（body に書くと、テーマの指定に勝つ） */
+html.phone body {
+  --text-muted: var(--text-secondary);
+  --text-faint: var(--text-secondary);
+}
+
+/* 見積もり・状態・ブランチの名前などの色の付いた字は、本文の色に寄せる */
+html.phone :is(.est-chip, .est-picker button.on, .est-unit-values, .bd-kpi-v.bd-est) {
+  color: color-mix(in srgb, var(--accent-teal) 40%, var(--text-primary));
+}
+
+html.phone :is(.ph-chips .chip, .rchip, .lh-name, .jv-st, .token-step-n, .af-commit code, .token-step-note code, .diff .h, .mv .btn-sm.on) {
+  color: var(--text-primary);
+}
+
+html.phone .link-button,
+html.phone .ls-add.on {
+  color: color-mix(in srgb, var(--accent-blue) 65%, var(--text-primary));
+}
+
+html.phone :is(.token-status--ok, .repo-access-state, .setup-check .sc-icon, .af-st.st-added) {
+  color: color-mix(in srgb, var(--accent-green-hover) 45%, var(--text-primary));
+}
+
+html.phone .af-st {
+  color: color-mix(in srgb, var(--accent-yellow) 45%, var(--text-primary));
+}
+
+html.phone .af-st.st-removed {
+  color: color-mix(in srgb, var(--accent-red) 45%, var(--text-primary));
+}
+
+html.phone .af-pull {
+  color: color-mix(in srgb, var(--view-pulls) 60%, var(--text-primary));
+}
+
+html.phone .ms-kick {
+  color: color-mix(in srgb, var(--ms-accent) 60%, var(--text-primary));
+}
+
+html.phone .jc-dows .sat {
+  color: color-mix(in srgb, var(--accent-blue) 65%, var(--text-primary));
+}
+
+html.phone .af-card.removed .af-open {
+  opacity: 0.85;
+}
+
+/* 押すボタンは、どのテーマもパネルの緑にそろえる（白い字が読める） */
+html.phone .btn-primary {
+  border-color: transparent;
+  background: var(--phone-go);
+  color: var(--phone-on);
+}
+
+/* ボードの見出しの数と札 */
+html.phone :is(.look-day, .look-spring) .bd-head :is(.bd-count, .est-sum) {
+  color: inherit;
+}
+
+html.phone .look-kingyo .bd-count {
+  background: color-mix(in srgb, var(--accent-red) 75%, black);
+}
+
+html.phone .bd-flag.pr {
+  background: color-mix(in srgb, var(--view-pulls) 60%, black);
+}
+
+html.phone .look-night .bd-mine {
+  color: inherit;
+}
+
+html.phone .bd-add {
+  opacity: 1;
+}
+
+html.phone .look-spring .bd-add {
+  color: color-mix(in srgb, currentcolor 75%, black);
+}
+
+html.phone .desk-quest .bd-desk-tab {
+  color: color-mix(in srgb, var(--desk-edge-ink) 55%, black);
+}
+
+html.phone .ms-hp-tag {
+  background: color-mix(in srgb, var(--hp) 75%, black);
+}
+
+html.phone .bd-desk-empty {
+  opacity: 1;
+}
+
+/* 遅れの日数が帯に入らない時は、帯の右に出る（字の色は、要素に直接書いた帯の色なので !important で替える） */
+html.phone .mg-late.narrow span {
+  color: color-mix(in srgb, var(--accent-red) 60%, var(--text-primary)) !important;
+}
+
+html.phone .pending-chip {
+  color: color-mix(in srgb, var(--accent-yellow) 45%, var(--text-primary));
+}
+
+html.phone .af-kind:not(.sprite) {
+  background: color-mix(in srgb, black 80%, transparent);
+}
+
+/* --- 起動の画面と、お知らせ --- */
+
+/* 言語を選ぶ欄は、題に重ならないように、題の上の行に置く（言語が分からないと先へ進めないので、下には置かない） */
+html.phone .lang-select--setup {
+  position: static;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+html.phone .setup-view :is(.btn-sm, .select-sm, .link-button) {
+  min-height: 44px;
+}
+
+/* ログインの期限のお知らせ: ボタンがあるので、下の段の上に出す */
+html.phone .token-banner {
+  position: fixed;
+  right: 8px;
+  bottom: calc(var(--phone-over, var(--phone-bottom, 64px)) + 8px);
+  left: 8px;
+  z-index: 60;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border-color: var(--accent-yellow);
+  border-radius: 14px;
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-popover);
+  font-size: 15px;
+}
+
+/* 操作の結果や「元に戻す」と同じ所なので、それが出ているあいだは隠す */
+html.phone:has(.phone-status, .cel-toast) .token-banner {
+  display: none;
+}
+
+html.phone .token-banner > span {
+  flex: 1 0 100%;
+}
+
+html.phone .token-banner > .btn-sm {
+  flex: 1 1 auto;
+  min-height: 44px;
+  font-size: 15px;
+}
+
+/* アカウントを選ぶ画面: 閉じるボタンは、画面の下に */
+html.phone .picker:has(.picker-low) {
+  padding-bottom: 0;
+}
+
+html.phone .picker-low {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex: none;
+  margin: auto calc(var(--picker-pad) * -1) 0;
+  padding: 12px var(--picker-pad) calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+/* 最初のテーマ選び */
+html.phone .tp :is(.picker-open, .picker-strip button, .select-sm) {
+  min-height: 46px;
+  font-size: 15px;
+}
+
+html.phone .tp .picker-arrow {
+  min-width: 44px;
+  min-height: 48px;
+  text-align: left;
+}
+
+html.phone .tp .picker-arrow.right {
+  text-align: right;
+}
+
+html.phone .tp :is(.tp-foot small, .tp-steps span) {
+  font-size: 14px;
+}
+
+html.phone .setup-view .token-step .btn-sm {
+  max-width: 100%;
+  white-space: normal;
+}
+
+html.phone .setup-view .btn-primary {
+  min-width: 0;
+  min-height: 46px;
+  white-space: normal;
+}
+
+html.phone .setup-view .setup-actions {
+  gap: 8px;
+}
+
+html.phone .setup-view .input-full {
+  min-height: 44px;
+}
+
+html.phone .setup-view .gh-login-button {
+  min-height: 48px;
+}

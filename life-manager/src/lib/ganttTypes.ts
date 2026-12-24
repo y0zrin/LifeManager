@@ -1,4 +1,4 @@
-import { tr } from "./i18n";
+import { labelText, tr } from "./i18n";
 export type ProgressMode = "checkbox" | "manual" | "binary";
 export type TimeScale = "day" | "week" | "month";
 
@@ -68,7 +68,7 @@ export const BAR_COLOR_LABELS: Record<keyof GanttBarColors, string> = {
   blocked: tr("ブロック"),
   closed: tr("完了"),
   critical: tr("クリティカルパス"),
-  highPriority: "優先:高",
+  highPriority: labelText("優先:高"),
 };
 
 export const TIME_SCALE_CONFIG: Record<TimeScale, { pixelsPerDay: number; label: string }> = {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motionOn } from "../../lib/motion";
-import type { GitHubIssue, GitHubMilestone } from "../../lib/types";
+import type { BoardColumn, GitHubIssue, GitHubMilestone, WriteFailure } from "../../lib/types";
 import { TicketCard } from "../common/TicketCard";
 import { DatePickerButton } from "../common/DatePickerButton";
 import { SamplePlanDialog } from "../milestones/SamplePlanDialog";
@@ -19,6 +19,11 @@ import { StageArt } from "../milestones/StageArt";
 import { StageMeter } from "../milestones/StageMeter";
 import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
+import { openCreate } from "../../lib/create";
+import { usePhone } from "../../hooks/usePhone";
+import { MobileSheet, SheetOption } from "../common/MobileSheet";
+import { PhoneBar, PhoneBtn, PhoneRow } from "../phone/PhoneBar";
+import { PhoneCard } from "../phone/PhoneCard";
 
 interface MilestoneViewProps {
   milestones: GitHubMilestone[];
@@ -34,6 +39,12 @@ interface MilestoneViewProps {
   onReopenMilestone: (milestoneNumber: number) => Promise<void>;
   onRefresh: () => Promise<void>;
   onSelectIssue: (n: number) => void;
+  /** スマホのタスクのカード（完了・状態の変更）で使う */
+  columns: BoardColumn[];
+  onCloseIssue: (n: number) => Promise<WriteFailure>;
+  onReopenIssue: (n: number, undo?: boolean) => Promise<WriteFailure>;
+  onPromote: (n: number) => void;
+  onStatusChange: (n: number, status: string) => Promise<WriteFailure>;
   /** 「owner/repo」（前に見たときの量・お祝いを覚える） */
   repoKey: string;
   /** クエストのテーマ（マイルストーン＝ボス） */
@@ -75,7 +86,7 @@ function Face({ login, url }: { login: string; url: string }) {
 /** 入力中・重ねて出している画面があるときは、← → を画面の移動に使わない */
 function keysBusy(e: KeyboardEvent): boolean {
   const t = e.target as HTMLElement | null;
-  if (t && (t.closest("input, textarea, select, [contenteditable='true']") || t.isContentEditable)) return true;
+  if (t && (t.closest?.("input, textarea, select, [contenteditable='true']") || t.isContentEditable)) return true;
   return !!document.querySelector(".modal-content, .picker, .ms-cel, .palette-overlay");
 }
 
@@ -87,9 +98,17 @@ function keysBusy(e: KeyboardEvent): boolean {
  */
 export function MilestoneView({
   milestones, closedMilestones, issues, closedIssues, onCreateMilestone, onCreateIssue, onUpdateMilestone, onCloseMilestone, onReopenMilestone, onRefresh, onSelectIssue,
-  repoKey, quest, bar, onAddOnBoard, local = false,
+  columns, onCloseIssue, onReopenIssue, onPromote, onStatusChange, repoKey, quest, bar, onAddOnBoard, local = false,
 }: MilestoneViewProps) {
   const unit = useEstimateUnit();
+  // スマホの画面（1.1.1）: 上のパネルは見るだけ、残りのタスクを先に、切り替え・追加・ほかの操作は下の段
+  const phone = usePhone();
+  const [sheet, setSheet] = useState<"pick" | "more" | "create" | "edit" | "burndown" | "close" | null>(null);
+  const closeSheet = () => setSheet(null);
+  const [doneOpen, setDoneOpen] = useState(false);
+  useEffect(() => {
+    if (sheet === "pick") document.querySelector(".m-sheet .m-opt.on")?.scrollIntoView({ block: "center" });
+  }, [sheet]);
   const hp = bar === "hp" || (bar === "auto" && quest);
   const [showForm, setShowForm] = useState(false);
   const [msTitle, setMsTitle] = useState("");
@@ -170,6 +189,7 @@ export function MilestoneView({
       setPicked(s.ms.number);
       setEditing(false);
       setConfirmClose(false);
+      setDoneOpen(false);
     },
     [stages, at],
   );
@@ -257,6 +277,151 @@ export function MilestoneView({
     </div>
   );
 
+  // 完了の前に出す文（残っているタスクも）
+  const confirmText = stage && (
+    <>
+      {local ? trx("「{title}」を完了にします。", { title: stage.ms.title }) : trx("「{title}」を完了にします（GitHub のマイルストーンを閉じます）。", { title: stage.ms.title })}
+      {stage.open.length > 0 && tr(" まだ {length} 件のタスクが残っています（タスクはそのまま残ります）。", { length: stage.open.length })}
+    </>
+  );
+
+  const mainPanel = stage && (
+    <MainPanel
+      key={stage.ms.number}
+      stage={stage}
+      dir={dir}
+      quest={quest}
+      hp={hp}
+      repoKey={repoKey}
+      unit={unit}
+      paceText={compare && avg !== null ? tr("目安 {fmtMode} に対して {fmtMode2}", { fmtMode: fmtMode(avg), fmtMode2: fmtMode(planned) }) : null}
+      over={!!compare && avg !== null && planned > avg * 1.1}
+    />
+  );
+
+  if (phone) {
+    const dateChip = (value: string, set: (v: string) => void, name: string, text: (date: string) => string) => (
+      <label className={`m-chip m-pick${value ? " on" : ""}`}>
+        {value ? text(md(value)) : name}
+        <input type="date" value={value} aria-label={name} onChange={(e) => set(e.target.value)} />
+      </label>
+    );
+    const fields = (f: { title: string; setTitle: (v: string) => void; desc: string; setDesc: (v: string) => void; start: string; setStart: (v: string) => void; due: string; setDue: (v: string) => void }, submit: string, onSubmit: () => void) => (
+      <div className="m-form">
+        <input className="m-field" autoFocus={!f.title} value={f.title} placeholder={tr("マイルストーン名")} aria-label={tr("マイルストーン名")} onChange={(e) => f.setTitle(e.target.value)} />
+        <input className="m-field" value={f.desc} placeholder={tr("説明")} aria-label={tr("説明")} onChange={(e) => f.setDesc(e.target.value)} />
+        <div className="m-chips">
+          {dateChip(f.start, f.setStart, tr("開始日"), (date) => tr("開始: {date}", { date }))}
+          {dateChip(f.due, f.setDue, tr("期限"), (date) => tr("期限: {date}", { date }))}
+        </div>
+        <div className="m-form-row">
+          <button type="button" className="m-sub" onClick={closeSheet}>{tr("やめる")}</button>
+          <button type="button" className="m-go" disabled={!f.title.trim()} onClick={() => { closeSheet(); onSubmit(); }}>{submit}</button>
+        </div>
+      </div>
+    );
+    const cards = (list: GitHubIssue[]) =>
+      list.map((i, n) => (
+        <PhoneCard key={i.number} issue={i} index={n} columns={columns} meta="estimate" onClose={onCloseIssue} onReopen={onReopenIssue} onPromote={onPromote} onStatusChange={onStatusChange} onSelect={onSelectIssue} />
+      ));
+    const showDone = !!stage && (doneOpen || stage.open.length === 0);
+    const iconOf = (s: Stage) => (s.cleared ? (quest ? "💀" : "★") : s.last ? (quest ? "🏰" : "🚩") : s.no);
+    return (
+      <div className="content ms-view phone-page">
+        {stage ? (
+          <>
+            <div className={`ms-select${quest ? " quest" : ""}`}>{mainPanel}</div>
+            <div className="phone-list">
+              {cards(stage.open)}
+              {stage.done.length > 0 && (
+                <button type="button" className="ms-fold" aria-expanded={showDone} disabled={stage.open.length === 0} onClick={() => setDoneOpen(!doneOpen)}>
+                  <span>{quest ? tr("倒したタスク {length}", { length: stage.done.length }) : tr("終わった {length} 件", { length: stage.done.length })}</span>
+                  {stage.open.length > 0 && <span aria-hidden="true">{showDone ? "▴" : "▾"}</span>}
+                </button>
+              )}
+              {showDone && cards(stage.done)}
+              {stage.open.length + stage.done.length === 0 && <p className="empty-message">{tr("このマイルストーンに入れたタスクはありません。")}</p>}
+            </div>
+          </>
+        ) : (
+          <p className="empty-message">{quest ? tr("まだボスがいません。") : tr("まだマイルストーンがありません。")}</p>
+        )}
+
+        <PhoneBar>
+          <PhoneRow memo>
+            {stage ? (
+              <PhoneBtn size="wide" aria-label={tr("マイルストーンを選ぶ")} onClick={() => setSheet("pick")}>
+                <span aria-hidden="true">{iconOf(stage)}</span>
+                <span className="phone-btn-text">{stage.ms.title}</span>
+                <span aria-hidden="true">▴</span>
+              </PhoneBtn>
+            ) : (
+              <PhoneBtn size="wide" className="go" onClick={() => setSheet("create")}>{quest ? tr("+ 最初のボスを置く") : tr("+ 最初のマイルストーンを作る")}</PhoneBtn>
+            )}
+            {stage && !stage.closed && <PhoneBtn size="icon" aria-label={tr("タスクを作る")} onClick={() => openCreate({ milestone: stage.ms.number })}>＋</PhoneBtn>}
+            <PhoneBtn size="icon" aria-label={tr("ほかの操作")} onClick={() => setSheet("more")}>⋯</PhoneBtn>
+          </PhoneRow>
+        </PhoneBar>
+
+        <MobileSheet open={sheet === "pick"} title={tr("マイルストーンを選ぶ")} onClose={closeSheet}>
+          {stages.map((s, i) => (
+            <SheetOption key={s.ms.number} icon={iconOf(s)} on={i === at} onClick={() => { closeSheet(); go(i); window.scrollTo(0, 0); }}
+              note={[rangeText(s), daysLeftText(s), s.cleared ? "" : tr("残り {length} 件", { length: s.open.length })].filter(Boolean).join(tr("・"))}>
+              {s.ms.title}
+            </SheetOption>
+          ))}
+        </MobileSheet>
+
+        <MobileSheet open={sheet === "more"} title={stage?.ms.title ?? tr("マイルストーン")} onClose={closeSheet}>
+          {stage && (
+            <>
+              <SheetOption icon="✏️" onClick={() => { startEditing(stage.ms); setSheet("edit"); }}>{tr("編集")}</SheetOption>
+              {stage.range.start && stage.total > 0 && <SheetOption icon="📉" onClick={() => setSheet("burndown")}>{tr("バーンダウン")}</SheetOption>}
+              <SheetOption icon="🔢" onClick={() => { closeSheet(); changeMode(mode === "count" ? "estimate" : "count"); }}>{mode === "count" ? tr("見積もりで数える") : tr("件数で数える")}</SheetOption>
+              {!stage.closed && <SheetOption icon="📊" onClick={() => { closeSheet(); onAddOnBoard(stage.ms.number); }}>{tr("ボードでタスクを足す")}</SheetOption>}
+              {stage.closed ? (
+                <SheetOption icon="↩" disabled={busy} onClick={() => { closeSheet(); void reopen(stage); }}>{tr("再開")}</SheetOption>
+              ) : (
+                <SheetOption icon="🏁" disabled={busy} onClick={() => setSheet("close")}>{tr("完了にする")}</SheetOption>
+              )}
+              <div className="m-sheet-line" />
+            </>
+          )}
+          <SheetOption icon="＋" onClick={() => setSheet("create")}>{quest ? tr("ボスを置く") : tr("マイルストーンを作る")}</SheetOption>
+          <SheetOption icon="📋" onClick={() => { closeSheet(); setPlanOpen(true); }}>{tr("見本の計画から作る")}</SheetOption>
+          <SheetOption icon="🔄" onClick={() => { closeSheet(); void onRefresh(); }}>{tr("読み直す")}</SheetOption>
+        </MobileSheet>
+
+        <MobileSheet open={sheet === "create"} title={quest ? tr("ボスを置く") : tr("マイルストーンを作る")} onClose={closeSheet}>
+          {fields({ title: msTitle, setTitle: setMsTitle, desc: msDesc, setDesc: setMsDesc, start: msStart, setStart: setMsStart, due: msDue, setDue: setMsDue }, tr("作成"), () => void handleCreate())}
+        </MobileSheet>
+
+        {stage && (
+          <>
+            <MobileSheet open={sheet === "edit"} title={tr("編集")} onClose={closeSheet}>
+              {fields({ title: editTitle, setTitle: setEditTitle, desc: editDesc, setDesc: setEditDesc, start: editStart, setStart: setEditStart, due: editDue, setDue: setEditDue }, tr("保存"), () => void handleSaveEdit(stage.ms.number))}
+            </MobileSheet>
+            <MobileSheet open={sheet === "burndown"} title={stage.ms.title} onClose={closeSheet}>
+              {stage.range.start && <Burndown start={stage.range.start} end={stage.range.end} issues={[...stage.open, ...stage.done]} mode={mode} />}
+            </MobileSheet>
+            <MobileSheet open={sheet === "close"} title={tr("完了にする")} onClose={closeSheet}>
+              <div className="m-form">
+                <p className="m-text">{confirmText}</p>
+                <div className="m-form-row">
+                  <button type="button" className="m-sub" onClick={closeSheet}>{tr("やめる")}</button>
+                  <button type="button" className="m-go" disabled={busy} onClick={() => { closeSheet(); void closeNow(stage); }}>{tr("完了にする")}</button>
+                </div>
+              </div>
+            </MobileSheet>
+          </>
+        )}
+        {planOpen && (
+          <SamplePlanDialog milestones={milestones} onCreateMilestone={onCreateMilestone} onCreateIssue={onCreateIssue} onClose={() => setPlanOpen(false)} />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="content ms-view">
       <div className="toolbar">
@@ -301,17 +466,7 @@ export function MilestoneView({
         <>
           <div className={`ms-select${quest ? " quest" : ""}`}>
             {prev && <SidePanel stage={prev} side="l" quest={quest} onPick={() => go(at - 1)} />}
-            <MainPanel
-              key={stage.ms.number}
-              stage={stage}
-              dir={dir}
-              quest={quest}
-              hp={hp}
-              repoKey={repoKey}
-              unit={unit}
-              paceText={compare && avg !== null ? tr("目安 {fmtMode} に対して {fmtMode2}", { fmtMode: fmtMode(avg), fmtMode2: fmtMode(planned) }) : null}
-              over={!!compare && avg !== null && planned > avg * 1.1}
-            />
+            {mainPanel}
             {next && <SidePanel stage={next} side="r" quest={quest} onPick={() => go(at + 1)} />}
             <button type="button" className="ms-arrow l" onClick={() => go(at - 1)} disabled={!prev} aria-label={tr("前のマイルストーン")} title={tr("前へ（←）")}>‹</button>
             <button type="button" className="ms-arrow r" onClick={() => go(at + 1)} disabled={!next} aria-label={tr("次のマイルストーン")} title={tr("次へ（→）")}>›</button>
@@ -345,8 +500,7 @@ export function MilestoneView({
             </div>
             {confirmClose && !stage.closed && (
               <div className="ms-confirm">
-                {local ? trx("「{title}」を完了にします。", { title: stage.ms.title }) : trx("「{title}」を完了にします（GitHub のマイルストーンを閉じます）。", { title: stage.ms.title })}
-                {stage.open.length > 0 && tr(" まだ {length} 件のタスクが残っています（タスクはそのまま残ります）。", { length: stage.open.length })}
+                {confirmText}
                 <span className="ms-confirm-actions">
                   <button type="button" className="btn-primary" disabled={busy} onClick={() => closeNow(stage)}>{tr("完了にする")}</button>
                   <button type="button" className="btn-sm" onClick={() => setConfirmClose(false)}>{tr("やめる")}</button>
@@ -459,7 +613,7 @@ function MainPanel({ stage, dir, quest, hp, repoKey, unit, paceText, over }: Mai
         </div>
         {team.length > 0 && (
           <div className="ms-party" title={isMobile ? undefined : quest ? tr("パーティ") : tr("チーム")}>
-            {isMobile && (quest ? tr("パーティ") : tr("チーム"))}
+            {isMobile && <span>{quest ? tr("パーティ") : tr("チーム")}</span>}
             {team.map((u) => <Face key={u.login} login={u.login} url={u.avatar_url} />)}
           </div>
         )}

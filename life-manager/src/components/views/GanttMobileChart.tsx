@@ -40,13 +40,17 @@ interface GanttMobileChartProps {
   onFixTentative: (task: GanttTask) => void;
   /** 帯が伸びて出る動き（#215・#304）。key は伸ばし直すたびに変わる数（変わったら、見えた帯を忘れる。7-18）。waiting のあいだは伸ばす前の形で待つ（#301）。動かさないときは null */
   reveal?: { key: number; waiting: boolean } | null;
+  /** スマホの画面（幅 639px 以下。1.1.1）: 行と字を大きく */
+  phone?: boolean;
 }
 
-/** 1 行の高さ（上の段に題名、下の段に帯） */
-const ROW = 50;
-const BAR_TOP = 29;
-const BAR_H = 13;
-const BAR_MID = BAR_TOP + BAR_H / 2;
+/** 1 行の高さ（上の段に題名、下の段に帯）と、目盛りの高さ。CSS の .mg-row・.mg-bar・.mg-head と合わせる */
+const SIZES = { ROW: 50, BAR_TOP: 29, BAR_H: 13, HEAD: 36 };
+/** スマホの画面（幅 639px 以下。phone.css） */
+const PHONE_SIZES: typeof SIZES = { ROW: 56, BAR_TOP: 33, BAR_H: 16, HEAD: 44 };
+/** 目盛りの字の間隔: 毎日・1 日おき・月曜・1 日と 15 日 にする、1 日の幅の下限（これより細いと月の頭だけ） */
+const TICK_MIN = [20, 11, 4, 2];
+const PHONE_TICK_MIN = [30, 17, 6.5, 3];
 /** 左の余白（いちばん左の帯の根本からも、矢印を左へ出せるように） */
 const PAD_L = 14;
 const PAD_R = 10;
@@ -101,8 +105,10 @@ interface MobileArrow {
 }
 
 export function GanttMobileChart({
-  tasks, today, deadline, criticalPath, redundant, barColors, scale, focus, onFocus, links, onOpenIssue, onFixTentative, reveal = null,
+  tasks, today, deadline, criticalPath, redundant, barColors, scale, focus, onFocus, links, onOpenIssue, onFixTentative, reveal = null, phone = false,
 }: GanttMobileChartProps) {
+  const { ROW, BAR_TOP, BAR_H, HEAD } = phone ? PHONE_SIZES : SIZES;
+  const BAR_MID = BAR_TOP + BAR_H / 2;
   const scrollRef = useRef<HTMLDivElement>(null);
   // 見えている幅（題名の段の幅と、「全体」の 1 日の幅に使う）
   const [vw, setVw] = useState(0);
@@ -139,7 +145,8 @@ export function GanttMobileChart({
 
   // 目盛り: 字が重ならない間隔（毎日 → 1 日おき → 月曜 → 1 日と 15 日 → 月の頭）
   const ticks = useMemo(() => {
-    const step = dayW >= 20 ? 1 : dayW >= 11 ? 2 : dayW >= 4 ? 7 : dayW >= 2 ? 15 : 30;
+    const min = phone ? PHONE_TICK_MIN : TICK_MIN;
+    const step = [1, 2, 7, 15][min.findIndex((w) => dayW >= w)] ?? 30;
     const out: { x: number; label: string; strong: boolean; weekend: boolean }[] = [];
     let lastMonth = -1;
     for (let i = 0; i < range.days; i++) {
@@ -158,7 +165,7 @@ export function GanttMobileChart({
       });
     }
     return out;
-  }, [range, dayW]);
+  }, [range, dayW, phone]);
 
   // 土日のうすい帯（1 日が細すぎるときは出さない）
   const weekends = useMemo(() => {
@@ -239,7 +246,7 @@ export function GanttMobileChart({
     return out;
     // xOf は range と dayW から決まる
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rel, shown, byNum, range, dayW, redundant]);
+  }, [rel, shown, byNum, range, dayW, redundant, phone]);
 
   // 帯が伸びて出る動き（#215・#304）: 初めて見えた帯から伸ばす。値は伸びはじめるまでの遅れ（ミリ秒）、null は伸び終わった帯。
   // 見えたかどうかは IntersectionObserver で（上に貼りつく目盛りの下に隠れている分は、見えていないとする）
@@ -273,7 +280,7 @@ export function GanttMobileChart({
           Math.max(...delays.values()) + REVEAL_GROW_MS + 300,
         );
       },
-      { root, rootMargin: "-36px 0px 0px 0px" },
+      { root, rootMargin: `-${HEAD}px 0px 0px 0px` },
     );
     root.querySelectorAll<HTMLElement>("[data-bar]").forEach((el) => io.observe(el));
     return () => io.disconnect();
@@ -301,7 +308,7 @@ export function GanttMobileChart({
     const row = el?.querySelector<HTMLElement>(`[data-n="${focus}"]`);
     if (!el || !row) return;
     const top = row.offsetTop;
-    const head = 36;
+    const head = HEAD;
     if (top - head < el.scrollTop || top + ROW > el.scrollTop + el.clientHeight) {
       el.scrollTo({ top: Math.max(0, top - head - ROW), behavior: "smooth" });
     }
@@ -416,7 +423,7 @@ export function GanttMobileChart({
                 {showDone ? "▾" : "▸"} {" "}{trx("終わった {length} 件（日程なし）", { length: doneNoBar.length })}
               </button>
             )}
-            {focus === null && <div className="mg-hint">{tr("帯か題名を押すと、先行と後続が出ます")}</div>}
+            {focus === null && !phone && <div className="mg-hint">{tr("帯か題名を押すと、先行と後続が出ます")}</div>}
           </div>
         )}
       </div>
@@ -425,7 +432,8 @@ export function GanttMobileChart({
       {links && (
         <div className="mg-info">
           <div className="mg-info-title">
-            {issueRef(links.self.issueNumber)} {links.self.title}
+            <span>{issueRef(links.self.issueNumber)} {links.self.title}</span>
+            {phone && <button type="button" className="ph-li-x" aria-label={tr("外す")} onClick={() => onFocus(null)}>×</button>}
           </div>
           <div className="mg-info-meta">
             {[
@@ -463,11 +471,11 @@ export function GanttMobileChart({
             );
           })}
           <div className="mg-info-actions">
-            <button type="button" className="btn-sm" onClick={() => onFocus(null)}>{tr("外す")}</button>
+            {!phone && <button type="button" className="btn-sm" onClick={() => onFocus(null)}>{tr("外す")}</button>}
             {links.self.tentative && (
-              <button type="button" className="btn-sm" onClick={() => onFixTentative(links.self)}>{tr("この日程で決める")}</button>
+              <button type="button" className={phone ? "m-sub" : "btn-sm"} onClick={() => onFixTentative(links.self)}>{tr("この日程で決める")}</button>
             )}
-            <button type="button" className="btn-primary" onClick={() => onOpenIssue(links.self.issueNumber)}>{tr("詳細を開く")}</button>
+            <button type="button" className={phone ? "m-go" : "btn-primary"} onClick={() => onOpenIssue(links.self.issueNumber)}>{tr("詳細を開く")}</button>
           </div>
         </div>
       )}

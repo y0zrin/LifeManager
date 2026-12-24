@@ -4,7 +4,7 @@ import type { LabelFilter, LabelFilters } from "../../lib/taskList";
 import type { MilestoneFilter, StateFilter } from "../../lib/savedViews";
 import { useDismiss } from "../../hooks/useDismiss";
 import { sectionOf } from "../../lib/section";
-import { tr } from "../../lib/i18n";
+import { labelValueText, tr } from "../../lib/i18n";
 import { popoverShift } from "../../lib/popoverShift";
 
 /** ラベルの種類（"状態:" など）と、その見出し・ラベル */
@@ -88,7 +88,7 @@ export function TaskFilterGroups(props: TaskFilterProps) {
             {c.labels.map((l) => (
               <button key={l.name} type="button" className={`task-filter-opt${values.includes(l.name) ? " on" : ""}`} aria-pressed={values.includes(l.name)} onClick={() => toggle(c.prefix, l.name)}>
                 <span className="label-filter-dot" style={{ background: `#${l.color}` }} />
-                {l.name.replace(c.prefix, "")}
+                {labelValueText(l.name).replace(c.prefix, "")}
               </button>
             ))}
           </div>
@@ -188,8 +188,8 @@ export function TaskFilterButton(props: TaskFilterProps) {
   );
 }
 
-/** かけている絞り込みを、× で外せるチップにして並べる（ないときは出さない） */
-export function TaskFilterChips(props: TaskFilterProps) {
+/** かけている絞り込み（文と、外す処理） */
+function activeFilters(props: TaskFilterProps): { key: string; text: string; clear: () => void }[] {
   const { categories, filters, onFiltersChange, assignee, onAssigneeChange, currentUser, milestone, onMilestoneChange, milestoneTitle, state, onStateChange } = props;
   const chips: { key: string; text: string; clear: () => void }[] = [];
   for (const c of categories) {
@@ -206,6 +206,15 @@ export function TaskFilterChips(props: TaskFilterProps) {
   if (milestone !== null)
     chips.push({ key: "milestone", text: tr("マイルストーン: {v}", { v: milestone === "none" ? tr("なし") : milestoneTitle(milestone) ?? `#${milestone}` }), clear: () => onMilestoneChange(null) });
   if (state !== "open") chips.push({ key: "state", text: tr("表示: {STATE_LABELS}", { STATE_LABELS: STATE_LABELS[state] }), clear: () => onStateChange("open") });
+  return chips;
+}
+
+/** かけている絞り込みの文（スマホの、上の段に出す） */
+export const filterTexts = (props: TaskFilterProps): string[] => activeFilters(props).map((c) => c.text);
+
+/** かけている絞り込みを、× で外せるチップにして並べる（ないときは出さない） */
+export function TaskFilterChips(props: TaskFilterProps) {
+  const chips = activeFilters(props);
   if (chips.length === 0) return null;
   return (
     <div className="task-filter-chips">

@@ -5,7 +5,8 @@ import { isEnter, isEscape } from "../../lib/keys";
 import { issueRef } from "../../lib/issueRef";
 import { Avatar } from "../common/Avatar";
 import { keyHint } from "../../lib/platform";
-import { tr, trx } from "../../lib/i18n";
+import { tr, trx } from "../../lib/i18n";
+import { usePhone } from "../../hooks/usePhone";
 
 interface HelpDialogProps {
   issue: { number: number; title: string };
@@ -29,6 +30,7 @@ export function HelpDialog({ issue, me, collaborators, context, onSend, onClose 
   const people = useMemo(() => collaborators.filter((c) => c.login.toLowerCase() !== me.toLowerCase()), [collaborators, me]);
   // チームがもう 1 人だけ（2 人組）なら、はじめから選んでおく
   const [to, setTo] = useState<string[]>(() => (people.length === 1 ? [people[0].login] : []));
+  const phone = usePhone();
   const [message, setMessage] = useState("");
   const [use, setUse] = useState<Record<CtxKey, boolean>>({ branch: !!context.branch, failure: !!context.failure, conflicts: !!context.conflicts?.length });
   const [busy, setBusy] = useState(false);
@@ -112,49 +114,54 @@ export function HelpDialog({ issue, me, collaborators, context, onSend, onClose 
           }}
         />
 
-        <div className="help-label">{tr("いっしょに送るもの")}</div>
-        <div className="help-ctx-opts">
-          <label className={`chk${context.branch ? "" : " off"}`}>
-            <input type="checkbox" checked={use.branch} disabled={!context.branch || busy} onChange={(e) => setUse({ ...use, branch: e.target.checked })} />
-            {context.branch ? (
-              <span>
-                {trx("今のブランチ <0>{name}</0>・作業中の変更 {changes}", { name: context.branch.name, changes: context.branch.changes }, [<code />])}
-              </span>
-            ) : (
-              <span>
-                {trx("今のブランチ <0>（この PC の作業フォルダがありません）</0>", undefined, [<small />])}
-              </span>
-            )}
-          </label>
-          <label className={`chk${context.failure ? "" : " off"}`}>
-            <input type="checkbox" checked={use.failure} disabled={!context.failure || busy} onChange={(e) => setUse({ ...use, failure: e.target.checked })} />
-            {context.failure ? (
-              <span>
-                {trx("最後に失敗した git: <0>{command}</0>", { command: context.failure.command }, [<code />])}
-                {failureHead && <small> → {failureHead}</small>}
-              </span>
-            ) : (
-              <span>
-                {trx("最後に失敗した git <0>（この 30 分はありません）</0>", undefined, [<small />])}
-              </span>
-            )}
-          </label>
-          <label className={`chk${context.conflicts?.length ? "" : " off"}`}>
-            <input type="checkbox" checked={use.conflicts} disabled={!context.conflicts?.length || busy} onChange={(e) => setUse({ ...use, conflicts: e.target.checked })} />
-            {context.conflicts?.length ? (
-              <span>
-                {tr("競合しているファイル")}{" "}
-                {context.conflicts.map((f) => (
-                  <code key={f}>{f}</code>
-                ))}
-              </span>
-            ) : (
-              <span>
-                {trx("競合しているファイル <0>（今はありません）</0>", undefined, [<small />])}
-              </span>
-            )}
-          </label>
-        </div>
+        {/* スマホには作業フォルダがなく、選べるものがない */}
+        {!phone && (
+          <>
+            <div className="help-label">{tr("いっしょに送るもの")}</div>
+            <div className="help-ctx-opts">
+              <label className={`chk${context.branch ? "" : " off"}`}>
+                <input type="checkbox" checked={use.branch} disabled={!context.branch || busy} onChange={(e) => setUse({ ...use, branch: e.target.checked })} />
+                {context.branch ? (
+                  <span>
+                    {trx("今のブランチ <0>{name}</0>・作業中の変更 {changes}", { name: context.branch.name, changes: context.branch.changes }, [<code />])}
+                  </span>
+                ) : (
+                  <span>
+                    {trx("今のブランチ <0>（この PC の作業フォルダがありません）</0>", undefined, [<small />])}
+                  </span>
+                )}
+              </label>
+              <label className={`chk${context.failure ? "" : " off"}`}>
+                <input type="checkbox" checked={use.failure} disabled={!context.failure || busy} onChange={(e) => setUse({ ...use, failure: e.target.checked })} />
+                {context.failure ? (
+                  <span>
+                    {trx("最後に失敗した git: <0>{command}</0>", { command: context.failure.command }, [<code />])}
+                    {failureHead && <small> → {failureHead}</small>}
+                  </span>
+                ) : (
+                  <span>
+                    {trx("最後に失敗した git <0>（この 30 分はありません）</0>", undefined, [<small />])}
+                  </span>
+                )}
+              </label>
+              <label className={`chk${context.conflicts?.length ? "" : " off"}`}>
+                <input type="checkbox" checked={use.conflicts} disabled={!context.conflicts?.length || busy} onChange={(e) => setUse({ ...use, conflicts: e.target.checked })} />
+                {context.conflicts?.length ? (
+                  <span>
+                    {tr("競合しているファイル")}{" "}
+                    {context.conflicts.map((f) => (
+                      <code key={f}>{f}</code>
+                    ))}
+                  </span>
+                ) : (
+                  <span>
+                    {trx("競合しているファイル <0>（今はありません）</0>", undefined, [<small />])}
+                  </span>
+                )}
+              </label>
+            </div>
+          </>
+        )}
 
         <div className="help-preview">
           {trx("送るコメント: <0>🆘 助けてください</0>", undefined, [<b />])} {to.length > 0 ? to.map((l) => `@${l}`).join(" ") : <em>{tr("（だれかを選んでください）")}</em>}

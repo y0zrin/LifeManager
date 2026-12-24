@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { checkToken, expiryOf, listAccounts, type SavedAccount, type TokenReport } from "../../lib/auth";
 import { isEnter, isEscape } from "../../lib/keys";
 import { countOf } from "../../lib/count";
+import { usePhone } from "../../hooks/usePhone";
 import { usePortalHost } from "../../hooks/usePortalHost";
 import { THIS_DEVICE, isMobile } from "../../lib/platform";
 import { tr, trx } from "../../lib/i18n";
@@ -58,6 +59,7 @@ export function AccountPicker({ login, currentProjects, startup, onSwitch, onAdd
   // ログインの鍵を確かめ終わった
   const [checked, setChecked] = useState(false);
   const clock = useClock();
+  const phone = usePhone();
   const host = usePortalHost();
   const quest = document.documentElement.dataset.theme === "quest";
 
@@ -166,7 +168,7 @@ export function AccountPicker({ login, currentProjects, startup, onSwitch, onAdd
         <span>Life Manager</span>
         <span className="picker-grow" />
         <span className="picker-clock">{clock}</span>
-        {closable && (
+        {closable && !phone && (
           <button type="button" className="picker-close" onClick={onClose} aria-label={tr("閉じる")} title={tr("閉じる（Esc）")}>×</button>
         )}
       </div>
@@ -221,6 +223,12 @@ export function AccountPicker({ login, currentProjects, startup, onSwitch, onAdd
             {trx("{login} を{THIS_DEVICE}から外す…", { login: focused.login, THIS_DEVICE })}
           </button>
         )
+      )}
+      {/* スマホ: 閉じるボタンは画面の下に */}
+      {closable && phone && (
+        <div className="picker-low">
+          <button type="button" className="m-sub" onClick={onClose}>{tr("閉じる")}</button>
+        </div>
       )}
     </div>,
     host,

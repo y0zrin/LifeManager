@@ -4,6 +4,7 @@ import type { PlanItem } from "../../lib/journalNotes";
 import { isMemo } from "../../lib/journalMembers";
 import { isSending } from "../../lib/issueRef";
 import { tr } from "../../lib/i18n";
+import { searchKey } from "../../lib/searchKey";
 import { Avatar } from "../common/Avatar";
 import { taskStatus } from "./JournalCalendar";
 
@@ -27,10 +28,10 @@ const LIMIT = 40;
 export function PlanPicker({ issues, me, members, plan, onToggle, autoFocus }: PlanPickerProps) {
   const [q, setQ] = useState("");
   const groups = useMemo(() => {
-    const word = q.trim().toLowerCase().replace(/^#/, "");
+    const word = searchKey(q).trim().replace(/^#/, "");
     const open = issues
       .filter((i) => i.state === "open" && !isSending(i.number) && !isMemo(i))
-      .filter((i) => !word || String(i.number).startsWith(word) || i.title.toLowerCase().includes(word))
+      .filter((i) => !word || String(i.number).startsWith(word) || searchKey(i.title).includes(word))
       .sort((a, b) => a.number - b.number);
     const mine = open.filter((i) => !!me && i.assignees.some((a) => a.login === me));
     const rest = open.filter((i) => !mine.includes(i));

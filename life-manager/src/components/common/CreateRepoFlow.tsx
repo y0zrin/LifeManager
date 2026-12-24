@@ -43,7 +43,7 @@ function saveParent(path: string) {
 
 const sep = (path: string) => (path.includes("\\") ? "\\" : "/");
 
-const STEP_LABELS = [tr("作る"), tr("Life Manager に許可"), tr("この PC に")];
+const STEP_LABELS = [tr("作る"), tr("Life Manager に許可"), isMobile ? tr("追加") : tr("この PC に")];
 
 /**
  * 新しく作る: ① GitHub にリポジトリを作る → ② そのリポジトリだけを Life Manager に許可する → ③ この PC に持ってくる（クローン）。

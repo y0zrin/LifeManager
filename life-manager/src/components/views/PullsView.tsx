@@ -21,6 +21,7 @@ import { PullDetail } from "../pulls/PullDetail";
 import { CreatePullDialog } from "../pulls/CreatePullDialog";
 import { tr, trx, listSep } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
+import { searchKey } from "../../lib/searchKey";
 
 type Filter = "open" | "merged" | "closed";
 const FILTERS: Filter[] = ["open", "merged", "closed"];
@@ -123,11 +124,11 @@ export function PullsView(props: PullsViewProps) {
   }, [pulls]);
 
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase().replace(/^#/, "");
+    const q = searchKey(query).trim().replace(/^#/, "");
     return (pulls ?? []).filter((p) => {
       if (!inFilter(pullStatus(p), filter)) return false;
       if (!q) return true;
-      return [String(p.number), p.title, p.head, p.base, p.user?.login ?? ""].some((s) => s.toLowerCase().includes(q));
+      return [String(p.number), p.title, p.head, p.base, p.user?.login ?? ""].some((s) => searchKey(s).includes(q));
     });
   }, [pulls, filter, query]);
 

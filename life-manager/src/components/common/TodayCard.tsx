@@ -7,7 +7,7 @@ import { countOf } from "../../lib/count";
 import { dayKey, doneToday, localDayStart } from "../../lib/today";
 import { tr, trx, listSep } from "../../lib/i18n";
 
-interface TodayCardProps {
+export interface TodayProps {
   closedIssues: GitHubIssue[];
   /** チームの動き（自分が閉じたタスクを拾う）。まだ読めていなければ null */
   events: ActivityEvent[] | null;
@@ -33,11 +33,8 @@ function loadFinished(): string | null {
   }
 }
 
-/**
- * 今日のあなた（#238）: 今日終えたタスクと、今日のコミットの数。「今日はここまで」で小さく祝う。
- * 続けた日数は数えない（休みたい日に休めるように）
- */
-export function TodayCard({ closedIssues, events, me, folder, gitOps, onOpenIssue, onOpenJournal }: TodayCardProps) {
+/** 今日終えたタスク・今日のコミットの数・「今日はここまで」（カードと、スマホのヒストリーで使う） */
+export function useToday({ closedIssues, events, me, folder, gitOps }: TodayProps) {
   // 開いたまま 0 時をまたいだら、数え直す
   const [day, setDay] = useState(dayKey);
   useEffect(() => {
@@ -77,6 +74,16 @@ export function TodayCard({ closedIssues, events, me, folder, gitOps, onOpenIssu
     setFinishedDay(day);
   }
 
+  return { done, commits, finished, finishDay };
+}
+
+/**
+ * 今日のあなた（#238）: 今日終えたタスクと、今日のコミットの数。「今日はここまで」で小さく祝う。
+ * 続けた日数は数えない（休みたい日に休めるように）
+ */
+export function TodayCard(props: TodayProps) {
+  const { onOpenIssue, onOpenJournal } = props;
+  const { done, commits, finished, finishDay } = useToday(props);
   return (
     <div className={`today-card${finished ? " is-finished" : ""}`}>
       <div className="today-head">

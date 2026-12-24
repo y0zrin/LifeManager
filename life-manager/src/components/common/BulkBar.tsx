@@ -1,7 +1,7 @@
 import type { GitHubLabel, GitHubMilestone, GitHubUser } from "../../lib/types";
 import { ESTIMATE_PREFIX, UNITS, formatEstimate } from "../../lib/estimate";
 import { useEstimateUnit } from "./EstimateChip";
-import { tr, trx } from "../../lib/i18n";
+import { labelText, tr, trx } from "../../lib/i18n";
 
 /** まとめて変える操作 */
 export type BulkAction =
@@ -29,10 +29,12 @@ interface BulkBarProps {
   onRun: (action: BulkAction) => void;
   onSelectAll: () => void;
   onQuit: () => void;
+  /** 変えるものだけを縦に並べる（スマホの、下から出るパネルの中） */
+  sheet?: boolean;
 }
 
 /** 「☑ 選ぶ」で選んだ Issue を、まとめて変える帯（画面の下） */
-export function BulkBar({ count, hasOpen, hasClosed, labels, milestones, collaborators, currentUser, busy, message, onRun, onSelectAll, onQuit }: BulkBarProps) {
+export function BulkBar({ count, hasOpen, hasClosed, labels, milestones, collaborators, currentUser, busy, message, onRun, onSelectAll, onQuit, sheet = false }: BulkBarProps) {
   const disabled = count === 0 || !!busy;
   const unit = useEstimateUnit();
   const statusLabels = labels.filter((l) => l.name.startsWith("状態:"));
@@ -47,12 +49,8 @@ export function BulkBar({ count, hasOpen, hasClosed, labels, milestones, collabo
     if (value) run(value);
   };
 
-  return (
-    <div className="bulk-bar" role="toolbar" aria-label={tr("まとめて変える")}>
-      <div className="bulk-bar-inner">
-        <span className="bulk-bar-count">
-          {trx("<0>{count}</0> 件を選択中", { count }, [<b />])}
-        </span>
+  const items = (
+    <>
         {hasOpen && (
           <button type="button" className="btn-sm" disabled={disabled} onClick={() => onRun({ kind: "close" })}>
             {tr("完了にする")}
@@ -77,7 +75,7 @@ export function BulkBar({ count, hasOpen, hasClosed, labels, milestones, collabo
           <option value="">{tr("ラベルを付ける…")}</option>
           {otherLabels.map((l) => (
             <option key={l.name} value={l.name}>
-              {l.name}
+              {labelText(l.name)}
             </option>
           ))}
         </select>
@@ -125,6 +123,17 @@ export function BulkBar({ count, hasOpen, hasClosed, labels, milestones, collabo
           ))}
           <option value="none">{tr("（外す）")}</option>
         </select>
+    </>
+  );
+  if (sheet) return <div className="m-form m-bulk">{items}</div>;
+
+  return (
+    <div className="bulk-bar" role="toolbar" aria-label={tr("まとめて変える")}>
+      <div className="bulk-bar-inner">
+        <span className="bulk-bar-count">
+          {trx("<0>{count}</0> 件を選択中", { count }, [<b />])}
+        </span>
+        {items}
         <button type="button" className="btn-sm" disabled={!!busy} onClick={onSelectAll}>
           {tr("全部選ぶ")}
         </button>

@@ -6,6 +6,7 @@ import { ago } from "../../lib/pulls";
 import { Avatar } from "./Avatar";
 import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
+import { usePhone } from "../../hooks/usePhone";
 
 interface MemberNowProps {
   members: GitHubUser[];
@@ -28,6 +29,7 @@ type Row = { user: GitHubUser; lastAt: string | null; doing: GitHubIssue[] };
  * 自分を先に、あとは最近動いた順。古くても赤くはしない
  */
 export function MemberNow({ members, issues, events, me, onSelectIssue, onSelectMember }: MemberNowProps) {
+  const phone = usePhone();
   const rows = useMemo<Row[]>(() => {
     const last = new Map<string, string>();
     for (const e of events ?? []) {
@@ -53,6 +55,31 @@ export function MemberNow({ members, issues, events, me, onSelectIssue, onSelect
   }, [members, issues, events, me]);
 
   if (rows.length === 0) return null;
+  // スマホ: 人（押すと、その人のタスク一覧）の下に、進行中のタスク（押すと、くわしく）
+  if (phone) {
+    return (
+      <div className="ph-panel">
+        <h3 className="ph-title">{tr("👥 メンバーの今")}</h3>
+        {rows.map((r) => (
+          <div key={r.user.login} className="ph-member">
+            <div className="ph-li">
+              <Avatar login={r.user.login} url={r.user.avatar_url} className="mn-avatar" alt="" />
+              <button type="button" className="ph-li-main" onClick={() => onSelectMember?.(r.user.login)}><b>{r.user.login}</b></button>
+              <span className="ph-li-time">{r.lastAt ? ago(r.lastAt) : events ? "—" : "…"}</span>
+            </div>
+            {r.doing.slice(0, SHOWN).map((i) => (
+              <button key={i.number} type="button" className="ph-li-main ph-doing" onClick={() => onSelectIssue(i.number)}>
+                <span className="ph-clamp">🔥 {i.title}</span>
+              </button>
+            ))}
+            {r.doing.length > SHOWN && (
+              <button type="button" className="ph-li-main ph-doing" onClick={() => onSelectMember?.(r.user.login)}>{tr("ほか {n}", { n: r.doing.length - SHOWN })}</button>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <section className="member-now" aria-label={tr("メンバーの今")}>
       <div className="member-now-head">

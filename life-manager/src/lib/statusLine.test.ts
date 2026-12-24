@@ -59,6 +59,13 @@ describe("repeatsDone", () => {
     for (const s of ["#5 完了", "#57 再開", "#57 完了（未送信。つながったら GitHub に送ります）", "#57 → 進行中", "エラー: 失敗しました"])
       expect(repeatsDone(s, "#57"), s).toBe(false);
   });
+
+  // UT-169（2-15）
+  it("未送信の数がほかに出ている時は、未送信の付いた「完了」も同じことを言う文とする", () => {
+    expect(repeatsDone("#57 完了（未送信。つながったら GitHub に送ります）", "#57", true)).toBe(true);
+    expect(repeatsDone("#57 完了", "#57", true)).toBe(true);
+    for (const s of ["#5 完了（未送信。つながったら GitHub に送ります）", "#57 再開（未送信。つながったら GitHub に送ります）"]) expect(repeatsDone(s, "#57", true), s).toBe(false);
+  });
 });
 
 // UT-121（7-32）

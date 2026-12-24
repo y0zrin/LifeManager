@@ -21,6 +21,9 @@ import { isLocalProject, projectName } from "../../lib/project";
 import { BAR_COLOR_LABELS, DEFAULT_BAR_COLORS, type GanttBarColors } from "../../lib/ganttTypes";
 import { SETUP_ITEMS, loadSetupHidden, saveSetupHidden } from "../../lib/actions";
 import { stepDirection, withTransition } from "../../lib/motion";
+import { usePhone } from "../../hooks/usePhone";
+import { MobileSheet, SheetOption } from "../common/MobileSheet";
+import { PhoneBar, PhoneBtn, PhoneRow } from "../phone/PhoneBar";
 import type { MilestoneBar } from "../../lib/milestoneStage";
 import type { NoticeCorner } from "../../lib/notices";
 import { tr, trx, weekdayName, joinWeekdays } from "../../lib/i18n";
@@ -47,6 +50,8 @@ interface SettingsViewProps {
   onTokensChanged: () => Promise<void>;
   /** ログアウト（この PC からトークンを消して、最初のセットアップに戻る） */
   onSignOut: () => Promise<void>;
+  /** アカウントを選ぶ画面を開く（スマホの一覧から。PC は左下のアカウントのメニューから） */
+  onOpenAccounts: () => void;
   displaySettings: DisplaySettings;
   onChangeDisplaySettings: (patch: Partial<DisplaySettings>) => void;
   /** 見積もりの単位（config/estimate.yaml。チームで一つ） */
@@ -143,6 +148,13 @@ const MEMO_BUTTON_OPTIONS: { value: MemoButtonPosition; label: string; note: str
   { value: "bottom-left", label: tr("左下"), note: tr("はじめはこれ"), dot: { cx: 10, cy: 24 } },
   { value: "hidden", label: tr("隠す"), note: tr("Ctrl+M だけで開きます"), dot: null },
 ];
+// スマホのメモのボタンは、画面の下の段の左か右の端に出る
+const PHONE_MEMO_OPTIONS: typeof MEMO_BUTTON_OPTIONS = [
+  { value: "bottom-left", label: tr("左"), note: "", dot: { cx: 10, cy: 24 } },
+  { value: "bottom-right", label: tr("右"), note: tr("はじめはこれ"), dot: { cx: 36, cy: 24 } },
+];
+/** 左の列か右の列か（上と下は同じに見る） */
+const memoSide = (value: MemoButtonPosition) => (value.endsWith("right") ? "right" : "left");
 
 // 情報の引き算（#318）: PC は、選ぶものの説明と区分の下の説明を出さず、title にする。スマホは今のまま
 const LEAN = !isMobile;
@@ -177,7 +189,7 @@ function ChoiceText({ t }: { t: string }) {
 }
 const choiceTip = (t: string) => (LEAN ? slotText(t, 1) ?? undefined : undefined);
 
-export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
+export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabels, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
   const local = isLocalProject(owner);
   const name = projectName(owner, repo);
   const panes = local ? LOCAL_PANES : PANES;
@@ -187,6 +199,8 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
   // スマホは「区分の一覧 → 区分」の 2 段（#210）。区分を開いているときは、戻るボタンで一覧へ
   const [mobileList, setMobileList] = useState(isMobile && !initialPane);
   useBackLayer(isMobile && !mobileList, () => setMobileList(true));
+  const phone = usePhone();
+  const [choosing, setChoosing] = useState(false);
   // 区分を切り替える（横に並んだタブなので、右の区分へは右から・左へは左から入れ替わる）
   function changePane(next: SettingsPane) {
     if (next === activePane) return;
@@ -349,9 +363,71 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
   }
 
 
+  const openPane = (key: SettingsPane) => {
+    setActivePane(key);
+    setMobileList(false);
+    window.scrollTo(0, 0);
+  };
+
+  // スマホ: 区分の一覧は、画面の下に寄せて出す
+  if (phone && mobileList) {
+    return (
+      <div className="phone-page ph-low">
+        <div className="ph-panel ph-top">
+          <span>{local ? <b>{name}</b> : trx("<0>{login}</0> でログイン中", { login }, [<b />])}</span>
+          {appVersion && <span className="ph-top-right">{tr("バージョン {v}", { v: appVersion })}</span>}
+        </div>
+        <div className="ph-panel">
+          {panes.map((p) => (
+            <div key={p.key} className="ph-li">
+              <span className="ph-li-icon" aria-hidden="true">{p.icon}</span>
+              <button type="button" className="ph-li-main" onClick={() => openPane(p.key)}>
+                <b>{p.label}</b>
+                <span className="ph-sub ph-sub--wrap">{p.about}</span>
+              </button>
+              <span className="ph-li-go" aria-hidden="true">›</span>
+            </div>
+          ))}
+          <div className="ph-li">
+            <span className="ph-li-icon" aria-hidden="true">🧑</span>
+            <button type="button" className="ph-li-main" onClick={onOpenAccounts}>
+              <b>{tr("アカウント")}</b>
+              <span className="ph-sub ph-sub--wrap">{tr("切り替え・追加")}</span>
+            </button>
+            <span className="ph-li-go" aria-hidden="true">›</span>
+          </div>
+        </div>
+        <PhoneBar>
+          <PhoneRow memo>
+            <PhoneBtn size="wide" onClick={() => void openManual()}>{tr("マニュアルを開く")}</PhoneBtn>
+          </PhoneRow>
+        </PhoneBar>
+      </div>
+    );
+  }
+  const paneNow = panes.find((p) => p.key === activePane);
+
   return (
     <div className="content">
-      <h2 className="settings-title" style={{ fontSize: "var(--font-xl)", marginBottom: "var(--space-md)" }}>{tr("設定")}</h2>
+      {/* スマホ: 区分の中身の下に、一覧へ戻るボタンと、ほかの区分へ移るボタン */}
+      {phone && (
+        <>
+          <PhoneBar>
+            <PhoneRow memo>
+              <PhoneBtn size="icon" aria-label={tr("戻る")} onClick={() => setMobileList(true)}><span className="bottom-nav-back">‹</span></PhoneBtn>
+              <PhoneBtn size="wide" onClick={() => setChoosing(true)}>
+                <span className="phone-btn-text">{paneNow?.icon} {paneNow?.label}</span> <span aria-hidden="true">▴</span>
+              </PhoneBtn>
+            </PhoneRow>
+          </PhoneBar>
+          <MobileSheet open={choosing} title={tr("設定")} onClose={() => setChoosing(false)}>
+            {panes.map((p) => (
+              <SheetOption key={p.key} icon={p.icon} on={p.key === activePane} onClick={() => { setChoosing(false); openPane(p.key); }}>{p.label}</SheetOption>
+            ))}
+          </MobileSheet>
+        </>
+      )}
+      {!phone && <h2 className="settings-title" style={{ fontSize: "var(--font-xl)", marginBottom: "var(--space-md)" }}>{tr("設定")}</h2>}
 
       {/* スマホ: 区分の一覧（押すと、その区分だけを開く） */}
       {isMobile && mobileList && (
@@ -368,7 +444,7 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
           ))}
         </div>
       )}
-      {isMobile && !mobileList && (
+      {isMobile && !phone && !mobileList && (
         <div className="settings-pane-back">
           <button type="button" className="btn-sm" onClick={() => setMobileList(true)}>{tr("‹ 設定")}</button>
           <b>{panes.find((p) => p.key === activePane)?.label}</b>
@@ -405,8 +481,9 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
         onOpenFolder={onOpenWork}
         onOpenGitSetup={onOpenSetup}
       />}
-      <div className={`settings-repo-note${LEAN ? " settings-repo-note--lean" : ""}`}>
-        {!LEAN && (
+      <div className={`settings-repo-note${LEAN || phone ? " settings-repo-note--lean" : ""}`}>
+        {/* スマホのリポジトリの切り替えは、メニューのボタンから（左上の一覧はない） */}
+        {!LEAN && !phone && (
         <span>
           {owner && repo
             ? trx("リポジトリの追加・切り替え・この PC のフォルダは、左上の <0>{name}</0> から行います。", { name }, [<b />])
@@ -748,17 +825,17 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
                     <span className="settings-event-label">
                       {EVENT_TYPE_LABELS[eventType]}
                     </span>
-                    <span className="settings-event-cell">
+                    <label className="settings-event-cell">
                       <input type="checkbox" checked={event.enabled} onChange={() => handleToggleEventEnabled(eventType)} />
-                    </span>
-                    <span className="settings-event-cell">
+                    </label>
+                    <label className="settings-event-cell">
                       <input type="checkbox" checked={event.channels.includes("os")} onChange={() => handleToggleEventChannel(eventType, "os")}
                         disabled={!event.enabled} />
-                    </span>
-                    <span className="settings-event-cell--wide">
+                    </label>
+                    <label className="settings-event-cell--wide">
                       <input type="checkbox" checked={event.channels.includes("discord")} onChange={() => handleToggleEventChannel(eventType, "discord")}
                         disabled={!event.enabled} />
-                    </span>
+                    </label>
                   </div>
                 );
               })}
@@ -903,9 +980,9 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
           {tr("メモのボタン（📝）")}
         </h3>
         <div className="display-opts pos-opts">
-          {MEMO_BUTTON_OPTIONS.filter((opt) => !(isMobile && opt.value === "hidden")).map((opt) => (
+          {(phone ? PHONE_MEMO_OPTIONS : MEMO_BUTTON_OPTIONS.filter((opt) => !(isMobile && opt.value === "hidden"))).map((opt) => (
             <label key={opt.value} className="display-opt" title={noteTip(opt.note)}>
-              <input type="radio" name="memo-button" checked={displaySettings.memoButton === opt.value}
+              <input type="radio" name="memo-button" checked={phone ? memoSide(displaySettings.memoButton) === memoSide(opt.value) : displaySettings.memoButton === opt.value}
                 onChange={() => onChangeDisplaySettings({ memoButton: opt.value })} />
               <svg className="display-preview" width="46" height="34" aria-hidden="true">
                 <rect x="2" y="2" width="42" height="30" rx="4" className="pv-win" />
@@ -918,7 +995,7 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
             </label>
           ))}
         </div>
-        {!LEAN && <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
+        {!LEAN && !phone && <p className="settings-hint" style={{ marginTop: "var(--space-sm)" }}>
           {tr("ボタンは下の帯にかぶらない所に出ます。")}
         </p>}
       </div>

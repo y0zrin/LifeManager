@@ -31,9 +31,13 @@ export function phoneNotice(status: string): "done" | "error" | null {
   return FAILED.test(own(jaOf(status))) || FAILED.test(own(status)) ? "error" : "done";
 }
 
-/** 完了の知らせ（label のタスク「#57」を完了しました）と、同じことを言うだけの結果の文か。文は GitHub への書き込みのあとに来る（7-36） */
-export function repeatsDone(status: string, label: string): boolean {
-  return status === `${label} ${tr("完了")}`;
+/**
+ * 完了の知らせ（label のタスク「#57」を完了しました）と、同じことを言うだけの結果の文か。文は GitHub への書き込みのあとに来る（7-36）。
+ * unsentShown = 未送信の数がほかの所に出ている（スマホの帯）。この時は「未送信」の付いた文も同じとする（2-15。重ねると「元に戻す」が隠れる）
+ */
+export function repeatsDone(status: string, label: string, unsentShown = false): boolean {
+  const done = `${label} ${tr("完了")}`;
+  return status === done || (unsentShown && status === done + tr("（未送信。つながったら GitHub に送ります）"));
 }
 
 /** 番号のタスク・プルリクが、GitHub に見つからなかったエラーか。プルリクを読む処理は、404 を日本語の文にして返す（7-32） */

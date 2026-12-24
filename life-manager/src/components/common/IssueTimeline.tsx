@@ -36,6 +36,8 @@ interface IssueTimelineProps {
   /** 送れなかったコメントの「もう一度」「書く欄に戻す」 */
   onRetryComment?: (c: GitHubComment) => void;
   onRestoreComment?: (c: GitHubComment) => void;
+  /** 出すもの。渡すと、見出しと切り替えを出さない（スマホでは「⋯」で選ぶ） */
+  only?: "all" | "comments";
 }
 
 /** コメントと変更の履歴の並び。はじめは新しい順 */
@@ -117,13 +119,14 @@ function buildItems(issue: GitHubIssue, comments: GitHubComment[], events: Timel
 }
 
 /** 詳細の「💬 コメントと変更の履歴」。コメントのあいだに、ラベル・担当・閉じた・ほかの Issue やコミットから触れられた などを時間の順に出す */
-export function IssueTimeline({ issue, comments, loadingComments, listTimeline, onOpenIssue, onOpenRef, onShowCommit, order, onOrderChange, composer, onReplyHelp, onResolveHelp, onRetryComment, onRestoreComment }: IssueTimelineProps) {
+export function IssueTimeline({ issue, comments, loadingComments, listTimeline, onOpenIssue, onOpenRef, onShowCommit, order, onOrderChange, composer, onReplyHelp, onResolveHelp, onRetryComment, onRestoreComment, only }: IssueTimelineProps) {
   const index = useContext(IssueIndexContext);
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   // つながらないときに出した、前に読んだ変更の履歴の読んだ時刻（#274）
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "comments">("all");
+  const [picked, setFilter] = useState<"all" | "comments">("all");
+  const filter = only ?? picked;
   // 「✅ 解決した」を送っている 🆘 のコメント
   const [resolving, setResolving] = useState<number | null>(null);
   // 🆘 は、あとに「解決しました」のコメントがあれば解決済み
@@ -220,14 +223,16 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
 
   return (
     <div className="issue-timeline">
-      <div className="issue-timeline-head">
-        <h3 className="section-header">{trx("💬 コメントと変更の履歴 ({length})", { length: comments.length })}</h3>
-        <span className="issue-timeline-filter" role="group" aria-label={tr("出すもの")}>
-          <button type="button" className={filter === "all" ? "on" : ""} onClick={() => setFilter("all")}>{tr("すべて")}</button>
-          <button type="button" className={filter === "comments" ? "on" : ""} onClick={() => setFilter("comments")}>{tr("コメントだけ")}</button>
-        </span>
-        <HistoryOrderToggle order={order} onChange={onOrderChange} />
-      </div>
+      {!only && (
+        <div className="issue-timeline-head">
+          <h3 className="section-header">{trx("💬 コメントと変更の履歴 ({length})", { length: comments.length })}</h3>
+          <span className="issue-timeline-filter" role="group" aria-label={tr("出すもの")}>
+            <button type="button" className={filter === "all" ? "on" : ""} onClick={() => setFilter("all")}>{tr("すべて")}</button>
+            <button type="button" className={filter === "comments" ? "on" : ""} onClick={() => setFilter("comments")}>{tr("コメントだけ")}</button>
+          </span>
+          <HistoryOrderToggle order={order} onChange={onOrderChange} />
+        </div>
+      )}
       {order === "newest" && composer && <div className="issue-timeline-composer">{composer}</div>}
       {loadingComments ? (
         <p className="issue-timeline-note">{tr("読み込み中...")}</p>

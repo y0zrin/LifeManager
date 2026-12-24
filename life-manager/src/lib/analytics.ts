@@ -45,6 +45,19 @@ export interface Analytics {
   weeks: WeekFlow[];
 }
 
+/** 状態の色の数（App.css の --state-0〜7。ボードの列の順に使う） */
+const STATE_COLORS = 8;
+
+/** 状態の色を返す関数。ボードの列の順に決める（ラベルの色は同じ色のことがあり、見分けにくい）。列にない状態（keys のうち）は、そのあとの色 */
+export function stateColors(stateOrder: string[], keys: string[]): (key: string) => string {
+  const extra = keys.filter((k) => k && !stateOrder.includes(k));
+  return (key) => {
+    if (!key) return "var(--text-faint)";
+    const i = stateOrder.indexOf(key);
+    return `var(--state-${(i >= 0 ? i : stateOrder.length + extra.indexOf(key)) % STATE_COLORS})`;
+  };
+}
+
 const DAY_MS = 86400000;
 
 /** その時刻の、この PC の日付（1970-01-01 からの日数） */

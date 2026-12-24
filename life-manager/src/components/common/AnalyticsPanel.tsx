@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from "react";
 import type { GitHubIssue } from "../../lib/types";
-import { analyze, SOON_DAYS, WEEKS } from "../../lib/analytics";
+import { analyze, SOON_DAYS, stateColors, WEEKS } from "../../lib/analytics";
 import { dueOf } from "../../lib/due";
 import { formatEstimate } from "../../lib/estimate";
 import { issueRef } from "../../lib/issueRef";
@@ -15,8 +15,6 @@ const FOLD_STORE = "task-analytics";
 const MAX_REFS = 4;
 /** 担当ごとに並べる人数（それより多いと「ほか n 人」） */
 const MAX_PEOPLE = 8;
-/** 状態の色の数（App.css の --state-0〜7。ボードの列の順に使う） */
-const STATE_COLORS = 8;
 
 function loadFolded(): boolean {
   try {
@@ -74,13 +72,7 @@ export function AnalyticsPanel({ scope, scopeText, stateOrder, onSelectIssue, ti
     }
   }
 
-  // 状態の色は、ボードの列の順に決める（ラベルの色は同じ色のことがあり、見分けにくい）。列にない状態は、そのあとの色
-  const extra = a.states.map((s) => s.key).filter((k) => k && !stateOrder.includes(k));
-  const colorOf = (key: string) => {
-    if (!key) return "var(--text-faint)";
-    const i = stateOrder.indexOf(key);
-    return `var(--state-${(i >= 0 ? i : stateOrder.length + extra.indexOf(key)) % STATE_COLORS})`;
-  };
+  const colorOf = stateColors(stateOrder, a.states.map((s) => s.key));
 
   // PC は、見れば分かるもの（何もないときの「なし」・数えている範囲・見出しのかっこの中）を出さない。かっこの中はツールチップへ（#313）
   const lean = !isMobile;

@@ -3983,5 +3983,13 @@
  "この日の予定": "Plan for this day",
  "前の週": "Previous week",
  "次の週": "Next week",
- "月のカレンダー": "Month calendar"
+ "月のカレンダー": "Month calendar",
+ "あなたがすること": "Your to-dos",
+ "今日終えたタスク": "Completed today",
+ "だれ: {who}・種類: {kind}": "Who: {who} / Type: {kind}",
+ "{length} 件の動きを見る": {
+  "one": "Show {length} event",
+  "other": "Show {length} events"
+ },
+ "当てはまる動きはありません": "No matching activity"
 }

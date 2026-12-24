@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { KIND_LABELS, dayLabel, describe, helpRoles, kindOf, milestoneEvents, timeOf, type ActivityKind, type Part, type RefPart } from "../../lib/activity";
+import { KIND_LABELS, dayLabel, describe, helpRoles, kindOf, milestoneEvents, timeOf, type ActivityKind, type Described, type Part, type RefPart } from "../../lib/activity";
 import { ago } from "../../lib/pulls";
 import { commentPreview } from "../../lib/help";
 import type { ActivityState } from "../../hooks/useActivity";
@@ -11,6 +11,13 @@ import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
 import { usePopReveal } from "../../hooks/usePopReveal";
 import { shortWhen } from "../../lib/history";
+import { usePhone } from "../../hooks/usePhone";
+import { Avatar } from "../common/Avatar";
+import { MobileSheet, SheetOption } from "../common/MobileSheet";
+import { TodayCard, type TodayProps } from "../common/TodayCard";
+import { PhoneBar, PhoneBtn, PhoneRow, PhoneSeg } from "../phone/PhoneBar";
+import { PhoneMine } from "../phone/PhoneMine";
+import { PartsText } from "../phone/PhoneTodos";
 
 interface ActivityViewProps {
   owner: string;
@@ -28,8 +35,13 @@ interface ActivityViewProps {
   issues: GitHubIssue[];
   closedIssues: GitHubIssue[];
   /** 今日のあなた（チームの仕事の下。#238） */
-  today?: ReactNode;
+  today: TodayProps;
 }
+
+type Commit = { hash: string; subject: string; author: string; date: string };
+
+/** スマホで、前に見ていた方（「あなた」か「チーム」）。ほかの画面から戻った時に、同じ方を出す */
+let lastTab: "me" | "team" = "me";
 
 /** この起動のあいだに、滑り込みを見せたマイルストーンの達成（もう一度ヒストリーを開いても、くり返さない） */
 const shownBanners = new Set<string>();
@@ -78,15 +90,36 @@ function MilestoneBanner({ id, children }: { id: string; children: ReactNode }) 
   );
 }
 
+/** スマホの達成の帯: 帯ごと押すと、最後に終えたタスクを開く */
+function PhoneBanner({ id, d, time, onOpen }: { id: string; d: Described; time: string; onOpen: (p: RefPart) => void }) {
+  const last = d.sub?.find((p): p is RefPart => typeof p === "object" && p.kind !== "actor");
+  return (
+    <MilestoneBanner id={id}>
+      <span className="av-ms-trophy" aria-hidden="true">{d.icon}</span>
+      <button type="button" className="av-ms-body" disabled={!last} onClick={() => last && onOpen(last)}>
+        {trx("<0>マイルストーン達成</0><1>{renderParts}</1>", { renderParts: <PartsText parts={d.parts} /> }, [<span className="av-ms-kicker" />, <b className="av-ms-title" />])}
+        {d.sub && <span className="av-ms-sub"><PartsText parts={d.sub} /></span>}
+      </button>
+      <span className="av-when">{time}</span>
+    </MilestoneBanner>
+  );
+}
+
 /** ヒストリー: 上に「あなたがすること」（GitHub の通知の代わり）、下にチームの動き（日ごと） */
 export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, onOpenRun, team, motion, milestones, issues, closedIssues, today }: ActivityViewProps) {
   const { feed, error, loading, reload, todos, dismiss } = activity;
   // チームの動きを初めて出したとき、見えている札を下から上へぽこぽこ出す（#293）
   const mainRef = useRef<HTMLDivElement>(null);
-  usePopReveal(mainRef, ".av-ev", feed !== null);
+  // スマホは「あなた」と「チーム」に分ける（1.1.1）
+  const phone = usePhone();
+  const [tab, setTab] = useState(lastTab);
+  const [filtering, setFiltering] = useState(false);
+  /** まとめてプッシュしたコミットの一覧（パネル） */
+  const [pushed, setPushed] = useState<Commit[]>([]);
+  usePopReveal(mainRef, phone ? ".ph-ev" : ".av-ev", feed !== null && (!phone || tab === "team"));
   const [who, setWho] = useState("");
   const [kind, setKind] = useState<"" | ActivityKind>("");
-  const [commit, setCommit] = useState<{ hash: string; subject: string; author: string; date: string } | null>(null);
+  const [commit, setCommit] = useState<Commit | null>(null);
 
   const open = (p: RefPart) => (p.kind === "pull" ? onOpenPull(p.number) : onOpenIssue(p.number));
   const renderParts = (parts: Part[]) =>
@@ -128,6 +161,144 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
     else days.push({ label, items: [x] });
   }
 
+  const commitDetail = commit &&
+    createPortal(
+      <CommitDetail
+        source={{ owner, repo }}
+        commit={{ hash: commit.hash, parents: [], author: commit.author, date: commit.date, subject: commit.subject }}
+        onClose={() => setCommit(null)}
+      />,
+      document.querySelector("main.app") ?? document.body,
+    );
+  const kinds = Object.keys(KIND_LABELS) as ActivityKind[];
+
+  if (phone) {
+    const changeTab = (next: "me" | "team") => {
+      lastTab = next;
+      setTab(next);
+      window.scrollTo(0, 0);
+    };
+    const reloadBtn = <PhoneBtn size="icon" disabled={loading} aria-label={tr("読み直す")} onClick={reload}>↻</PhoneBtn>;
+    const tabs = (
+      <PhoneRow memo>
+        <PhoneSeg
+          label={tr("ヒストリー")}
+          value={tab}
+          onChange={changeTab}
+          items={[
+            { key: "me", label: <>{tr("あなた")}{todos.length > 0 && <span className="phone-n red">{todos.length}</span>}</> },
+            { key: "team", label: tr("チーム") },
+          ]}
+        />
+      </PhoneRow>
+    );
+    const urlOf = (login: string) => team.find((u) => u.login === login)?.avatar_url;
+    const chip = (on: boolean, text: string, n: number, onClick: () => void) => (
+      <button key={text} type="button" className={`m-chip${on ? " on" : ""}`} aria-pressed={on} onClick={onClick}>{text} {n}</button>
+    );
+    return (
+      <div className="activity content phone-page">
+        {feed && feed.cached_at != null && (
+          <p className="av-cached">{feed.cached_at ? tr("ヒストリーは {when} に読んだものです", { when: shortWhen(feed.cached_at) }) : tr("ヒストリーは前に読んだものです")}</p>
+        )}
+        {tab === "me" ? (
+          <PhoneMine
+            today={today}
+            todos={todos}
+            ready={!!feed}
+            onOpen={(t) => (t.kind === "run" ? onOpenRun(t.runId) : t.kind === "pull" ? onOpenPull(t.number) : onOpenIssue(t.number))}
+            onDismiss={dismiss}
+            reload={reloadBtn}
+            tabs={tabs}
+          />
+        ) : (
+          <>
+            <TeamWork key={`${owner}/${repo}`} owner={owner} repo={repo} team={team} motion={motion} compact parts />
+            <div ref={mainRef}>
+              {error ? (
+                <p className="git-dialog-error">{error}</p>
+              ) : !feed ? (
+                <div className="ph-panel"><p className="ph-empty">{tr("読み込んでいます…")}</p></div>
+              ) : days.length === 0 ? (
+                <div className="ph-panel"><p className="ph-empty">{events.length > 0 ? tr("当てはまる動きはありません") : tr("まだ何も起きていません。")}</p></div>
+              ) : (
+                days.map((day) => (
+                  <section key={day.label} className="ph-day">
+                    <h3>{trx("{label}<0>{length} 件</0>", { label: day.label, length: day.items.length }, [<small />])}</h3>
+                    {/* 達成の帯は枠の外に出すので、その前と後ろで枠を分ける */}
+                    {day.items.reduce<(typeof shown)[]>((groups, x) => {
+                      const last = groups[groups.length - 1];
+                      if (last && x.d!.tone !== "milestone" && last[0].d!.tone !== "milestone") last.push(x);
+                      else groups.push([x]);
+                      return groups;
+                    }, []).map((group) =>
+                      group[0].d!.tone === "milestone" ? (
+                        <PhoneBanner key={group[0].e.id} id={group[0].e.id} d={group[0].d!} time={timeOf(group[0].e.at)} onOpen={open} />
+                      ) : (
+                        <div key={group[0].e.id} className="ph-panel">
+                          {group.map(({ e, d }) => {
+                            const target = d!.parts.find((p): p is RefPart => typeof p === "object" && p.kind !== "actor");
+                            const commits = (d!.commits ?? []).map((c) => ({ hash: c.sha, subject: c.message, author: e.actor, date: e.at }));
+                            const sub = d!.detail ? `「${commentPreview(d!.detail).slice(0, 100)}」` : commits.map((c) => c.subject).join(tr("・"));
+                            const act = target ? () => open(target) : commits.length === 1 ? () => setCommit(commits[0]) : commits.length > 1 ? () => setPushed(commits) : undefined;
+                            const inside = (
+                              <>
+                                <span className="ph-clamp"><span aria-hidden="true">{d!.icon} </span><PartsText parts={d!.parts} /></span>
+                                {sub && <span className="ph-sub">{sub}</span>}
+                              </>
+                            );
+                            return (
+                              <div key={e.id} className={`ph-li ph-ev${d!.tone ? ` t-${d!.tone}` : ""}`}>
+                                <Avatar login={e.actor} url={urlOf(e.actor)} className="avatar-sm" />
+                                {act ? <button type="button" className="ph-li-main" onClick={act}>{inside}</button> : <div className="ph-li-main">{inside}</div>}
+                                <span className="ph-li-time">{timeOf(e.at)}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ),
+                    )}
+                  </section>
+                ))
+              )}
+            </div>
+            <PhoneBar>
+              <PhoneRow>
+                <PhoneBtn size="wide" on={!!who || !!kind} onClick={() => setFiltering(true)}>
+                  <span className="phone-btn-text">{tr("だれ: {who}・種類: {kind}", { who: who || tr("すべて"), kind: kind ? KIND_LABELS[kind] : tr("すべて") })}</span> <span aria-hidden="true">▴</span>
+                </PhoneBtn>
+                {reloadBtn}
+              </PhoneRow>
+              {tabs}
+            </PhoneBar>
+          </>
+        )}
+        <MobileSheet
+          open={filtering}
+          title={tr("絞り込み")}
+          onClose={() => setFiltering(false)}
+          footer={
+            <>
+              <button type="button" className="m-sub" disabled={!who && !kind} onClick={() => { setWho(""); setKind(""); }}>{tr("すべて外す")}</button>
+              <button type="button" className="m-go" onClick={() => { setFiltering(false); window.scrollTo(0, 0); }}>{tr("{length} 件の動きを見る", { length: shown.length })}</button>
+            </>
+          }
+        >
+          <div className="m-form">
+            <span>{tr("だれ")}</span>
+            <div className="m-chips">{["", ...actors].map((a) => chip(who === a, a || tr("すべて"), whoCount(a), () => setWho(a)))}</div>
+            <span>{tr("種類")}</span>
+            <div className="m-chips">{(["", ...kinds] as const).map((k) => chip(kind === k, k ? KIND_LABELS[k] : tr("すべて"), kindCount(k), () => setKind(k)))}</div>
+          </div>
+        </MobileSheet>
+        <MobileSheet open={pushed.length > 0} title={tr("コミット")} onClose={() => setPushed([])}>
+          {pushed.map((c) => <SheetOption key={c.hash} icon="⬆" note={c.hash.slice(0, 7)} onClick={() => { setPushed([]); setCommit(c); }}>{c.subject}</SheetOption>)}
+        </MobileSheet>
+        {commitDetail}
+      </div>
+    );
+  }
+
   return (
     <div className="activity pr-ui">
       {/* つながらないときは前に読んだもの。いつ読んだかは今の状態なので、PC でも出す（#275） */}
@@ -140,7 +311,7 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
           {/* チームの仕事（これまでの合計。減らない数） */}
           <TeamWork key={`${owner}/${repo}`} owner={owner} repo={repo} team={team} motion={motion} />
 
-          {today}
+          <TodayCard {...today} />
 
           <div className="av-me">
             <div className="av-me-head">
@@ -268,15 +439,7 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
         </div>
       </div>
 
-      {commit &&
-        createPortal(
-          <CommitDetail
-            source={{ owner, repo }}
-            commit={{ hash: commit.hash, parents: [], author: commit.author, date: commit.date, subject: commit.subject }}
-            onClose={() => setCommit(null)}
-          />,
-          document.querySelector("main.app") ?? document.body,
-        )}
+      {commitDetail}
     </div>
   );
 }

@@ -1556,17 +1556,15 @@ function App() {
           {view === "activity" && gh.connected && !gh.isLocal && (
             <ActivityView owner={gh.owner} repo={gh.repo} activity={activity} onOpenIssue={openIssue} onOpenPull={openPull} onOpenRun={(runId) => openRun(runId)}
               team={gh.collaborators} motion={display.settings.motion === "normal"} milestones={gh.milestones} issues={gh.issues} closedIssues={gh.closedIssues}
-              today={
-                <TodayCard
-                  closedIssues={gh.closedIssues}
-                  events={activity.feed?.events ?? null}
-                  me={gh.currentUser}
-                  folder={folder}
-                  gitOps={git.opCount}
-                  onOpenIssue={openIssue}
-                  onOpenJournal={() => setView("timeline")}
-                />
-              } />
+              today={{
+                closedIssues: gh.closedIssues,
+                events: activity.feed?.events ?? null,
+                me: gh.currentUser,
+                folder,
+                gitOps: git.opCount,
+                onOpenIssue: openIssue,
+                onOpenJournal: () => setView("timeline"),
+              }} />
           )}
 
           {/* オーバービュー（タスクの数・チームのペース） */}

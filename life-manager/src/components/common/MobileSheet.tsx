@@ -13,6 +13,8 @@ interface MobileSheetProps {
   children: ReactNode;
   /** 下の段（「すべて外す」「閉じる」など） */
   footer?: ReactNode;
+  /** 見出しを切らずに、折り返して全部出す（コミットのメッセージなど） */
+  wrapTitle?: boolean;
 }
 
 /** 開いている板（あとから開いたものが上）。Esc と戻るボタンでは、いちばん上の 1 枚だけを閉じる */
@@ -20,7 +22,7 @@ const opened: symbol[] = [];
 /** この長さより下へ引いて離すと閉じる */
 const DRAG_CLOSE = 60;
 
-export function MobileSheet({ open, title, onClose, children, footer }: MobileSheetProps) {
+export function MobileSheet({ open, title, onClose, children, footer, wrapTitle }: MobileSheetProps) {
   const phone = usePhone();
   const sheetRef = useRef<HTMLDivElement>(null);
   const dragFrom = useRef<number | null>(null);
@@ -62,7 +64,7 @@ export function MobileSheet({ open, title, onClose, children, footer }: MobileSh
   // 画面のいちばん外側に出す（画面の枠の中に置くと、下の帯やメモのボタンの下にもぐる）
   return createPortal(
     <div className="m-sheet-dim" onClick={onClose}>
-      <div className="m-sheet" role="dialog" aria-label={title} ref={sheetRef} onClick={(e) => e.stopPropagation()}>
+      <div className={`m-sheet${wrapTitle ? " m-sheet--wrap" : ""}`} role="dialog" aria-label={title} ref={sheetRef} onClick={(e) => e.stopPropagation()}>
         <div className="m-sheet-grab" {...drag}>
           <div className="m-sheet-grip" aria-hidden="true" />
           <div className="m-sheet-head">

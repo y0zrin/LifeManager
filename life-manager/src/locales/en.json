@@ -3993,5 +3993,8 @@
  },
  "当てはまる動きはありません": "No matching activity",
  "残り {n}": "{n} left",
- "帯の色": "Bar colors"
+ "帯の色": "Bar colors",
+ "ここから下は {name}": "{name} from here down",
+ "ブランチの画面で見る": "View in Branches",
+ "ハッシュをコピー": "Copy hash"
 }

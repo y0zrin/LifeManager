@@ -3,15 +3,13 @@ import type { GitCommit, GitHistory, GitStatus } from "../../lib/types";
 import {
   aheadBehind,
   appCommitBreakdown,
-  appCommitKind,
-  dayKey,
   firstParentChain,
   isMerge,
-  longDay,
   shortWhen,
   timeOf,
   type BranchEntry,
 } from "../../lib/history";
+import { commitChips, commitDays } from "../../lib/branchDays";
 import { easeScrollTo } from "../../lib/motion";
 import { decideSwipe, movedEnough } from "../../lib/swipe";
 import type { GitActions } from "../../hooks/useGitActions";
@@ -364,8 +362,6 @@ export function BranchesView(props: BranchesViewProps) {
 
 // --- 1 本のブランチのページ ---
 
-type Item = { kind: "one"; commit: GitCommit } | { kind: "app"; commits: GitCommit[] };
-
 interface BranchPageProps {
   entry: BranchEntry;
   history: GitHistory;
@@ -409,41 +405,9 @@ const BranchPage = memo(function BranchPage({
     [byHash, entry.tip, entry.isDefault, defaultEntry],
   );
 
-  // コミットに付いているラベル（このブランチ自身は出さない。GitHub の控えは「GitHub の位置」として出す）
-  const chipsAt = useMemo(() => {
-    const map = new Map<string, { kind: string; name: string }[]>();
-    for (const r of history.refs) {
-      if (r.kind === "branch" && r.name === entry.name) continue;
-      if (r.kind === "remote" && (!remoteProject || r.name !== `origin/${entry.name}`)) continue;
-      if (r.kind === "remote" && r.hash === entry.tip) continue;
-      const chip = r.kind === "remote" ? { kind: "remote", name: tr("GitHub の位置") } : { kind: r.kind, name: r.name };
-      map.set(r.hash, [...(map.get(r.hash) ?? []), chip]);
-    }
-    return map;
-  }, [history.refs, entry.name, entry.tip]);
-
-  // 日ごとに分け、アプリの自動コミットはその日のうちでまとめる
-  const days = useMemo(() => {
-    const out: { key: string; label: string; items: Item[]; app: Item | null }[] = [];
-    for (const c of chain) {
-      const key = dayKey(c.date);
-      let day = out[out.length - 1];
-      if (!day || day.key !== key) {
-        day = { key, label: longDay(c.date), items: [], app: null };
-        out.push(day);
-      }
-      if (appCommitKind(c.subject) && !chipsAt.has(c.hash)) {
-        if (day.app && day.app.kind === "app") day.app.commits.push(c);
-        else {
-          day.app = { kind: "app", commits: [c] };
-          day.items.push(day.app);
-        }
-      } else {
-        day.items.push({ kind: "one", commit: c });
-      }
-    }
-    return out;
-  }, [chain, chipsAt]);
+  // コミットに付いているラベルと、日ごとの行（スマホの画面と同じ分け方。lib/branchDays.ts）
+  const chipsAt = useMemo(() => commitChips(history, entry, remoteProject), [history, entry, remoteProject]);
+  const days = useMemo(() => commitDays(chain, chipsAt), [chain, chipsAt]);
 
   // 全体図から来たら、そのコミットまで動かして目立たせる（まとめの中なら開く）
   const scrollRef = useRef<HTMLDivElement>(null);

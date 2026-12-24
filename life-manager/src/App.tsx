@@ -28,6 +28,7 @@ import { TimelineView } from "./components/views/TimelineView";
 import { GanttView } from "./components/views/GanttView";
 import { WorkView, EMPTY_DRAFT, loadWorkIssue, type CommitDraft } from "./components/views/WorkView";
 import { BranchesView } from "./components/views/BranchesView";
+import { PhoneBranches, PhoneHistoryWait } from "./components/phone/PhoneBranches";
 import { OverviewView } from "./components/views/OverviewView";
 import { PullsView } from "./components/views/PullsView";
 import { ActionsView } from "./components/views/ActionsView";
@@ -1432,7 +1433,7 @@ function App() {
 
           {/* ブランチ・全体図 */}
           {historyView && (
-            <div className="repo-screen">
+            <div className={phone && view === "branches" ? undefined : "repo-screen"}>
               {hist.history?.source === "github" && !isMobile && (
                 <div className="repo-source">
                   {tr("GitHub にある状態を表示しています。")}
@@ -1441,7 +1442,9 @@ function App() {
                   </button>
                 </div>
               )}
-              {!hist.history ? (
+              {!hist.history && phone ? (
+                <PhoneHistoryWait error={hist.error} loading={hist.loading} onReload={hist.reload} />
+              ) : !hist.history ? (
                 <div className="content">
                   {hist.error && folder && gh.isLocal && gitApi.isNotRepoError(hist.error) ? (
                     // 作品のフォルダがまだ git でない（git init を「あとで」にした）: git init を出す。したら、状態が変わって履歴を読み直す（7-3 #415）
@@ -1458,6 +1461,21 @@ function App() {
                     <p className="work-loading">{tr("履歴を読み込んでいます…")}</p>
                   )}
                 </div>
+              ) : view === "branches" && phone ? (
+                <PhoneBranches
+                  history={hist.history}
+                  entries={branchEntries}
+                  byHash={byHash}
+                  selected={selectedBranch}
+                  onSelect={setRepoBranch}
+                  focusCommit={focusCommit}
+                  onFocusHandled={clearFocusCommit}
+                  repoUrl={gh.isLocal ? null : `https://github.com/${gh.owner}/${gh.repo}`}
+                  loading={hist.loading}
+                  onReload={hist.reload}
+                  onOpenCommit={setTimelineCommit}
+                  onOpenOverview={() => setView("overview")}
+                />
               ) : view === "branches" ? (
                 <BranchesView
                   history={hist.history}
@@ -1490,6 +1508,10 @@ function App() {
                   home={homeOf}
                   onCommitMenu={openCommitMenu}
                   onBranchMenu={openBranchMenu}
+                  loading={hist.loading}
+                  onReload={hist.reload}
+                  onShowCommit={setTimelineCommit}
+                  onOpenBranch={() => setView("branches")}
                 />
               )}
             </div>

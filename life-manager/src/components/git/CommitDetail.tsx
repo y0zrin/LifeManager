@@ -1,4 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { usePhone } from "../../hooks/usePhone";
+import { copyText } from "../../lib/clipboard";
+import { isLocalProject } from "../../lib/project";
+import { snack } from "../../lib/snack";
 import { showCommit, showGitHubCommit, splitGitError } from "../../lib/git";
 import { shortWhen } from "../../lib/history";
 import type { GitCommit, GitRun } from "../../lib/types";
@@ -7,6 +12,7 @@ import { isEscape } from "../../lib/keys";
 import { filesFromShow } from "../../lib/showFiles";
 import { baseName, KIND_ICONS, kindOf, type MediaFile } from "../../lib/media";
 import { MediaViewer } from "../media/MediaViewer";
+import { MobileSheet, SheetOption } from "../common/MobileSheet";
 import { tr } from "../../lib/i18n";
 
 /**
@@ -42,6 +48,7 @@ function splitShow(output: string) {
 
 /** 「変更内容を見る」: 1 つのコミットで何が変わったか */
 export function CommitDetail({ source, commit, onClose }: CommitDetailProps) {
+  const phone = usePhone();
   const [run, setRun] = useState<GitRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   // ファイルを見る（メディアビューワーで開いているファイルの番号）
@@ -96,6 +103,44 @@ export function CommitDetail({ source, commit, onClose }: CommitDetailProps) {
     [shown, commit.hash, sourceKey, subject, author],
   );
 
+  const viewer = viewing !== null && (
+    <MediaViewer files={mediaFiles} start={viewing} title={tr("このコミットのファイル")} onClose={() => setViewing(null)}
+      loadPatch={async (f) => (run ? shown.find((s) => s.path === f.path)?.patch ?? null : null)} />
+  );
+
+  // スマホ: 下から出るパネル。差分は、ファイルを押した先（ファイルを見る画面）で見る
+  if (phone) {
+    const short = commit.hash.slice(0, 7);
+    const body = parts?.message.split("\n").slice(1).join("\n").trim();
+    const online = source.owner && source.repo && !isLocalProject(source.owner) ? `https://github.com/${source.owner}/${source.repo}` : null;
+    const copyHash = () =>
+      copyText(commit.hash).then(
+        () => snack({ text: tr("コミット {short} のハッシュをコピーしました", { short }) }),
+        (e) => snack({ text: tr("コピーできませんでした: {e}", { e: String(e) }), error: true }),
+      );
+    return (
+      <>
+        <MobileSheet wrapTitle open={viewing === null} title={subject || tr("読み込んでいます…")} onClose={onClose}>
+          <p className="ph-cd-meta"><span>{author}</span>{commit.date && <span>{shortWhen(commit.date)}</span>}<code>{short}</code></p>
+          {error && <p className="m-note err">{error}</p>}
+          {!run && !error && <p className="m-note">{tr("読み込んでいます…")}</p>}
+          {body && <p className="ph-cd-body">{body}</p>}
+          {mediaFiles.map((f, i) => (
+            <SheetOption key={f.path} icon={KIND_ICONS[kindOf(f.path)]} onClick={() => setViewing(i)}
+              note={[f.status === "removed" ? tr("消した") : f.additions || f.deletions ? `+${f.additions ?? 0} −${f.deletions ?? 0}` : "", f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/") + 1) : ""].filter(Boolean).join("　")}>
+              {baseName(f.path)}
+            </SheetOption>
+          ))}
+          {parts && mediaFiles.length === 0 && <p className="m-note">{tr("ファイルの変更はありません（空コミット、またはマージのコミットです）")}</p>}
+          <div className="m-sheet-line" />
+          <SheetOption icon="📋" onClick={() => { onClose(); void copyHash(); }}>{tr("ハッシュをコピー")}</SheetOption>
+          {online && <SheetOption icon="🌐" onClick={() => { openUrl(`${online}/commit/${commit.hash}`).catch(() => {}); }}>{tr("GitHub で開く")}</SheetOption>}
+        </MobileSheet>
+        {viewer}
+      </>
+    );
+  }
+
   return (
     <div className="palette-overlay git-dialog-back" onClick={onClose}>
       <div className="commit-detail" role="dialog" aria-modal="true" aria-label={tr("コミットの内容")} onClick={(e) => e.stopPropagation()}>
@@ -146,10 +191,7 @@ export function CommitDetail({ source, commit, onClose }: CommitDetailProps) {
           )}
         </div>
       </div>
-      {viewing !== null && (
-        <MediaViewer files={mediaFiles} start={viewing} title={tr("このコミットのファイル")} onClose={() => setViewing(null)}
-          loadPatch={async (f) => (run ? shown.find((s) => s.path === f.path)?.patch ?? null : null)} />
-      )}
+      {viewer}
     </div>
   );
 }

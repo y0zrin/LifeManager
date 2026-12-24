@@ -2683,3 +2683,177 @@ html.phone .mg-info-actions > button {
   border-radius: 12px;
   font-size: 15px;
 }
+
+/* --- ブランチ（前後のブランチ・一覧・ほかの操作は下の段） --- */
+
+html.phone .ph-page-in {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* 縦は画面の送り、横は前後のブランチへ */
+  touch-action: pan-y;
+}
+
+html.phone .ph-page-in > .ph-top {
+  margin-bottom: 0;
+}
+
+html.phone .ph-top-h {
+  overflow-wrap: anywhere;
+}
+
+html.phone .ph-commit .c-dot {
+  flex: none;
+  margin: 0 1px;
+}
+
+html.phone .ph-commit .c-dot.merge {
+  margin: 0;
+}
+
+html.phone .ph-commit.flash {
+  animation: flash 1.8s var(--ease-out);
+}
+
+html.phone .ph-auto + .ph-li,
+html.phone .ph-li + .ph-auto {
+  border-top: 1px solid var(--row-line);
+}
+
+/* まとめの中のコミットは、右へずらす */
+html.phone .ph-auto > .ph-commit + .ph-commit {
+  margin-left: 24px;
+}
+
+html.phone .ph-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+html.phone .ph-chips > * {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 9px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+}
+
+/* 分かれた所から下は、既定のブランチのコミット */
+html.phone .ph-fork {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 6px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .ph-fork::before,
+html.phone .ph-fork::after {
+  flex: 1;
+  border-top: 1px dashed var(--border-default);
+  content: "";
+}
+
+html.phone .ph-shared .ph-li-main {
+  color: var(--text-secondary);
+}
+
+/* 既定のブランチのコミットの点は、全体図と同じ色 */
+html.phone .ph-shared-dots .c-dot:not(.merge):not(.auto) {
+  background: var(--lane-0);
+}
+
+html.phone .ph-at {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+/* コミットの内容 */
+html.phone .m-sheet--wrap .m-sheet-head h3 {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  word-break: auto-phrase;
+}
+
+html.phone .ph-cd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  padding: 0 20px 8px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .ph-cd-body {
+  margin: 0;
+  padding: 2px 20px 10px;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* --- 全体図（1 行の高さは、OverviewView の ROW_H と合わせる） --- */
+
+/* 引く動きは大きめ（1.06 倍）から始まるので、その間に画面の幅が広がって、そのまま戻らない。ほかの画面と同じ動きにする */
+html.phone .view-enter.zoom-out,
+html.phone .view-enter.zoom-in {
+  animation-name: view-in;
+}
+
+html.phone .repo-screen {
+  height: calc(100vh - var(--header-height) - var(--phone-bottom, 64px));
+}
+
+html.phone .o-canvas {
+  min-width: 100%;
+  margin: 0;
+}
+
+html.phone .o-date,
+html.phone .lbl-row {
+  height: 36px;
+  font-size: 14px;
+  line-height: 36px;
+}
+
+html.phone .o-canvas .rchip,
+html.phone .o-canvas .lh {
+  font-size: 14px;
+}
+
+html.phone .o-canvas .rchip {
+  padding: 0 9px;
+  border-radius: 12px;
+  line-height: 24px;
+}
+
+html.phone .o-canvas button.lh {
+  min-height: 0;
+}
+
+html.phone .o-pick {
+  position: absolute;
+  right: 0;
+  left: 0;
+  background: color-mix(in srgb, var(--accent-blue) 24%, transparent);
+}
+
+html.phone .o-info .mg-info-title > span {
+  display: -webkit-box;
+  padding: 8px 0 4px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+html.phone .o-info .mg-info-actions {
+  margin-top: 8px;
+}

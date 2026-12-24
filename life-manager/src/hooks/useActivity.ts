@@ -75,12 +75,16 @@ export function useActivity(
     }
   }, [owner, repo, me]);
 
+  // 捨てるのは、リポジトリかアカウントが替わった時だけ（スマホは、画面を離れると読むのを止めるが、「あなたがすること」の数は出したままにする）
   useEffect(() => {
     setFeed(null);
     setVerdicts({});
     setChecks({});
     setPullsSettled(false);
     setError(null);
+  }, [load]);
+
+  useEffect(() => {
     if (enabled) load();
   }, [enabled, load]);
 

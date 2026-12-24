@@ -96,6 +96,12 @@ import { isEscape } from "./lib/keys";
 import { usePhoneRoot } from "./hooks/usePhone";
 import { PhoneFoot, PhoneMemoContext, PhoneSlotContext } from "./components/phone/PhoneBar";
 import { PhoneHead } from "./components/phone/PhoneHead";
+import { PhoneMenu, type PhoneTile } from "./components/phone/PhoneMenu";
+import { PhoneNums, PhoneStates } from "./components/phone/PhoneStats";
+import { PhoneTodos } from "./components/phone/PhoneTodos";
+import { RepoSheet } from "./components/phone/RepoSheet";
+import { openMemo } from "./lib/memo";
+import type { Todo } from "./lib/activity";
 import { manualSection, openManual } from "./lib/manual";
 import { TodayCard } from "./components/common/TodayCard";
 import { motionOn, setMotionEnabled, stepDirection, withTransition } from "./lib/motion";
@@ -140,6 +146,8 @@ const MOBILE_NAV_ITEMS: NavItem[] = [
   { key: "timeline", icon: "📅", label: tr("日誌") },
   { key: "settings", icon: "⚙️", label: tr("設定") },
 ];
+// スマホの画面（1.1.1）のドック: 設定はメニューの札へ移し、いちばん使うタスク一覧を入れる
+const PHONE_DOCK: NavItem[] = [MENU_ITEM, { key: "dashboard", icon: "📋", label: tr("タスク") }, ...MOBILE_NAV_ITEMS.filter((i) => i.key !== "menu" && i.key !== "settings")];
 // スマホのメニューに並べる画面（オーバービューはメニューにまとめたので入れない。作業とリポジトリ系はブランチだけ。
 // スマホには作業フォルダがないので、ブランチの履歴は GitHub から読む）
 const MENU_TASK_KEYS: ViewType[] = ["kanban", "dashboard", "milestones", "gantt", "timeline", "routines"];
@@ -167,6 +175,8 @@ function App() {
   // スマホの画面（幅 639px 以下）か。操作の段を出す所は、ドックの上（PhoneFoot）にある
   const phone = usePhoneRoot();
   const [phoneSlot, setPhoneSlot] = useState<HTMLElement | null>(null);
+  const phoneRef = useRef(phone);
+  phoneRef.current = phone;
   // 重ねて出す詳細・ダイアログの上のホイールで、後ろの画面を動かさない
   useOverlayScrollGuard();
   // ローカルのプロジェクトで、読めなかったファイルを broken/ へ移したら知らせる。
@@ -210,17 +220,22 @@ function App() {
   const hidden = hiddenViews(gh.isLocal);
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
+  const backViews = useRef<ViewType[]>([]);
+  const goingBack = useRef(false);
   const setView = useCallback((target: ViewType) => {
     // スマホでは、オーバービューの小さな形がメニューの上にあり、「くわしく」で全部の中身の画面（insights）を開く（#212）
     const next: ViewType = hiddenRef.current.includes(target) ? (isMobile ? "menu" : "insights") : target;
     const from = viewRef.current;
     if (next === from) return;
     viewRef.current = next;
+    // スマホの画面: 端末の戻るボタンで前の画面へ戻れるように覚える。ドックの画面を開いたら、そこからやり直す
+    if (PHONE_DOCK.some((i) => i.key === next)) backViews.current = [];
+    else if (!goingBack.current) backViews.current.push(from);
     const a = ZOOM_LEVELS.indexOf(from);
     const b = ZOOM_LEVELS.indexOf(next);
     const pos = sidebarPosRef.current;
     const horizontal = isMobile || pos === "top" || pos === "bottom";
-    const order = (isMobile ? MOBILE_NAV_ITEMS : ALL_NAV_ITEMS).map((item) => item.key);
+    const order = (phoneRef.current ? PHONE_DOCK : isMobile ? MOBILE_NAV_ITEMS : ALL_NAV_ITEMS).map((item) => item.key);
     const dir = a >= 0 && b >= 0 ? (b > a ? "vt-out" : "vt-in") : stepDirection(order, from, next, horizontal ? "horizontal" : "vertical");
     withTransition(() => setViewState(next), ["vt-screen", dir]);
   }, []);
@@ -251,6 +266,7 @@ function App() {
   const [settingsNonce, setSettingsNonce] = useState(0);
   // リポジトリを追加（左上のリポジトリの一覧・設定 → 接続 から）
   const [addRepoOpen, setAddRepoOpen] = useState(false);
+  const [repoSheet, setRepoSheet] = useState(false);
   useEffect(() => {
     if (view !== "settings") {
       setSettingsPane(null);
@@ -528,7 +544,9 @@ function App() {
     const onBack = () => {
       if (closeTopLayer()) return;
       if (connectedRef.current && viewRef.current !== "menu") {
-        setView("menu");
+        goingBack.current = true;
+        setView((phoneRef.current && backViews.current.pop()) || "menu");
+        goingBack.current = false;
         return;
       }
       const now = Date.now();
@@ -844,7 +862,8 @@ function App() {
     [gh.milestones],
   );
   // 下の帯で光らせる項目（下の帯にない画面は、メニューから開いたので「メニュー」）
-  const navActive: ViewType = MOBILE_NAV_ITEMS.some((i) => i.key === view) ? view : "menu";
+  const dockItems = phone ? PHONE_DOCK : MOBILE_NAV_ITEMS;
+  const navActive: ViewType = dockItems.some((i) => i.key === view) ? view : "menu";
   const [actionsFocus, setActionsFocus] = useState<{ runId: number; jobId?: number | null } | null>(null);
   const clearActionsFocus = useCallback(() => setActionsFocus(null), []);
   const openRun = useCallback((runId: number, jobId?: number | null) => {
@@ -1087,6 +1106,8 @@ function App() {
     );
   }
 
+  const stateOrder = (gh.boardConfig?.columns ?? DEFAULT_COLUMNS).map((c) => c.key);
+  const openTodo = (t: Todo["target"]) => (t.kind === "run" ? openRun(t.runId) : t.kind === "pull" ? openPull(t.number) : openIssue(t.number));
   const projectLabel = gh.projects.find((p) => p.owner === gh.owner && p.repo === gh.repo)?.name || projectName(gh.owner, gh.repo);
   const currentLabel = ALL_NAV_ITEMS.find((item) => item.key === view)?.label ?? "";
   // GitHub に書いている数（上のバーの「送っています N」）
@@ -1197,7 +1218,7 @@ function App() {
 
   const bottomNav = (
     <nav className="bottom-nav">
-      {MOBILE_NAV_ITEMS.map((item) => (
+      {dockItems.map((item) => (
         <button
           key={item.key}
           className={`bottom-nav-btn ${navActive === item.key ? "active" : ""}`}
@@ -1206,7 +1227,12 @@ function App() {
         >
           {navActive === item.key && <span className="bottom-nav-active-bg" aria-hidden="true" />}
           {item.key === "menu" && activity.todos.length > 0 && <span className="bottom-nav-badge">{activity.todos.length}</span>}
-          <span className="bottom-nav-icon">{item.icon}</span>
+          {/* メニューから開いた画面では、メニューへ戻るボタンになる */}
+          {phone && item.key === "menu" && view !== "menu" && navActive === "menu" ? (
+            <span className="bottom-nav-icon bottom-nav-back">‹</span>
+          ) : (
+            <span className="bottom-nav-icon">{item.icon}</span>
+          )}
           <span className="bottom-nav-label" aria-hidden="true">{item.phone ?? item.label}</span>
         </button>
       ))}
@@ -1537,7 +1563,30 @@ function App() {
           )}
 
           {/* オーバービュー（タスクの数・チームのペース） */}
-          {view === "menu" && gh.connected && (
+          {view === "menu" && gh.connected && phone && (
+            <PhoneMenu
+              team={gh.isLocal ? null : <TeamWork key={`${gh.owner}/${gh.repo}`} owner={gh.owner} repo={gh.repo} team={gh.collaborators} motion={display.settings.motion === "normal"} compact />}
+              nums={
+                <>
+                  <PhoneNums issues={gh.issues} />
+                  <PhoneStates issues={gh.issues} stateOrder={stateOrder} />
+                </>
+              }
+              todos={gh.isLocal ? null : <PhoneTodos todos={activity.todos} ready={!!activity.feed} onOpen={openTodo} />}
+              todoCount={activity.todos.length}
+              tiles={([
+                { key: "activity", icon: "📰", label: tr("ヒストリー"), badge: activity.todos.length || undefined, onOpen: () => setView("activity") },
+                { key: "gantt", icon: "📐", label: tr("ガント"), onOpen: () => setView("gantt") },
+                { key: "branches", icon: BRANCHES_ITEM.icon, label: BRANCHES_ITEM.label, onOpen: () => setView("branches") },
+                { key: "routines", icon: "🔄", label: tr("ルーチン"), onOpen: () => setView("routines") },
+                { key: "memo", icon: "📝", label: tr("メモ"), onOpen: openMemo },
+                { key: "repo", icon: "📦", label: tr("リポジトリ"), onOpen: () => setRepoSheet(true) },
+                { key: "insights", icon: "📈", label: tr("オーバー\nビュー"), onOpen: () => setView("insights") },
+                { key: "settings", icon: SETTINGS_ITEM.icon, label: SETTINGS_ITEM.label, onOpen: () => setView("settings") },
+              ] satisfies PhoneTile[]).filter((t) => !hidden.includes(t.key as ViewType))}
+            />
+          )}
+          {view === "menu" && gh.connected && !phone && (
             <MobileMenu
               onOpen={setView}
               team={gh.isLocal ? null : <TeamWork key={`${gh.owner}/${gh.repo}`} owner={gh.owner} repo={gh.repo} team={gh.collaborators} motion={display.settings.motion === "normal"} compact onOpen={() => setView("activity")} />}
@@ -1563,7 +1612,7 @@ function App() {
                   collaborators={gh.collaborators}
                   owner={gh.owner}
                   repo={gh.repo}
-                  stateOrder={(gh.boardConfig?.columns ?? DEFAULT_COLUMNS).map((c) => c.key)}
+                  stateOrder={stateOrder}
                   onSelectIssue={setSelectedIssue}
                   onListTimeline={gh.listTimeline}
                 />
@@ -1597,7 +1646,7 @@ function App() {
               collaborators={gh.collaborators}
               owner={gh.owner}
               repo={gh.repo}
-              stateOrder={(gh.boardConfig?.columns ?? DEFAULT_COLUMNS).map((c) => c.key)}
+              stateOrder={stateOrder}
               onSelectIssue={setSelectedIssue}
               onListTimeline={gh.listTimeline}
             />
@@ -1631,7 +1680,7 @@ function App() {
               onAddReminder={gh.addReminder}
               savedViews={gh.savedViews}
               onSaveViews={gh.saveSavedViews}
-              stateOrder={(gh.boardConfig?.columns ?? DEFAULT_COLUMNS).map((c) => c.key)}
+              stateOrder={stateOrder}
               onEnsureEstimateLabel={gh.ensureEstimateLabel}
               status={gh.status}
               splitCapable={!isMobile && wideEnough}
@@ -1900,6 +1949,12 @@ function App() {
           onChanged={handleSetupChanged}
           onNotify={git.notify}
         />
+      )}
+
+      {/* リポジトリの切り替え（スマホの画面。メニューの札から） */}
+      {phone && (
+        <RepoSheet open={repoSheet} onClose={() => setRepoSheet(false)} projects={gh.projects} owner={gh.owner} repo={gh.repo}
+          onSwitch={handleSwitchProject} onRemove={gh.removeProject} onAdd={() => setAddRepoOpen(true)} />
       )}
 
       {/* 操作の結果とエラー（スマホ。PC では上のバーに出る） */}

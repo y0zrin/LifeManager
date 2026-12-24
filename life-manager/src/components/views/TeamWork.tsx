@@ -113,10 +113,9 @@ export function TeamWork({ owner, repo, team, motion, compact = false, onOpen }:
   );
 
   if (compact) {
-    // スマホのメニュー: 見出し・数・前に見たときからの数・次の節目までの道を 3 段で。押すとヒストリー
-    return (
-      <button type="button" className={`tw tw--compact${reached && settled ? " reached" : ""}`} onClick={onOpen}
-        aria-label={tr("チームの仕事 これまでの合計 {fmt} 件（押すとヒストリーを開きます）", { fmt: fmt(total) })}>
+    // スマホのメニュー: 見出し・数・前に見たときからの数・次の節目までの道を 3 段で。押すとヒストリー（onOpen がなければ、見るだけ）
+    const inside = (
+      <>
         <span className="tw-head">
           {trx("<0>チームの仕事</0><1>これまでの合計</1>", undefined, [<span className="tw-title" />, <span className="tw-sub" />])}
           <span className="grow" />
@@ -139,6 +138,14 @@ export function TeamWork({ owner, repo, team, motion, compact = false, onOpen }:
         <span className="tw-bar">
           <i style={{ width: `${pct}%` }} />
         </span>
+      </>
+    );
+    const cls = `tw tw--compact${reached && settled ? " reached" : ""}`;
+    if (!onOpen) return <section className={cls} aria-label={tr("チームの仕事 これまでの合計 {fmt} 件", { fmt: fmt(total) })}>{inside}</section>;
+    return (
+      <button type="button" className={cls} onClick={onOpen}
+        aria-label={tr("チームの仕事 これまでの合計 {fmt} 件（押すとヒストリーを開きます）", { fmt: fmt(total) })}>
+        {inside}
       </button>
     );
   }

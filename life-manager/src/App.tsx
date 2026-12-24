@@ -56,7 +56,7 @@ import { GitDialog } from "./components/git/GitDialog";
 import { ContextMenu, type MenuSpec } from "./components/git/ContextMenu";
 import { CommitDetail } from "./components/git/CommitDetail";
 import { GitignoreEditor } from "./components/git/GitignoreEditor";
-import { DEFAULT_COLUMNS } from "./lib/board";
+import { boardColumns, DEFAULT_COLUMNS } from "./lib/board";
 import { EstimateUnitContext } from "./components/common/EstimateChip";
 import { SetupDialog } from "./components/git/SetupDialog";
 import { setupStatus as readSetupStatus } from "./lib/git";
@@ -101,6 +101,8 @@ import { PhoneNums, PhoneStates } from "./components/phone/PhoneStats";
 import { PhoneTodos } from "./components/phone/PhoneTodos";
 import { RepoSheet } from "./components/phone/RepoSheet";
 import { openMemo } from "./lib/memo";
+import { PhoneCreate } from "./components/phone/PhoneCreate";
+import type { TaskDraft } from "./lib/create";
 import type { Todo } from "./lib/activity";
 import { manualSection, openManual } from "./lib/manual";
 import { TodayCard } from "./components/common/TodayCard";
@@ -267,6 +269,8 @@ function App() {
   // リポジトリを追加（左上のリポジトリの一覧・設定 → 接続 から）
   const [addRepoOpen, setAddRepoOpen] = useState(false);
   const [repoSheet, setRepoSheet] = useState(false);
+  // スマホの作るパネルの「くわしく」で、一覧の作る欄へ渡すもの
+  const [taskDraft, setTaskDraft] = useState<TaskDraft | null>(null);
   useEffect(() => {
     if (view !== "settings") {
       setSettingsPane(null);
@@ -1681,6 +1685,10 @@ function App() {
               savedViews={gh.savedViews}
               onSaveViews={gh.saveSavedViews}
               stateOrder={stateOrder}
+              columns={boardColumns(gh.boardConfig)}
+              onOpenNumber={(n) => void openNumber(n)}
+              draft={taskDraft}
+              onDraftHandled={() => setTaskDraft(null)}
               onEnsureEstimateLabel={gh.ensureEstimateLabel}
               status={gh.status}
               splitCapable={!isMobile && wideEnough}
@@ -1955,6 +1963,12 @@ function App() {
       {phone && (
         <RepoSheet open={repoSheet} onClose={() => setRepoSheet(false)} projects={gh.projects} owner={gh.owner} repo={gh.repo}
           onSwitch={handleSwitchProject} onRemove={gh.removeProject} onAdd={() => setAddRepoOpen(true)} />
+      )}
+
+      {/* タスクを作るパネル（スマホの画面の「＋」から） */}
+      {isMobile && gh.connected && (
+        <PhoneCreate key={`${gh.owner}/${gh.repo}`} labels={gh.visibleLabels} milestones={gh.milestones} collaborators={gh.collaborators} currentUser={gh.currentUser}
+          onCreate={gh.createIssue} onMore={(d) => { setTaskDraft(d); setView("dashboard"); }} />
       )}
 
       {/* 操作の結果とエラー（スマホ。PC では上のバーに出る） */}

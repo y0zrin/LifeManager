@@ -4,7 +4,7 @@ import type { ViewType } from "./types";
 
 /** 画面ごとの、マニュアルの章（manual.html の section の id。#235） */
 const SECTIONS: Record<ViewType, string> = {
-  menu: "screen",
+  menu: "phone",
   work: "work",
   insights: "analytics",
   dashboard: "tasks",

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } fro
 import type { GitHubIssue, GitHubMilestone, GitHubUser } from "../../lib/types";
 import { daysUntil } from "../../lib/due";
 import { JournalCalendar, calendarMilestones, calendarTasks, fromYmd, md, taskStatus, ymd, type CalTask } from "./JournalCalendar";
-import { tr, trx, weekdayShort } from "../../lib/i18n";
+import { monthLong, tr, trx, weekdayShort } from "../../lib/i18n";
 import { personJournal } from "../../lib/dailyReport";
 import { JournalShare, type JournalShareActions } from "./JournalShare";
 import { Avatar } from "../common/Avatar";
@@ -11,6 +11,11 @@ import { buildPersonNotes, latestPlans, parsePersonNotes, planDays, type Journal
 import { closedAs, inProgressCount, memberDay } from "../../lib/journalMembers";
 import { useDismiss } from "../../hooks/useDismiss";
 import { PlanPicker } from "./PlanPicker";
+import { usePhone } from "../../hooks/usePhone";
+import { MobileSheet, SheetOption } from "../common/MobileSheet";
+import { PhoneBar, PhoneBtn, PhoneRow, PhoneSeg } from "../phone/PhoneBar";
+import { PhoneWeek } from "../phone/PhoneWeek";
+import { PhoneWriteBar } from "../phone/PhoneWriteBar";
 
 interface TimelineViewProps {
   issues: GitHubIssue[];
@@ -49,6 +54,9 @@ function samePlan(a: PlanItem[], b: PlanItem[]): boolean {
 
 /** 帯の色の順（予定の並び） */
 const KIND_ORDER = { prog: 0, check: 1, block: 2, todo: 3, done: 4 } as const;
+
+/** スマホの下の段に、顔を並べて切り替える人数（多い時・幅がせまい時は、パネルで選ぶ） */
+const FACES = 3;
 
 /** スマホ・せまい窓か（カレンダーを点で書き、日誌を下に並べる） */
 function useNarrow(query = "(max-width: 900px)"): boolean {
@@ -99,6 +107,18 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, lo
   const narrow = useNarrow();
   // 2 列（左にカレンダーと予定、右に日誌）にするのは、日誌の列に幅がとれる窓のとき
   const roomy = useNarrow("(min-width: 1180px)");
+  // スマホの画面（1.1.1）: 上は見るだけ、ノートを先に、日・月・人の切り替えは下の段
+  const phone = usePhone();
+  const facesFit = useNarrow("(min-width: 430px)");
+  const [sheet, setSheet] = useState<"month" | "who" | "plan" | null>(null);
+  const [writing, setWriting] = useState(false);
+  const noteRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!writing) return;
+    // キーボードが出てから、ノートを上の端へ寄せる
+    const t = window.setTimeout(() => noteRef.current?.scrollIntoView({ block: "start" }), 350);
+    return () => window.clearTimeout(t);
+  }, [writing]);
   const today = ymd(new Date());
 
   // 親が描き直すたびに関数が作り直されても読み直さないよう、最新の関数を覚えておく（書きかけのノートが消えないように）
@@ -366,12 +386,10 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, lo
   const planCount = plannedRows.length + bandTasks.length + dayMilestones.length;
 
   /** 帯の期間（この日が期限・この日から・期間） */
+  const whenText = (t: CalTask) =>
+    t.end === selectedDate ? tr("この日が期限") : t.start === selectedDate ? tr("この日から（〜{md}）", { md: md(t.end) }) : `${md(t.start)}〜${md(t.end)}`;
   function whenOf(t: CalTask) {
-    return t.end === selectedDate ? (
-      <span className="jv-due">{tr("この日が期限")}</span>
-    ) : (
-      <span className="jv-when">{t.start === selectedDate ? tr("この日から（〜{md}）", { md: md(t.end) }) : `${md(t.start)}〜${md(t.end)}`}</span>
-    );
+    return <span className={t.end === selectedDate ? "jv-due" : "jv-when"}>{whenText(t)}</span>;
   }
 
   const sel = fromYmd(selectedDate);
@@ -444,19 +462,21 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, lo
   // 日報を送る・ファイルで出すのは、自分の日誌に何か書いてあるとき
   const hasMine = view === me && (notesText.trim() !== "" || myPlan.length > 0 || day.done.length > 0 || day.memos.length > 0);
 
+  const shareRow = share && hasMine && !loading && (
+    <JournalShare
+      date={selectedDate}
+      journal={personJournal({ date: selectedDate, user: me, notes: notesText, plan: myPlan, done: day.done, memos: day.memos, inProgress: inProgressCount(issues, local ? null : me) })}
+      user={me}
+      {...share}
+    />
+  );
+
   const journal = (
     <div className="jv-sec">
       <h3 className="jv-sec-title">
         {tr("📓 日誌")}
         <span className="grow" />
-        {share && hasMine && !loading && (
-          <JournalShare
-            date={selectedDate}
-            journal={personJournal({ date: selectedDate, user: me, notes: notesText, plan: myPlan, done: day.done, memos: day.memos, inProgress: inProgressCount(issues, local ? null : me) })}
-            user={me}
-            {...share}
-          />
-        )}
+        {shareRow}
       </h3>
       {chipPeople.length > 1 && (
         <div className="jv-whos" role="tablist" aria-label={tr("だれの日誌か")}>
@@ -472,23 +492,22 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, lo
     </div>
   );
 
-  const calendar = (
-    <section className="form-card jv-cal">
-      <JournalCalendar
-        month={month}
-        selected={selectedDate}
-        today={today}
-        journals={viewDates}
-        tasks={tasks}
-        milestones={calMilestones}
-        compact={narrow}
-        onSelect={selectDate}
-        onMonth={moveMonth}
-        onToday={() => selectDate(today)}
-        onOpenIssue={onSelectIssue}
-      />
-    </section>
+  const monthGrid = (onSelect: (date: string) => void) => (
+    <JournalCalendar
+      month={month}
+      selected={selectedDate}
+      today={today}
+      journals={viewDates}
+      tasks={tasks}
+      milestones={calMilestones}
+      compact={narrow}
+      onSelect={onSelect}
+      onMonth={moveMonth}
+      onToday={() => onSelect(today)}
+      onOpenIssue={onSelectIssue}
+    />
   );
+  const calendar = <section className="form-card jv-cal">{monthGrid(selectDate)}</section>;
 
   const dayHead = (
     <div className="jv-day-head">
@@ -502,6 +521,133 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, lo
     </div>
   );
   const dayLabel = tr("{v}月{getDate}日", { v: sel.getMonth() + 1, getDate: sel.getDate() });
+
+  if (phone) {
+    const editing = view === me && !readOnly;
+    const theirNote = theirs ? parsePersonNotes(theirs.body) : null;
+    const plan = editing ? myPlan : theirNote?.plan ?? [];
+    const statusOf = (n: number) => {
+      const issue = byNumber.get(n);
+      return issue ? taskStatus(issue).status : "";
+    };
+    const li = (key: string, icon: string, n: number, title: string, sub: string, onRemove?: () => void) => (
+      <div key={key} className="ph-li">
+        <span className="ph-li-icon" aria-hidden="true">{icon}</span>
+        <button type="button" className="ph-li-main" onClick={() => onSelectIssue(n)}>
+          <span className="ph-clamp">{byNumber.get(n)?.title ?? title}</span>
+          <span className="ph-sub">{[`#${n}`, sub].filter(Boolean).join("　")}</span>
+        </button>
+        {onRemove && <button type="button" className="ph-li-x" aria-label={tr("外す")} onClick={onRemove}>×</button>}
+      </div>
+    );
+    const section = (title: string, n: number, list: ReactNode) => n > 0 && (
+      <div className="ph-panel">
+        <h3 className="ph-title">{title}<span className="ph-title-n">{n}</span></h3>
+        {list}
+      </div>
+    );
+    const iconOf = (n: number) => (byNumber.get(n)?.state === "closed" ? "✓" : "📌");
+    const saveBtn = (
+      <PhoneBtn size="wide" className="go" disabled={savingNotes || !notesDirty} onMouseDown={(e) => e.preventDefault()} onClick={() => { (document.activeElement as HTMLElement | null)?.blur(); void handleSaveNotes(); }}>
+        {savingNotes ? tr("保存中...") : tr("保存")}
+      </PhoneBtn>
+    );
+    const pickDay = (date: string) => {
+      setSheet(null);
+      selectDate(date);
+      window.scrollTo(0, 0);
+    };
+    return (
+      <div className="content phone-page jp">
+        <div className="ph-panel ph-top">
+          <span className="ph-top-line jp-date">
+            <b>{tr("{m} 月 {d} 日（{w}）", { m: sel.getMonth() + 1, d: sel.getDate(), w: weekday })}</b>
+            {isToday && <span className="jv-today">{tr("今日")}</span>}
+            {chipPeople.length > 1 && <span className="ph-top-right">{view}</span>}
+          </span>
+          <span><b>{planCount}</b> {tr("予定")}</span>
+          <span><b>{day.done.length}</b> {tr("完了")}</span>
+          <span><b>{day.memos.length}</b> {tr("メモ")}</span>
+          {nextMilestone && (
+            <span className="jp-ms"><span>🎯 {nextMilestone.title}</span>{isToday ? tr("あと {days} 日", { days: daysUntil(nextMilestone.date) }) : `〜${md(nextMilestone.date)}`}</span>
+          )}
+          {dayMilestones.map((m) => <span key={m.number} className="jp-ms"><span>🎯 {m.title}</span>{tr("この日が期限")}</span>)}
+        </div>
+
+        <div className="ph-panel" ref={noteRef}>
+          <h3 className="ph-title">{tr("ノート")}</h3>
+          {loading ? (
+            <p className="ph-empty">{tr("読み込み中...")}</p>
+          ) : editing ? (
+            <textarea className="jp-ta" value={notesText} aria-label={tr("ノート")} onChange={(e) => setDraft(e.target.value)} onFocus={() => setWriting(true)} onBlur={() => setWriting(false)} />
+          ) : theirNote?.note ? (
+            <Markdown text={theirNote.note} onOpenIssue={onSelectIssue} className="jv-note-text jp-note" />
+          ) : (
+            <p className="ph-empty">{tr("この日のノートはありません")}</p>
+          )}
+          {!loading && (editing || plan.length > 0) && (
+            <>
+              <h3 className="ph-title jp-plan">{tr("明日の予定")}</h3>
+              {plan.map((p) => li(`t${p.number}`, iconOf(p.number), p.number, p.title, statusOf(p.number), editing ? () => togglePlan(p) : undefined))}
+              {editing && (
+                <div className="ph-li">
+                  <span className="ph-li-icon" aria-hidden="true">＋</span>
+                  <button type="button" className="ph-li-main" onClick={() => setSheet("plan")}>{tr("タスクを選ぶ")}</button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {section(tr("この日の予定"), plannedRows.length + bandTasks.length, (
+          <>
+            {plannedRows.map((r) => {
+              const band = dayTasks.find((t) => t.number === r.number);
+              return li(`p${r.number}`, iconOf(r.number), r.number, r.title, [statusOf(r.number), band ? whenText(band) : ""].filter(Boolean).join(tr("・")));
+            })}
+            {bandTasks.map((t) => li(`b${t.number}`, t.kind === "done" ? "✓" : "🗓", t.number, t.title, `${t.status}${tr("・")}${whenText(t)}`))}
+          </>
+        ))}
+        {section(tr("完了"), day.done.length, day.done.map((i) => li(`d${i.number}`, "✓", i.number, i.title, closedAs(i) ? tr(closedAs(i)) : "")))}
+        {section(tr("メモ"), day.memos.length, day.memos.map((i) => li(`m${i.number}`, "📝", i.number, i.title, "")))}
+        {shareRow && <div className="ph-panel">{shareRow}</div>}
+
+        {writing ? (
+          <PhoneWriteBar><PhoneRow>{saveBtn}</PhoneRow></PhoneWriteBar>
+        ) : (
+          <PhoneBar>
+            {notesDirty ? (
+              <PhoneRow memo>{saveBtn}</PhoneRow>
+            ) : (
+              <>
+                <PhoneWeek selected={selectedDate} today={today} journals={viewDates} milestones={new Set(calMilestones.map((m) => m.date))} onSelect={pickDay} />
+                <PhoneRow memo>
+                  <PhoneBtn size="icon" aria-label={tr("前の週")} onClick={() => moveDay(-7)}>‹</PhoneBtn>
+                  <PhoneBtn size="wide" aria-label={tr("月のカレンダー")} onClick={() => setSheet("month")}>{monthLong(sel.getMonth() + 1)} <span aria-hidden="true">▴</span></PhoneBtn>
+                  <PhoneBtn size="icon" aria-label={tr("次の週")} onClick={() => moveDay(7)}>›</PhoneBtn>
+                  {chipPeople.length > 1 && (chipPeople.length <= FACES && facesFit ? (
+                    <PhoneSeg label={tr("だれの日誌か")} value={view} onChange={setWho} items={chipPeople.map((login) => ({ key: login, label: face(login), name: login }))} />
+                  ) : (
+                    <PhoneBtn size="icon" aria-label={tr("だれの日誌か")} onClick={() => setSheet("who")}>{face(view)}</PhoneBtn>
+                  ))}
+                </PhoneRow>
+              </>
+            )}
+          </PhoneBar>
+        )}
+
+        <MobileSheet open={sheet === "month"} title={tr("月のカレンダー")} onClose={() => setSheet(null)}>
+          {monthGrid(pickDay)}
+        </MobileSheet>
+        <MobileSheet open={sheet === "who"} title={tr("だれの日誌か")} onClose={() => setSheet(null)}>
+          {chipPeople.map((login) => <SheetOption key={login} icon={face(login)} on={login === view} onClick={() => { setSheet(null); setWho(login); }}>{login}</SheetOption>)}
+        </MobileSheet>
+        <MobileSheet open={sheet === "plan"} title={tr("明日の予定")} onClose={() => setSheet(null)} footer={<button type="button" className="m-go" onClick={() => setSheet(null)}>{tr("決める")}</button>}>
+          <PlanPicker issues={issues} me={me} members={members} plan={myPlan} onToggle={togglePlan} autoFocus={false} />
+        </MobileSheet>
+      </div>
+    );
+  }
 
   // スマホ・せまい窓: カレンダーの下に、その日（予定と日誌）を縦に並べる。中くらいの窓: カレンダーの右に、その日（予定と日誌）
   if (narrow || !roomy) {

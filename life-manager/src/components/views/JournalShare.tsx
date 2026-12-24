@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useDismiss } from "../../hooks/useDismiss";
+import { useDismiss } from "../../hooks/useDismiss";
+import { usePhone } from "../../hooks/usePhone";
+import { MobileSheet, SheetOption } from "../common/MobileSheet";
 import { buildDailyReport, journalHtml, mailtoUrl, parseJournal } from "../../lib/dailyReport";
 import { tr } from "../../lib/i18n";
 import { copyText } from "../../lib/clipboard";
@@ -55,8 +57,9 @@ function printHtml(html: string) {
 
 /** 日誌の「📤 日報を送る ▾」と「💾 ファイルで出す ▾」 */
 export function JournalShare({ date, journal, user, onDiscord, onSaveMarkdown, onStatus }: JournalShareProps) {
-  const [open, setOpen] = useState<"send" | "file" | null>(null);
+  const [open, setOpen] = useState<"send" | "file" | "sheet" | null>(null);
   const [busy, setBusy] = useState(false);
+  const phone = usePhone();
   const sendRef = useRef<HTMLSpanElement>(null);
   const fileRef = useRef<HTMLSpanElement>(null);
   useDismiss(sendRef, open === "send", () => setOpen(null));
@@ -79,6 +82,49 @@ export function JournalShare({ date, journal, user, onDiscord, onSaveMarkdown, o
 
   const toggle = (which: "send" | "file") => setOpen((o) => (o === which ? null : which));
 
+  const sendDiscord = () => void run(() => onDiscord(report()));
+  const sendMail = () =>
+    void run(async () => {
+      // メールのアプリが起動していないと、開くまでに時間がかかる・何も出ないことがあるので、貼れるようにコピーもしておく（7-29）
+      const copied = await copyText(report()).then(() => true, () => false);
+      onStatus(copied ? tr("メールのアプリを開いています（日報の文はコピーしました）") : tr("メールのアプリを開いています"));
+      try {
+        await openUrl(mailtoUrl(report()));
+      } catch (e) {
+        onStatus(tr("メールのアプリを開けませんでした: {e}", { e: String(e) }));
+      }
+    });
+  const copyReport = () =>
+    void run(async () => {
+      try {
+        await copyText(report());
+        onStatus(tr("日報をコピーしました"));
+      } catch (e) {
+        onStatus(tr("コピーできませんでした: {e}", { e: String(e) }));
+      }
+    });
+  const saveMarkdown = () => void run(() => onSaveMarkdown(date, journal));
+  const printPdf = () => void run(async () => printHtml(journalHtml(journal, date)));
+
+  if (phone) {
+    return (
+      <>
+        <div className="ph-li">
+          <span className="ph-li-icon" aria-hidden="true">📤</span>
+          <button type="button" className="ph-li-main" disabled={busy} onClick={() => setOpen("sheet")}>{tr("日報を送る・ファイルで出す")}</button>
+        </div>
+        <MobileSheet open={open === "sheet"} title={tr("日報")} onClose={() => setOpen(null)}>
+          <SheetOption icon="💬" onClick={sendDiscord}>{tr("Discord に送る")}</SheetOption>
+          <SheetOption icon="✉️" onClick={sendMail}>{tr("メールで送る")}</SheetOption>
+          <SheetOption icon="📋" onClick={copyReport}>{tr("コピーする")}</SheetOption>
+          <div className="m-sheet-line" />
+          <SheetOption icon="💾" onClick={saveMarkdown}>{tr("Markdown（.md）")}</SheetOption>
+          <SheetOption icon="💾" onClick={printPdf}>PDF</SheetOption>
+        </MobileSheet>
+      </>
+    );
+  }
+
   return (
     <>
       <span className="close-menu" ref={sendRef}>
@@ -87,24 +133,13 @@ export function JournalShare({ date, journal, user, onDiscord, onSaveMarkdown, o
         </button>
         {open === "send" && (
           <div className="close-menu-pop jv-share-pop" role="menu">
-            <button type="button" role="menuitem" onClick={() => void run(() => onDiscord(report()))}>
+            <button type="button" role="menuitem" onClick={sendDiscord}>
               {tr("💬 Discord に送る")}
             </button>
             <button
               type="button"
               role="menuitem"
-              onClick={() =>
-                void run(async () => {
-                  // メールのアプリが起動していないと、開くまでに時間がかかる・何も出ないことがあるので、貼れるようにコピーもしておく（7-29）
-                  const copied = await copyText(report()).then(() => true, () => false);
-                  onStatus(copied ? tr("メールのアプリを開いています（日報の文はコピーしました）") : tr("メールのアプリを開いています"));
-                  try {
-                    await openUrl(mailtoUrl(report()));
-                  } catch (e) {
-                    onStatus(tr("メールのアプリを開けませんでした: {e}", { e: String(e) }));
-                  }
-                })
-              }
+              onClick={sendMail}
             >
               {tr("✉️ メールで送る")}
             </button>
@@ -112,16 +147,7 @@ export function JournalShare({ date, journal, user, onDiscord, onSaveMarkdown, o
               type="button"
               role="menuitem"
               title={tr("Teams などに貼る")}
-              onClick={() =>
-                void run(async () => {
-                  try {
-                    await copyText(report());
-                    onStatus(tr("日報をコピーしました"));
-                  } catch (e) {
-                    onStatus(tr("コピーできませんでした: {e}", { e: String(e) }));
-                  }
-                })
-              }
+              onClick={copyReport}
             >
               {tr("📋 コピーする")}
             </button>
@@ -134,10 +160,10 @@ export function JournalShare({ date, journal, user, onDiscord, onSaveMarkdown, o
         </button>
         {open === "file" && (
           <div className="close-menu-pop jv-share-pop" role="menu">
-            <button type="button" role="menuitem" onClick={() => void run(() => onSaveMarkdown(date, journal))}>
+            <button type="button" role="menuitem" onClick={saveMarkdown}>
               {tr("Markdown（.md）")}
             </button>
-            <button type="button" role="menuitem" title={tr("印刷の窓で「PDF に保存」を選ぶ")} onClick={() => void run(async () => printHtml(journalHtml(journal, date)))}>
+            <button type="button" role="menuitem" title={tr("印刷の窓で「PDF に保存」を選ぶ")} onClick={printPdf}>
               PDF
             </button>
           </div>

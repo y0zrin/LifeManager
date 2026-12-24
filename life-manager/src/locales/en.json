@@ -3929,5 +3929,7 @@
  "今の変更（{files}）が退避の中身で上書きされるので、戻せませんでした。先にコミットするか退避してから、「退避中」から戻します": "Couldn't restore: your current changes ({files}) would be overwritten by the stash. Commit or stash them first, then restore from \"Stashed\".",
  "PDF を保存しました": "Saved the PDF",
  "このプロジェクトは、今、ほかで GitHub へ移しているところです": "This project is already being moved to GitHub elsewhere",
- "移した先にもうあったので、送らなかった設定: {files}": "Settings not sent because the repository already had them: {files}"
+ "移した先にもうあったので、送らなかった設定: {files}": "Settings not sent because the repository already had them: {files}",
+ "昇華（タスクにする）": "Promote (make it a task)",
+ "「{title}」を「{state}」にしました": "Moved “{title}” to {state}"
 }

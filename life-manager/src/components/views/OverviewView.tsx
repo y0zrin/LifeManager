@@ -15,6 +15,10 @@ import { POP_DURATION, edgeReveal, popRank, popStep } from "../../lib/popReveal"
 import type { BranchStyle } from "../../hooks/useDisplaySettings";
 import { BranchPicker } from "../git/BranchPicker";
 import { FlowingName } from "../common/FlowingName";
+import { MobileSheet, SheetOption } from "../common/MobileSheet";
+import { PhoneBar, PhoneBtn, PhoneRow, PhoneSeg } from "../phone/PhoneBar";
+import { PhoneBranchSheet } from "../phone/PhoneBranches";
+import { usePhone } from "../../hooks/usePhone";
 import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
 
@@ -37,13 +41,16 @@ interface OverviewViewProps {
   /** コミット・ブランチの操作のメニュー（右クリック） */
   onCommitMenu: (pos: { x: number; y: number }, commit: GitCommit) => void;
   onBranchMenu: (pos: { x: number; y: number }, entry: BranchEntry) => void;
+  /** スマホの画面の操作（読み直す・コミットの内容・ブランチの画面へ） */
+  loading: boolean;
+  onReload: () => void;
+  onShowCommit: (commit: GitCommit) => void;
+  onOpenBranch: () => void;
 }
 
-const ROW_H = 20;
 const LANE_W = 40;
 const LINE_W = 44;
 const PAD_X = 20;
-const HEAD_H = 76;
 
 const laneX = (lane: number) => PAD_X + lane * LANE_W;
 const colorClass = (n: number) => `c${n % 10}`;
@@ -68,6 +75,13 @@ export function OverviewView(props: OverviewViewProps) {
 
   const layout = useMemo(() => layoutGraph(history, seeds), [history, seeds]);
   const lineMode = props.branchStyle === "line";
+  // スマホは、指で選べるように行を高くする。「ラベル」では、名前が行に出るので、上の見出しを出さない
+  const phone = usePhone();
+  const ROW_H = phone ? 36 : 20;
+  const HEAD_H = !phone ? 76 : lineMode ? 100 : 0;
+  // スマホ: 押した行（画面の下に内容を出す）
+  const [picked, setPicked] = useState<number | null>(null);
+  useEffect(() => setPicked(null), [layout]);
 
   // 「線」: 既定・チェックアウト中以外のブランチを、先頭のコミットから上へ伸びる 1 本の線で見せる
   const lifelines = useMemo(() => {
@@ -174,8 +188,32 @@ export function OverviewView(props: OverviewViewProps) {
     props.onBranchMenu({ x: ev.clientX, y: ev.clientY }, entry);
   };
 
-  const chipLabel = (c: RefChip) =>
-    c.kind === "head" ? `● ${c.name}` : c.kind === "tag" ? `🏷️ ${c.name}` : c.kind === "remote" ? `☁ ${c.name}` : `🌿 ${c.name}`;
+  // スマホ: 押した所にいちばん近い行を選ぶ。選んだら、下に出る内容に隠れない所まで送る
+  const [choosing, setChoosing] = useState(false);
+  const [more, setMore] = useState(false);
+  const pickRow = (i: number) => {
+    if (i < 0 || i >= layout.rows.length) return;
+    setPicked(i);
+  };
+  const pickAt = (ev: ReactMouseEvent<HTMLDivElement>) => {
+    if ((ev.target as HTMLElement).closest(".o-head")) return;
+    const box = ev.currentTarget;
+    pickRow(Math.floor((ev.clientY - box.getBoundingClientRect().top + box.scrollTop - HEAD_H) / ROW_H) - offset);
+  };
+  const pickBranch = (name: string) => {
+    setChoosing(false);
+    props.onSelect(name);
+    const row = layout.rowOf.get(entries.find((e) => e.name === name)?.tip ?? "");
+    if (row !== undefined) setPicked(row);
+  };
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    if (picked === null || !box) return;
+    const top = (picked + offset) * ROW_H;
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (HEAD_H + top + ROW_H > box.scrollTop + box.clientHeight) box.scrollTop = HEAD_H + top + ROW_H - box.clientHeight;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked]);
 
   const edgePath = (e: (typeof layout.edges)[number]) => {
     const x1 = laneX(e.fromLane);
@@ -210,9 +248,9 @@ export function OverviewView(props: OverviewViewProps) {
         key={r.commits[0].hash}
         className={`node${flashRow === i ? " flash" : ""}${popAt(i) === null ? "" : " pop"}`}
         style={at(popAt(i))}
-        onMouseMove={(ev) => setTip({ x, y, row: r, life: null, clientX: ev.clientX, clientY: ev.clientY })}
+        onMouseMove={phone ? undefined : (ev) => setTip({ x, y, row: r, life: null, clientX: ev.clientX, clientY: ev.clientY })}
         onMouseLeave={() => setTip(null)}
-        onClick={() => props.onOpenCommit(r.commits[0].hash)}
+        onClick={phone ? undefined : () => props.onOpenCommit(r.commits[0].hash)}
         onContextMenu={(ev) => {
           ev.preventDefault();
           setTip(null);
@@ -233,7 +271,12 @@ export function OverviewView(props: OverviewViewProps) {
 
   return (
     <div className="oview">
-      <div className="o-bar">
+      {phone ? (
+        <div className="mg-top">
+          <span>{tr("ブランチ")} <b>{entries.length}</b></span>
+          <span>{tr("コミット")} <b>{history.commits.length}{history.truncated ? "+" : ""}</b></span>
+        </div>
+      ) : <div className="o-bar">
         <div className="mini-seg" role="radiogroup" aria-label={tr("ブランチの見せ方")} title={isMobile ? undefined : tr("ブランチの見せ方")}>
           {/* PC は「ブランチの見せ方」の字をツールチップへ。凡例は、点に乗せたときのカードで分かるので出さない（#317） */}
           {isMobile && <span className="mini-seg-label">{tr("ブランチの見せ方")}</span>}
@@ -262,15 +305,16 @@ export function OverviewView(props: OverviewViewProps) {
             onMenu={props.onBranchMenu}
           />
         </span>
-      </div>
+      </div>}
 
-      <div className="o-scroll" ref={scrollRef} onScroll={() => setTip(null)}>
+      <div className="o-scroll" ref={scrollRef} onScroll={() => setTip(null)} onClick={phone ? pickAt : undefined}>
         <div
           className={`o-canvas${reveal ? " o-reveal" : ""}`}
           style={{ width: 96 + labelsX + labelsW, height: HEAD_H + height, ...(reveal ? { ["--o-end" as string]: `${reveal.end}ms` } : {}) }}
         >
+          {picked !== null && <div className="o-pick" style={{ top: HEAD_H + (picked + offset) * ROW_H, height: ROW_H }} />}
           {/* レーン・線の名前 */}
-          <div className="o-head" style={{ height: HEAD_H }}>
+          {HEAD_H > 0 && <div className="o-head" style={{ height: HEAD_H }}>
             {defaultEntry && (
               <span
                 className="lh c0"
@@ -300,14 +344,14 @@ export function OverviewView(props: OverviewViewProps) {
                 className={`lh ${colorClass(l.column + 2)}`}
                 style={{ left: 96 + lifeX(l.column) }}
                 title={l.entry.name}
-                onClick={() => props.onOpenCommit(l.entry.tip)}
+                onClick={() => (phone ? pickRow(l.row) : props.onOpenCommit(l.entry.tip))}
                 onContextMenu={branchMenu(l.entry.name)}
               >
                 <i className="cdot" />
                 <FlowingName className="lh-name" text={l.entry.name} />
               </button>
             ))}
-          </div>
+          </div>}
 
           {/* 日付 */}
           <div className="o-dates" style={{ top: HEAD_H }}>
@@ -358,9 +402,9 @@ export function OverviewView(props: OverviewViewProps) {
                   key={l.entry.name}
                   className={`life${fadeAt(l.row) === null ? "" : " fade"}`}
                   style={at(fadeAt(l.row))}
-                  onMouseMove={(ev) => setTip({ x: x2, y: y1, row: null, life: l.entry, clientX: ev.clientX, clientY: ev.clientY })}
+                  onMouseMove={phone ? undefined : (ev) => setTip({ x: x2, y: y1, row: null, life: l.entry, clientX: ev.clientX, clientY: ev.clientY })}
                   onMouseLeave={() => setTip(null)}
-                  onClick={() => props.onOpenCommit(l.entry.tip)}
+                  onClick={phone ? undefined : () => props.onOpenCommit(l.entry.tip)}
                   onContextMenu={branchMenu(l.entry.name)}
                 >
                   <path className={`ln cut ${colorClass(l.column + 2)}`} d={`M${x1},${y1} C${x1},${y1 - 12} ${x2},${y1 - 8} ${x2},${y1 - ROW_H} V0`} />
@@ -425,9 +469,60 @@ export function OverviewView(props: OverviewViewProps) {
       </div>
 
       {tip && <OverviewTip tip={tip} home={props.home} history={history} />}
+      {phone && (
+        <>
+          {picked !== null && layout.rows[picked] && (
+            <div className="mg-info o-info">
+              <OverviewPicked row={layout.rows[picked]} onClose={() => setPicked(null)} onOpen={props.onOpenCommit} onShow={props.onShowCommit} />
+            </div>
+          )}
+          <PhoneBar>
+            <PhoneRow memo>
+              <PhoneBtn size="wide" onClick={() => setChoosing(true)}>
+                <span className="phone-btn-text">{selected ?? tr("ブランチ")}</span> <span aria-hidden="true">▴</span>
+              </PhoneBtn>
+              <PhoneSeg fit label={tr("ブランチの見せ方")} value={props.branchStyle} onChange={props.onBranchStyleChange} items={[{ key: "label", label: tr("ラベル") }, { key: "line", label: tr("線") }]} />
+              <PhoneBtn size="icon" aria-label={tr("ほかの操作")} onClick={() => setMore(true)}>⋯</PhoneBtn>
+            </PhoneRow>
+          </PhoneBar>
+          <PhoneBranchSheet open={choosing} onClose={() => setChoosing(false)} entries={entries} selected={selected} byHash={props.byHash} onPick={pickBranch} />
+          <MobileSheet open={more} title={tr("全体図")} onClose={() => setMore(false)}>
+            <SheetOption icon="🌿" onClick={() => { setMore(false); props.onOpenBranch(); }}>{tr("ブランチの画面で見る")}</SheetOption>
+            <SheetOption icon="↻" disabled={props.loading} onClick={() => { setMore(false); props.onReload(); }}>{tr("読み直す")}</SheetOption>
+          </MobileSheet>
+        </>
+      )}
     </div>
   );
 }
+
+/** スマホ: 押した行のコミットの内容（下の段のすぐ上） */
+function OverviewPicked({ row: r, onClose, onOpen, onShow }: { row: GraphRow; onClose: () => void; onOpen: (hash: string) => void; onShow: (commit: GitCommit) => void }) {
+  const c = r.commits[0];
+  return (
+    <>
+      <div className="mg-info-title">
+        <span>{r.kind === "group" ? trx("🤖 アプリの自動コミット {length} 件", { length: r.commits.length }) : c.subject}</span>
+        <button type="button" className="ph-li-x" aria-label={tr("閉じる")} onClick={onClose}>×</button>
+      </div>
+      <div className="mg-info-meta">
+        {r.kind === "group" ? appCommitBreakdown(r.commits) : <>{shortWhen(c.date)}　{c.author}</>}
+      </div>
+      {r.chips.length > 0 && (
+        <div className="ph-chips">
+          {r.chips.map((ch) => <span key={`${ch.kind}:${ch.name}`} className={`rchip ${ch.kind}`}>{chipLabel(ch)}</span>)}
+        </div>
+      )}
+      <div className="mg-info-actions">
+        {r.kind !== "group" && <button type="button" className="m-sub" onClick={() => onShow(c)}>{tr("変更内容を見る")}</button>}
+        <button type="button" className="m-go" onClick={() => onOpen(c.hash)}>{tr("ブランチの画面で見る")}</button>
+      </div>
+    </>
+  );
+}
+
+const chipLabel = (c: RefChip) =>
+  c.kind === "head" ? `● ${c.name}` : c.kind === "tag" ? `🏷️ ${c.name}` : c.kind === "remote" ? `☁ ${c.name}` : `🌿 ${c.name}`;
 
 // --- マウスを重ねたときのカード ---
 

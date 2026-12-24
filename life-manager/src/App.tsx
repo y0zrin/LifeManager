@@ -106,7 +106,6 @@ import { PhoneCreate } from "./components/phone/PhoneCreate";
 import type { TaskDraft } from "./lib/create";
 import type { Todo } from "./lib/activity";
 import { manualSection, openManual } from "./lib/manual";
-import { TodayCard } from "./components/common/TodayCard";
 import { motionOn, setMotionEnabled, stepDirection, withTransition } from "./lib/motion";
 import { tr, trx, jaOf } from "./lib/i18n";
 
@@ -1651,17 +1650,15 @@ function App() {
             <InsightsView
               events={activity.feed?.events ?? null}
               me={gh.currentUser}
-              today={gh.isLocal ? (
-                <TodayCard
-                  closedIssues={gh.closedIssues}
-                  events={null}
-                  me={gh.currentUser}
-                  folder={folder}
-                  gitOps={git.opCount}
-                  onOpenIssue={openIssue}
-                  onOpenJournal={() => setView("timeline")}
-                />
-              ) : undefined}
+              today={gh.isLocal ? {
+                closedIssues: gh.closedIssues,
+                events: null,
+                me: gh.currentUser,
+                folder,
+                gitOps: git.opCount,
+                onOpenIssue: openIssue,
+                onOpenJournal: () => setView("timeline"),
+              } : undefined}
               onSelectMember={(login) => {
                 setAssigneeRequest({ login, at: Date.now() });
                 setView("dashboard");

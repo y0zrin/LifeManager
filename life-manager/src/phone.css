@@ -3004,3 +3004,317 @@ html.phone .mv .btn-primary {
   border-radius: 12px;
   font-size: 15px;
 }
+
+/* --- オーバービュー・ルーチン・設定 --- */
+
+/* 中身が短い時は、画面の下に寄せる */
+html.phone .ph-low {
+  min-height: calc(100vh - var(--header-height) - var(--phone-bottom, 64px));
+}
+
+html.phone .ph-low > .ph-panel:last-of-type {
+  margin-top: auto;
+}
+
+html.phone .phone-page > .ph-top {
+  margin-bottom: 0;
+}
+
+html.phone .ph-li-go {
+  flex: none;
+  padding-right: 14px;
+  color: var(--text-secondary);
+  font-size: 22px;
+}
+
+html.phone .ph-sub--main {
+  color: var(--text-primary);
+}
+
+html.phone .ph-sub--wrap {
+  white-space: normal;
+  word-break: auto-phrase;
+}
+
+html.phone .ph-empty--only {
+  padding-top: 14px;
+}
+
+/* 名前・横の帯・数の 1 行 */
+html.phone .ph-meter {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 0 14px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+html.phone .ph-meter:last-child {
+  margin-bottom: 10px;
+}
+
+html.phone .ph-meter-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .ph-meter-bar {
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+html.phone .ph-meter-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--accent-blue);
+}
+
+html.phone .ph-meter-bar i.none {
+  background: var(--text-muted);
+}
+
+html.phone .ph-pace-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 14px 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .ph-pace-line b {
+  color: var(--text-primary);
+}
+
+/* 8 週の流れ（週を押すと、下にその週の数） */
+html.phone .ph-legend i.created,
+html.phone .ph-weeks i.created {
+  background: var(--accent-blue);
+}
+
+html.phone .ph-legend i.closed,
+html.phone .ph-weeks i.closed {
+  background: var(--accent-green);
+}
+
+html.phone .ph-weeks {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+html.phone .ph-weeks button {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
+}
+
+html.phone .ph-weeks button.on {
+  background: var(--accent-blue-bg);
+  color: var(--text-primary);
+}
+
+html.phone .ph-weeks span {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  height: 84px;
+}
+
+html.phone .ph-weeks i {
+  width: 11px;
+  border-radius: 3px 3px 0 0;
+}
+
+html.phone .ph-weeks small {
+  font-size: 14px;
+  letter-spacing: -0.04em;
+}
+
+html.phone .ph-weeks-note {
+  margin: 0;
+  padding: 6px 14px 12px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+/* メンバーの今 */
+html.phone .ph-member + .ph-member {
+  border-top: 1px solid var(--row-line);
+}
+
+html.phone .ph-member .mn-avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+html.phone .ph-doing {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px 8px 52px;
+}
+
+/* ルーチンの追加と編集 */
+html.phone .ph-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+html.phone .ph-weekdays button {
+  min-width: 0;
+  height: var(--phone-hit);
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--row-bg);
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .ph-weekdays button.on {
+  border-color: var(--accent-blue);
+  background: var(--accent-blue-bg);
+  font-weight: 700;
+}
+
+html.phone .ph-fields {
+  display: flex;
+  gap: 8px;
+}
+
+html.phone .ph-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+html.phone .m-form > .phone-seg {
+  flex: none;
+  width: 100%;
+}
+
+/* 設定の区分の中身 */
+html.phone .settings-pane-body {
+  font-size: 15px;
+}
+
+html.phone .settings-pane-body .form-card {
+  padding: 14px 12px;
+  border-radius: var(--phone-radius);
+}
+
+html.phone .settings-pane-body :is(.btn-sm, .btn-primary, .select-sm, .link-button, .ls-tab, .ls-chip, .ls-add) {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 15px;
+}
+
+html.phone .settings-pane-body :is(.input-full, .textarea-full, .select-sm) {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+html.phone .settings-pane-body {
+  --text-faint: var(--text-secondary);
+}
+
+html.phone .settings-pane-body .team-guide-text {
+  overflow-wrap: anywhere;
+}
+
+html.phone .settings-pane-body .flex-row {
+  flex-wrap: wrap;
+}
+
+html.phone .settings-pane-body .flex-row > .input-full {
+  flex: 1 0 100%;
+}
+
+html.phone .settings-pane-body .setup-check-sum {
+  color: color-mix(in srgb, var(--accent-green) 65%, var(--text-primary));
+  white-space: nowrap;
+}
+
+html.phone .settings-pane-body input:is([type="checkbox"], [type="radio"]) {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+html.phone .settings-pane-body .gantt-color {
+  min-height: 48px;
+}
+
+html.phone .settings-pane-body .gantt-color input {
+  width: 36px;
+  height: 32px;
+}
+
+/* イベント通知の表は、どのマスも指で押せる大きさに */
+html.phone .settings-event-row {
+  padding: 0 0 0 var(--space-sm);
+}
+
+html.phone .settings-event-row > label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+}
+
+html.phone .settings-event-header {
+  padding-right: 0;
+}
+
+/* プロジェクトごとのトークンは、表にしないで縦に並べる */
+html.phone .token-projects thead {
+  display: none;
+}
+
+html.phone .token-projects :is(table, tbody, tr, td) {
+  display: block;
+}
+
+html.phone .token-projects tr {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+html.phone .token-projects td {
+  padding: 2px 0;
+  border-bottom: 0;
+}
+
+html.phone .theme-card-on {
+  flex: none;
+  white-space: nowrap;
+}
+
+html.phone .token-projects td:first-child {
+  font-weight: 700;
+}
+
+html.phone .theme-card-name {
+  flex-wrap: wrap;
+}

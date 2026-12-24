@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { GitHubLabel, Routine } from "../../lib/types";
 import { LabelBadge } from "../common/LabelBadge";
-import { tr, trx, weekdayName, joinWeekdays } from "../../lib/i18n";
+import { tr, trx, weekdayName, joinWeekdays, labelText } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
+import { usePhone } from "../../hooks/usePhone";
+import { PhoneRoutines, PhoneWeekdays } from "../phone/PhoneRoutines";
+import { PhoneSeg } from "../phone/PhoneBar";
 
 interface RoutinesViewProps {
   routines: Routine[];
@@ -17,6 +20,7 @@ const weekdayLabels: Record<string, string> = {
 };
 
 export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: RoutinesViewProps) {
+  const phone = usePhone();
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Routine | null>(null);
   const [saving, setSaving] = useState(false);
@@ -111,6 +115,75 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
   }
 
   const isEditing = editing !== null;
+
+  const scheduleText = (routine: Routine) =>
+    routine.schedule.frequency === "daily"
+      ? tr("毎日{v}", { v: routine.schedule.days ? ` (${joinWeekdays(routine.schedule.days.map((d) => weekdayLabels[d] || d))})` : "" })
+      : routine.schedule.frequency === "weekly"
+      ? tr("毎週{v}曜日", { v: weekdayLabels[String(routine.schedule.day)] || routine.schedule.day })
+      : tr("毎月{day}日", { day: routine.schedule.day });
+  const periodText = (routine: Routine) =>
+    routine.schedule.start_date || routine.schedule.end_date ? ` [${routine.schedule.start_date || ""}〜${routine.schedule.end_date || ""}]` : "";
+
+  if (phone) {
+    const field = (label: string, input: ReactNode) => (
+      <label className="ph-field"><span className="m-label">{label}</span>{input}</label>
+    );
+    // 種別は「ルーチン」に決まっているので、ほかの種別は出さない（前から付いている物は、外せるように出す）
+    const labels = availableLabels.filter((l) => l.name !== "種別:ルーチン" && (!l.name.startsWith("種別:") || selectedLabels.includes(l.name)));
+    // 毎週は曜日、毎月は日を選ぶまで保存できない
+    const ready = !!name.trim() && !!title.trim() && (frequency === "daily" || !!day);
+    return (
+      <PhoneRoutines
+        routines={routines}
+        when={(r) => `${scheduleText(r)} ${r.schedule.time}${periodText(r)}`}
+        editing={showForm}
+        isNew={!isEditing}
+        busy={saving}
+        onAdd={() => { if (isEditing) resetForm(); setShowForm(true); }}
+        onEdit={handleEdit}
+        onCloseForm={() => { if (isEditing) resetForm(); else setShowForm(false); }}
+        onSave={onSave}
+        onRefresh={onRefresh}
+        form={
+          <div className="m-form">
+            <input className="m-field" value={name} placeholder={tr("ルーチン名")} aria-label={tr("ルーチン名")} onChange={(e) => setName(e.target.value)} />
+            <PhoneSeg label={tr("繰り返し")} value={frequency} onChange={(f) => { setFrequency(f); setDay(""); }}
+              items={[{ key: "daily", label: tr("毎日") }, { key: "weekly", label: tr("毎週") }, { key: "monthly", label: tr("毎月") }]} />
+            {frequency === "daily" && <PhoneWeekdays value={days} onToggle={(d) => setDays(days.includes(d) ? days.filter((x) => x !== d) : weekdays.filter((x) => x === d || days.includes(x)))} />}
+            {frequency === "weekly" && <PhoneWeekdays value={[day]} onToggle={setDay} />}
+            <div className="ph-fields">
+              {frequency === "monthly" && field(tr("日（1-31）"), <input className="m-field" type="number" inputMode="numeric" min="1" max="31" value={day} onChange={(e) => setDay(e.target.value)} />)}
+              {field(tr("作る時刻"), <input className="m-field" type="time" value={time} onChange={(e) => setTime(e.target.value)} />)}
+              {field(tr("閉じる時刻"), <input className="m-field" type="time" value={autoClose} onChange={(e) => setAutoClose(e.target.value)} />)}
+            </div>
+            <input className="m-field" value={title} placeholder={tr("Issue タイトル（{{date}}, {{week}}, {{month}} が使えます）")} aria-label={tr("題")} onChange={(e) => setTitle(e.target.value)} />
+            <textarea className="m-field" rows={4} value={body} placeholder={tr("本文（タスクリストは - [ ] で記述）")} aria-label={tr("本文")} onChange={(e) => setBody(e.target.value)} />
+            {labels.length > 0 && (
+              <div className="m-chips">
+                {labels.map((l) => {
+                  const on = selectedLabels.includes(l.name);
+                  return (
+                    <button key={l.name} type="button" className={`m-chip${on ? " on" : ""}`} aria-pressed={on}
+                      onClick={() => setSelectedLabels(on ? selectedLabels.filter((n) => n !== l.name) : [...selectedLabels, l.name])}>{labelText(l.name)}</button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="ph-fields">
+              {field(tr("開始日"), <input className="m-field" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />)}
+              {field(tr("終了日"), <input className="m-field" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />)}
+            </div>
+          </div>
+        }
+        footer={
+          <button type="button" className="m-go" disabled={!ready || saving} onClick={() => void handleSubmit().catch(() => {})}>
+            {saving ? tr("保存中...") : isEditing ? tr("保存") : tr("追加")}
+          </button>
+        }
+      />
+    );
+  }
 
   return (
     <div className="content">
@@ -219,15 +292,8 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
       )}
 
       {routines.map((routine, index) => {
-        const scheduleStr = routine.schedule.frequency === "daily"
-          ? tr("毎日{v}", { v: routine.schedule.days ? ` (${joinWeekdays(routine.schedule.days.map((d) => weekdayLabels[d] || d))})` : "" })
-          : routine.schedule.frequency === "weekly"
-          ? tr("毎週{v}曜日", { v: weekdayLabels[String(routine.schedule.day)] || routine.schedule.day })
-          : tr("毎月{day}日", { day: routine.schedule.day });
-
-        const periodStr = (routine.schedule.start_date || routine.schedule.end_date)
-          ? ` [${routine.schedule.start_date || ""}〜${routine.schedule.end_date || ""}]`
-          : "";
+        const scheduleStr = scheduleText(routine);
+        const periodStr = periodText(routine);
 
         const shownLabels = routine.issue.labels.filter((labelName) => isMobile || labelName !== "種別:ルーチン");
 

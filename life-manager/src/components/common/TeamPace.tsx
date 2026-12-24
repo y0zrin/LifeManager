@@ -10,6 +10,8 @@ import { useEstimateUnit } from "./EstimateChip";
 import { countOf } from "../../lib/count";
 import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
+import { usePhone } from "../../hooks/usePhone";
+import { PhoneMeter } from "../phone/PhoneInsights";
 import { isLocalProject } from "../../lib/project";
 import { plainText, splitNote } from "../../lib/splitNote";
 
@@ -63,6 +65,7 @@ const fmtDays = (v: number) => tr("{formatNumber} 日", { formatNumber: formatNu
  */
 export function TeamPace({ owner, repo, entries, finishedCount, closedIssues, mode, onModeChange, onListTimeline, onSelectIssue }: TeamPaceProps) {
   const unit = useEstimateUnit();
+  const phone = usePhone();
   const fmt = (v: number) => (mode === "count" ? tr("{formatNumber} 件", { formatNumber: formatNumber(v) }) : formatEstimate(Math.round(v * 10) / 10, unit));
 
   // --- ベロシティ ---
@@ -137,6 +140,59 @@ export function TeamPace({ owner, repo, entries, finishedCount, closedIssues, mo
   };
   const scopeText = entries.length > 0 ? tr("終わったマイルストーンから（最近 {n}）", { n: countOf(entries.length, tr("個")) }) : tr("終わったマイルストーンから");
   const leadText = medLead !== null ? tr("作ってから閉じるまで（リードタイム）は {fmtDays}", { fmtDays: fmtDays(medLead) }) : undefined;
+
+  // スマホ: 数え方は下の段で選ぶ（PhoneInsights）。終わったマイルストーンと、かかった日数を 1 行ずつ
+  if (phone) {
+    return (
+      <>
+        <div className="ph-panel">
+          <h3 className="ph-title">{tr("🏃 チームのペース")}<span className="ph-title-n">{mode === "count" ? tr("件数") : tr("見積もり")}</span></h3>
+          {entries.length === 0 ? (
+            <p className="ph-empty">
+              {mode === "estimate" && finishedCount > 0
+                ? tr("終わったマイルストーン（{n}）の Issue には、見積もりが付いていません。", { n: countOf(finishedCount, tr("個")) })
+                : tr("終わったマイルストーンがまだありません。")}
+            </p>
+          ) : (
+            <>
+              {entries.map((e, k) => <PhoneMeter key={e.number} name={e.title} value={values[k]} max={maxV} text={fmt(values[k])} />)}
+              {avg !== null && <p className="ph-pace-line">{trx("次のスプリントに入れる量の目安 <0>{fmt}</0>", { fmt: fmt(avg) }, [<b />])}</p>}
+            </>
+          )}
+        </div>
+        {entries.length > 0 && (
+          <div className="ph-panel">
+            <h3 className="ph-title">{tr("進行中にしてから閉じるまで")}<span className="ph-title-n">{cycles.length > 0 && tr("{count} 件", { count: cycles.length })}</span></h3>
+            {medCycle !== null ? (
+              <>
+                {FLOW_BUCKETS.map((bk, k) => <PhoneMeter key={bk.label} name={bk.label} value={buckets[k]} max={maxB} text={tr("{count} 件", { count: buckets[k] })} />)}
+                <p className="ph-pace-line">{trx("真ん中の値 <0>{fmtDays}</0>", { fmtDays: fmtDays(medCycle) }, [<b />])}</p>
+              </>
+            ) : (
+              !reading && <p className="ph-empty">{tr("「{IN_PROGRESS_LABEL}」を付けてから閉じたタスクが、まだありません。", { IN_PROGRESS_LABEL })}</p>
+            )}
+            {medLead !== null && <p className="ph-pace-line">{trx("作ってから閉じるまで <0>{fmtDays}</0>", { fmtDays: fmtDays(medLead) }, [<b />])}</p>}
+            {reading && <p className="ph-empty">{trx("変更の履歴を読んでいます（{done} / {total} 件）…", { done: reading.done, total: reading.total })}</p>}
+            {readError && <p className="ph-empty">{trx("変更の履歴を読めませんでした（{readError}）。つながっているときに開き直すと、続きから読みます。", { readError })}</p>}
+          </div>
+        )}
+        {slowest.length > 0 && (
+          <div className="ph-panel">
+            <h3 className="ph-title">{tr("長くかかったタスク")}</h3>
+            {slowest.map((f) => (
+              <div key={f.issue.number} className="ph-li">
+                <button type="button" className="ph-li-main" onClick={() => onSelectIssue(f.issue.number)}>
+                  <span className="ph-clamp">{f.issue.title}</span>
+                  <span className="ph-sub">{issueRef(f.issue.number)}</span>
+                </button>
+                <span className="ph-li-time">{fmtDays(f.cycle ?? 0)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <section className="pace" aria-label={tr("チームのペース")}>

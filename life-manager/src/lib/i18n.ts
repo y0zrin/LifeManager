@@ -122,7 +122,8 @@ function lookup(ja: string, vars?: Record<string, unknown>): string {
 const ORIGINALS_MAX = 2000;
 const originals = new Map<string, string>();
 function remember(translated: string, ja: string) {
-  if (translated === ja || originals.has(translated)) return;
+  // 訳が空の文（「個」の英語など）は、日本語に戻せない
+  if (!translated || translated === ja || originals.has(translated)) return;
   originals.set(translated, ja);
   if (originals.size > ORIGINALS_MAX) originals.delete(originals.keys().next().value as string);
 }

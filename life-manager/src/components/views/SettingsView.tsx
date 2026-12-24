@@ -50,6 +50,8 @@ interface SettingsViewProps {
   onTokensChanged: () => Promise<void>;
   /** ログアウト（この PC からトークンを消して、最初のセットアップに戻る） */
   onSignOut: () => Promise<void>;
+  /** アカウントを選ぶ画面を開く（スマホの一覧から。PC は左下のアカウントのメニューから） */
+  onOpenAccounts: () => void;
   displaySettings: DisplaySettings;
   onChangeDisplaySettings: (patch: Partial<DisplaySettings>) => void;
   /** 見積もりの単位（config/estimate.yaml。チームで一つ） */
@@ -187,7 +189,7 @@ function ChoiceText({ t }: { t: string }) {
 }
 const choiceTip = (t: string) => (LEAN ? slotText(t, 1) ?? undefined : undefined);
 
-export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
+export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabels, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
   const local = isLocalProject(owner);
   const name = projectName(owner, repo);
   const panes = local ? LOCAL_PANES : PANES;
@@ -386,6 +388,14 @@ export function SettingsView({ labels, owner, repo, onSetupLabels, onUpdateLabel
               <span className="ph-li-go" aria-hidden="true">›</span>
             </div>
           ))}
+          <div className="ph-li">
+            <span className="ph-li-icon" aria-hidden="true">🧑</span>
+            <button type="button" className="ph-li-main" onClick={onOpenAccounts}>
+              <b>{tr("アカウント")}</b>
+              <span className="ph-sub ph-sub--wrap">{tr("切り替え・追加")}</span>
+            </button>
+            <span className="ph-li-go" aria-hidden="true">›</span>
+          </div>
         </div>
         <PhoneBar>
           <PhoneRow memo>

@@ -4022,5 +4022,9 @@
  "閉じる時刻": "Close at",
  "終了日": "End date",
  "<0>{login}</0> でログイン中": "Signed in as <0>{login}</0>",
- "バージョン {v}": "Version {v}"
+ "バージョン {v}": "Version {v}",
+ "{target} に切り替えました（{from} には、設定 → アカウント から戻れます）": "Switched to {target} (you can switch back to {from} from Settings → Accounts)",
+ "切り替え・追加": "Switch or add",
+ "使えるリポジトリが増えました（{join}）。メニューの リポジトリ →「リポジトリを追加」で登録できます": "More repositories are now available ({join}). You can register them from Menu → Repositories → \"Add repository\"",
+ "<0>新しく作る</0><1>作る → Life Manager に許可、の順に進めます</1>": "<0>Create a new one</0><1>Create it → allow Life Manager, in that order</1>"
 }

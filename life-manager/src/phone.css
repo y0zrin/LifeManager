@@ -1816,3 +1816,213 @@ html.phone .idm-phone .timeline-when,
 html.phone .idm-phone .af-body small {
   color: var(--text-secondary);
 }
+
+/* --- ボード（付箋を 2 列に。「移動」は付箋の下の段） --- */
+
+html.phone .bd-conds {
+  flex: none;
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .bd-wall {
+  display: block;
+  padding: 14px 10px 56px;
+}
+
+html.phone .bd-wall.look-summer {
+  padding-top: 20px;
+}
+
+html.phone .bd-board {
+  min-height: 0;
+  margin-bottom: 14px;
+  padding: 10px 12px 6px;
+}
+
+html.phone .bd-wall.look-summer > .bd-board,
+html.phone .bd-wall.look-kingyo > .bd-board {
+  margin-bottom: 28px;
+}
+
+/* 文鳥: 止まり木の上に、パートナーの文鳥が入るすき間 */
+html.phone .bd-wall.look-buncho {
+  padding: 54px 12px 60px;
+}
+
+html.phone .bd-wall.look-buncho > .bd-board {
+  margin-bottom: 64px;
+}
+
+html.phone .bd-partner {
+  top: -50px;
+  width: 50px;
+}
+
+html.phone .bd-title {
+  font-size: 18px;
+}
+
+html.phone .bd-count,
+html.phone .bd-head .est-sum {
+  font-size: 15px;
+}
+
+html.phone .bd-notes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 18px 12px;
+}
+
+html.phone .bd-notes:empty {
+  display: none;
+}
+
+html.phone .bd-slot,
+html.phone .bd-note {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+html.phone .bd-note {
+  flex: 1;
+  width: auto;
+  min-height: 0;
+  padding: 14px 10px 4px;
+}
+
+html.phone .bd-nt {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+html.phone .bd-line,
+html.phone .bd-foot,
+html.phone .bd-flag,
+html.phone .bd-late {
+  font-size: 14px;
+}
+
+html.phone .bd-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+html.phone .bd-flag {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.phone .bd-late {
+  top: -10px;
+  right: 6px;
+  bottom: auto;
+  background: #ffffff;
+}
+
+html.phone .bd-foot {
+  flex-wrap: nowrap;
+  min-height: 44px;
+  margin-top: auto;
+}
+
+html.phone .bd-magnet {
+  width: 22px;
+  height: 22px;
+  font-size: 14px;
+}
+
+html.phone .bd-hanko {
+  width: 38px;
+  height: 38px;
+  font-size: 14px;
+}
+
+html.phone .bd-mine,
+html.phone .bd-who {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .bd-move {
+  position: static;
+  flex: none;
+  height: 44px;
+  min-height: 0;
+  margin: 0 -6px 0 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #0000001a;
+  color: inherit;
+  font-family: var(--font-family);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+html.phone .bd-add {
+  align-self: stretch;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 0 4px;
+  font-size: 15px;
+  opacity: 1;
+  text-align: left;
+}
+
+/* 自分の机 */
+html.phone .bd-desk-tab {
+  height: calc(38px + var(--desk-edge-w, 6px));
+  padding: 10px 26px var(--desk-edge-w, 6px);
+  font-size: 14px;
+}
+
+html.phone .bd-desk-name b {
+  font-size: 15px;
+}
+
+/* 机の飾り（風鈴・湯気・煙）は、付箋に重なるので出さない */
+html.phone .bd-desk::after {
+  display: none;
+}
+
+html.phone .bd-desk-name small,
+html.phone .bd-desk-group-h,
+html.phone .bd-desk-group-h small {
+  font-size: 14px;
+  opacity: 1;
+}
+
+html.phone .bd-desk-chip {
+  height: 44px;
+  font-size: 15px;
+}
+
+html.phone .bd-desk-no {
+  opacity: 1;
+}
+
+html.phone .bd-desk.open .bd-desk-items {
+  padding: 6px 2px 20px;
+}
+
+html.phone .bd-desk.open .bd-notes {
+  flex: none;
+}

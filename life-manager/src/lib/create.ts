@@ -4,6 +4,9 @@ export interface CreateSeed {
   milestone?: number | null;
   /** 作る先の状態のラベル（ボードの区画から作る時） */
   status?: string;
+  /** 付けておくラベル（ボードの絞り込み。足したタスクが、今の絞り込みでも見えるように） */
+  labels?: string[];
+  assignee?: string;
 }
 
 /** パネルで決めた中身（「くわしく」で、一覧の作る欄へ渡す） */

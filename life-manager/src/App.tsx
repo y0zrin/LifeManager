@@ -1715,6 +1715,9 @@ function App() {
               boardConfig={gh.boardConfig}
               currentUser={gh.currentUser}
               onStatusChange={gh.changeIssueStatus}
+              onCloseIssue={closeIssue}
+              onReopenIssue={reopenIssue}
+              onPromote={gh.promoteIssue}
               onSelectIssue={setSelectedIssue}
               look={display.settings.theme}
               onAssignToMe={gh.assignToMe}

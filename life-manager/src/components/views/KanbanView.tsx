@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect, type CSSProperties } from "react";
-import type { GitHubIssue, GitHubLabel, GitHubMilestone, BoardConfig, BoardColumn, BoardGenre, GitHubUser } from "../../lib/types";
+import type { GitHubIssue, GitHubLabel, GitHubMilestone, BoardConfig, BoardColumn, BoardGenre, GitHubUser, WriteFailure } from "../../lib/types";
 import { IssueSendState, SendingBird, isUnsent } from "../common/Sending";
 import { Buncho } from "../common/Buncho";
 import { EngawaLight } from "../common/SummerSky";
@@ -11,8 +11,13 @@ import type { Theme } from "../../lib/theme";
 import { ESTIMATE_PREFIX, estimateDays, estimateOf, formatEstimate, sumEstimates } from "../../lib/estimate";
 import { daysUntil, dueOf } from "../../lib/due";
 import { EstimateSumText, useEstimateUnit } from "../common/EstimateChip";
-import { TaskFilterButton, TaskFilterChips, TaskFilterGroups, clearAll, filterCount, type TaskFilterProps } from "../common/TaskFilterButton";
-import { MobileSheet, SheetRow } from "../common/MobileSheet";
+import { TaskFilterButton, TaskFilterChips, TaskFilterGroups, clearAll, filterCount, filterTexts, type TaskFilterProps } from "../common/TaskFilterButton";
+import { MobileSheet, SheetOption, SheetRow } from "../common/MobileSheet";
+import { FilterIcon, PhoneBar, PhoneBtn, PhoneRow, PhoneSeg } from "../phone/PhoneBar";
+import { StateSheet } from "../phone/StateSheet";
+import { usePhone } from "../../hooks/usePhone";
+import { celebrateDone } from "../../lib/celebrate";
+import { openCreate } from "../../lib/create";
 import { matchesLabelFilters, type LabelFilters } from "../../lib/taskList";
 import type { MilestoneFilter } from "../../lib/savedViews";
 import { closingIssues, listPulls, pullVerdicts } from "../../lib/pulls";
@@ -22,7 +27,7 @@ import { isEnter, isEscape } from "../../lib/keys";
 import { inCategory, isSectionLabel, SECTION_PREFIX, sectionOf } from "../../lib/section";
 import { addedCategories } from "../../lib/labelCategory";
 import { isMobile as isPhone } from "../../lib/platform";
-import { tr } from "../../lib/i18n";
+import { joinNames, tr, trx } from "../../lib/i18n";
 import { pauseRemoteRefresh } from "../../lib/remoteRefresh";
 
 interface KanbanViewProps {
@@ -36,7 +41,11 @@ interface KanbanViewProps {
   currentUser: string;
   /** 作業タブで取り組んでいる Issue（「✏️ 作業中」の印） */
   workingIssue: number | null;
-  onStatusChange: (n: number, status: string) => void;
+  onStatusChange: (n: number, status: string) => Promise<WriteFailure>;
+  /** スマホの「移動」のパネルから: 完了・再開（元に戻す）・昇華 */
+  onCloseIssue: (n: number) => Promise<WriteFailure>;
+  onReopenIssue: (n: number, undo?: boolean) => Promise<WriteFailure>;
+  onPromote: (n: number) => void;
   onSelectIssue: (n: number) => void;
   onOpenPull: (n: number) => void;
   /** 見た目（テーマのボード: 黒板・ホワイトボード・クエストボード） */
@@ -62,6 +71,7 @@ const DESK_KEY = "board-desk-height";
 const DESK_TOP = 100000;
 /** 机の上に出る「でっぱり」の高さ（一番上まで広げても、でっぱりは見えるように） */
 const DESK_TAB = 30;
+const DESK_TAB_PHONE = 44;
 
 function loadPref<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
@@ -208,10 +218,12 @@ interface NoteProps {
   working: boolean;
   pull: PullMark | null;
   onOpenPull: (n: number) => void;
+  /** スマホの画面: 下の段に「移動」を出す（番号は 2 行目へ、作業中とプルリクの印は、担当の上へ） */
+  onMove?: () => void;
 }
 
 /** 付箋（クエストボードでは依頼書） */
-function BoardNote({ issue, look, me, working, pull, onOpenPull }: NoteProps) {
+function BoardNote({ issue, look, me, working, pull, onOpenPull, onMove }: NoteProps) {
   const est = estimateOf(issue);
   const due = issue.state === "open" ? dueOf(issue) : null;
   const days = due ? daysUntil(due.date) : null;
@@ -229,7 +241,7 @@ function BoardNote({ issue, look, me, working, pull, onOpenPull }: NoteProps) {
     <div className={`bd-note bd-${quest ? "paper" : noteColor(issue)}${mine ? " mine" : ""}${issue._sending ? " sending" : ""}${issue._failed ? " failed" : ""}`} style={{ "--tilt": `${tilt}deg` } as CSSProperties}>
       {overdue && <span className="bd-late">{tr("期限切れ")}</span>}
       <div className="bd-nt">
-        <span className="bd-no">{issueRef(issue.number)}</span>
+        {!onMove && <span className="bd-no">{issueRef(issue.number)}</span>}
         {issue.title}
         {issue._pending && <PendingChip />}
       </div>
@@ -239,6 +251,7 @@ function BoardNote({ issue, look, me, working, pull, onOpenPull }: NoteProps) {
         </div>
       )}
       <div className="bd-line">
+        {onMove && <span>{issueRef(issue.number)}</span>}
         {quest && est && <span className="bd-stars">{starsOf(issue)}</span>}
         {est && <span>{quest ? tr("報酬 {formatEstimate}", { formatEstimate: formatEstimate(est.value, est.unit) }) : formatEstimate(est.value, est.unit)}</span>}
         {due && (
@@ -248,6 +261,12 @@ function BoardNote({ issue, look, me, working, pull, onOpenPull }: NoteProps) {
         )}
         {fields.length > 0 && <span>{fields.join(tr("・"))}</span>}
       </div>
+      {onMove && (working || pull) && (
+        <div className="bd-flags">
+          {working && <span className="bd-flag work">{tr("✏️ 作業中")}</span>}
+          {pull && <span className="bd-flag pr">🔃 #{pull.number} {pull.state}</span>}
+        </div>
+      )}
       <div className="bd-foot">
         {mine ? (
           quest ? (
@@ -261,8 +280,11 @@ function BoardNote({ issue, look, me, working, pull, onOpenPull }: NoteProps) {
         <span className={mine ? "bd-mine" : "bd-who"}>
           {mine ? (others.length > 0 ? tr("自分・{join}", { join: others.join(tr("・")) }) : tr("自分")) : others.length > 0 ? others.join(tr("・")) : quest ? tr("受注者 募集中") : tr("担当なし")}
         </span>
-        {working && <span className="bd-flag work">{tr("✏️ 作業中")}</span>}
-        {pull && (
+        {onMove && (
+          <button type="button" className="bd-move" onClick={(e) => { e.stopPropagation(); onMove(); }}>{tr("移動")}</button>
+        )}
+        {!onMove && working && <span className="bd-flag work">{tr("✏️ 作業中")}</span>}
+        {!onMove && pull && (
           <button
             type="button"
             className="bd-flag pr"
@@ -351,10 +373,12 @@ function AddHere({ look, open, target, onOpen, onClose, onAdd }: { look: Theme; 
   );
 }
 
-export function KanbanView({ owner, repo, issues, labels, milestones, collaborators, boardConfig, currentUser, workingIssue, onStatusChange, onSelectIssue, onOpenPull, look, onAssignToMe, onOpenBoardSettings, onCreateIssue, focus }: KanbanViewProps) {
+export function KanbanView({ owner, repo, issues, labels, milestones, collaborators, boardConfig, currentUser, workingIssue, onStatusChange, onCloseIssue, onReopenIssue, onPromote, onSelectIssue, onOpenPull, look, onAssignToMe, onOpenBoardSettings, onCreateIssue, focus }: KanbanViewProps) {
   const baseColumns = boardColumns(boardConfig);
   const unit = useEstimateUnit();
   const isMobile = useIsMobile();
+  // スマホの画面（1.1.1）: 検索・絞り込み・区画の切り替えは下の段、「移動」は状態を選ぶパネル
+  const phone = usePhone();
   // スマホの、下から出る絞り込みの板（#207）
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -453,10 +477,12 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
   // --- 区画の「＋ ここにタスクを追加」 ---
   // 足したタスクが、今の絞り込みでも見えるようにする（マイルストーン・担当・種別・セクション・優先のラベル）。種別がなければイシュー
   const [addingTo, setAddingTo] = useState<string | null>(null);
-  const addTask = (col: BoardColumn, title: string) => {
-    const picked = Object.entries(filters)
+  const pickedLabels = () =>
+    Object.entries(filters)
       .filter(([prefix]) => prefix !== ESTIMATE_PREFIX)
       .flatMap(([, f]) => (!f || f.values.length === 0 ? [] : f.mode === "all" ? f.values : [f.values[0]]));
+  const addTask = (col: BoardColumn, title: string) => {
+    const picked = pickedLabels();
     const labels = [...new Set([...(picked.some((l) => l.startsWith("種別:")) ? [] : ["種別:イシュー"]), ...picked, ...(col.key === "none" ? [] : [col.key])])];
     const who = mineOnly ? currentUser : assignee;
     onCreateIssue(title, "", labels, typeof milestone === "number" ? milestone : null, who ? [who] : undefined).catch(() => {
@@ -574,7 +600,7 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
     const view = viewRef.current?.getBoundingClientRect();
     return wall && view ? wall.top - view.top : viewHeight() * 0.2;
   };
-  const deskMax = () => Math.max(deskMin, Math.round(viewHeight() - wallTop() - DESK_TAB));
+  const deskMax = () => Math.max(deskMin, Math.round(viewHeight() - wallTop() - (phone ? DESK_TAB_PHONE : DESK_TAB)));
   const deskH = deskPull ?? (deskSaved > 0 ? Math.min(Math.max(deskSaved, deskMin), deskMax()) : deskMin);
   const deskOpen = deskH > deskMin + 24;
   function saveDesk(h: number) {
@@ -672,11 +698,21 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
     return { ok: true, text: desk.drop };
   })();
   const cols = columnsOf(genre);
+  // スマホで、板の上に出す条件
+  const conditions = phone ? [...(query.trim() ? [`🔍 ${query.trim()}`] : []), ...(mineOnly ? [tr("自分の担当")] : []), ...filterTexts(filterProps)] : [];
   const perch = usePerch(cols.length, look === "buncho");
 
-  const note = (issue: GitHubIssue) => (
-    <BoardNote issue={issue} look={look} me={currentUser} working={issue.number === workingIssue} pull={pullOf.get(issue.number) ?? null} onOpenPull={onOpenPull} />
+  const note = (issue: GitHubIssue, onMove?: () => void) => (
+    <BoardNote issue={issue} look={look} me={currentUser} working={issue.number === workingIssue} pull={pullOf.get(issue.number) ?? null} onOpenPull={onOpenPull} onMove={onMove} />
   );
+
+  // スマホの「移動」のパネル
+  const movingIssue = phone && moving !== null ? issues.find((i) => i.number === Number(moving.split(":")[1])) ?? null : null;
+  const movingPull = movingIssue && pullOf.get(movingIssue.number);
+  async function finish(issue: GitHubIssue, key: string) {
+    const from = viewRef.current?.querySelector(`[data-slot="${key}"]`)?.getBoundingClientRect();
+    if ((await onCloseIssue(issue.number)) === null) celebrateDone(issueRef(issue.number), from, undefined, () => void onReopenIssue(issue.number, true));
+  }
 
   /** 区画に貼る付箋 1 枚（押すと詳細・ドラッグで区画へ。スマホは「移動」）。広げた机にも同じものを並べる */
   const slot = (issue: GitHubIssue, place: "board" | "desk") => {
@@ -684,6 +720,7 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
     return (
       <div
         key={issue.number}
+        data-slot={key}
         className={`bd-slot${dragging === issue.number ? " dragging" : ""}`}
         onMouseDown={isMobile || isUnsent(issue) ? undefined : (e) => onNoteMouseDown(e, issue.number, statusOf(issue))}
         onClick={() => {
@@ -691,9 +728,9 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
           if (!isDraggingRef.current && !isUnsent(issue)) onSelectIssue(issue.number);
         }}
       >
-        {note(issue)}
         {/* 送っている途中・送れなかった仮の付箋は、まだ動かせない */}
-        {isMobile && !isUnsent(issue) && (
+        {note(issue, phone && !isUnsent(issue) ? () => setMoving(key) : undefined)}
+        {isMobile && !phone && !isUnsent(issue) && (
           <button
             type="button"
             className="btn-sm bd-move"
@@ -705,7 +742,7 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
             {tr("移動")}
           </button>
         )}
-        {isMobile && moving === key && (
+        {isMobile && !phone && moving === key && (
           <div className="kanban-status-sheet" onClick={(e) => e.stopPropagation()}>
             {currentUser && !issue.assignees?.length && (
               <button
@@ -740,78 +777,135 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
 
   return (
     <div className="bd-view" ref={viewRef}>
-      <div className={`bd-toolbar${isPhone ? " toolbar m-compact" : ""}`}>
-        <div className="search-bar bd-search">
-          {/* PC はタスク一覧（#312）と同じ「検索」 */}
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={isPhone ? tr("Issue を検索...") : tr("検索")} className="search-input" />
-          {query && (
-            <button className="search-clear" onClick={() => setQuery("")}>
-              ×
-            </button>
-          )}
-        </div>
-        {isPhone ? (
-          // スマホは「絞り込み」だけ。自分の担当だけ・フィルタ・区画の設定は板に
-          <button type="button" className={`btn-sm m-filter-btn${filterCount(filterProps) + (mineOnly ? 1 : 0) ? " on" : ""}`} onClick={() => setSheetOpen(true)}>
-            {tr("表示するタスク")}{filterCount(filterProps) + (mineOnly ? 1 : 0) > 0 && <span className="m-filter-n">{filterCount(filterProps) + (mineOnly ? 1 : 0)}</span>}
-          </button>
-        ) : (
-          <>
-            <TaskFilterButton {...filterProps} />
-            <button type="button" className={`bd-mine-toggle${mineOnly ? " on" : ""}`} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
-              {tr("👤 自分の担当だけ")}{mineOnly ? " ✓" : ""}
-            </button>
-            <span className="grow" />
-            <button className="btn-sm" onClick={onOpenBoardSettings} title={tr("設定 → タスク の「ボードの区画」を開きます")}>
-              {tr("⚙ 区画の設定")}
-            </button>
-          </>
-        )}
-      </div>
-      <TaskFilterChips {...filterProps} />
-      {isPhone && (
-        <MobileSheet
-          open={sheetOpen}
-          title={tr("表示するタスク")}
-          onClose={() => setSheetOpen(false)}
-          footer={
-            <>
-              <button type="button" className="btn-sm" disabled={filterCount(filterProps) === 0 && !mineOnly} onClick={() => { clearAll(filterProps); setMineOnly(false); }}>{tr("すべて外す")}</button>
-              <button type="button" className="btn-primary" onClick={() => setSheetOpen(false)}>{tr("閉じる")}</button>
-            </>
-          }
-        >
-          <SheetRow label={tr("担当")}>
-            <button type="button" className={`bd-mine-toggle${mineOnly ? " on" : ""}`} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
-              {tr("👤 自分の担当だけ")}{mineOnly ? " ✓" : ""}
-            </button>
-          </SheetRow>
-          <TaskFilterGroups {...filterProps} />
-          <SheetRow label={tr("ボード")}>
-            <button type="button" className="btn-sm" onClick={() => { setSheetOpen(false); onOpenBoardSettings(); }}>{tr("⚙ 区画の設定")}</button>
-          </SheetRow>
-        </MobileSheet>
-      )}
-
-      <div className="bd-tabs" role="tablist" aria-label={tr("ボード")}>
-        {BOARD_GENRES.map((g) => (
-          <button
-            key={g.key}
-            ref={target(`@genre:${g.key}`)}
-            type="button"
-            role="tab"
-            aria-selected={genre === g.key}
-            className={`bd-tab${genre === g.key ? " on" : ""}${over === `@genre:${g.key}` && genre !== g.key ? " over" : ""}`}
-            onClick={() => setGenre(g.key)}
-            title={isPhone ? undefined : g.about}
+      {phone ? (
+        <>
+          <PhoneBar>
+            <PhoneRow memo>
+              <PhoneSeg label={tr("ボード")} value={genre} onChange={setGenre} items={BOARD_GENRES.map((g) => ({ key: g.key, label: <>{g.label} {countOf(g.key)}</> }))} />
+              <PhoneBtn size="icon" on={conditions.length > 0} aria-label={tr("絞り込み")} onClick={() => setSheetOpen(true)}><FilterIcon /></PhoneBtn>
+            </PhoneRow>
+          </PhoneBar>
+          <MobileSheet
+            open={sheetOpen}
+            title={tr("絞り込み")}
+            onClose={() => setSheetOpen(false)}
+            footer={
+              <>
+                <button type="button" className="m-sub" disabled={conditions.length === 0} onClick={() => { clearAll(filterProps); setMineOnly(false); setQuery(""); }}>{tr("すべて外す")}</button>
+                <button type="button" className="m-go" onClick={() => setSheetOpen(false)}>{trx("{length} 件を見る", { length: shown.length })}</button>
+              </>
+            }
           >
-            {g.icon} {g.label}
-            <span className="bd-tab-n">{countOf(g.key)}</span>
-            {/* PC は、区分の説明をツールチップへ。付箋を運んでいるあいだの知らせは出す（#315） */}
-            {(isPhone || (dragging !== null && genre !== g.key)) && <small>{dragging !== null && genre !== g.key ? tr("ここに落とすと移せます") : g.about}</small>}
-          </button>
-        ))}
-      </div>
+            <div className="m-form">
+              <input className="m-field" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("検索")} aria-label={tr("検索")} />
+              <div className="m-chips">
+                <button type="button" className={`m-chip${mineOnly ? " on" : ""}`} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>{tr("👤 自分の担当だけ")}</button>
+              </div>
+            </div>
+            <TaskFilterGroups {...filterProps} />
+            <div className="m-sheet-line" />
+            <SheetOption icon="⚙️" onClick={() => { setSheetOpen(false); onOpenBoardSettings(); }}>{tr("区画の設定")}</SheetOption>
+          </MobileSheet>
+          <StateSheet
+            issue={movingIssue}
+            columns={baseColumns}
+            onClose={() => setMoving(null)}
+            onStatus={onStatusChange}
+            onPromote={onPromote}
+            onFinish={(issue) => void finish(issue, moving!)}
+            extra={movingIssue && (
+              <>
+                {currentUser && !movingIssue.assignees?.length && (
+                  <SheetOption icon="🙋" onClick={() => { setMoving(null); onAssignToMe(movingIssue.number); }}>
+                    {look === "quest" ? tr("受注する（自分の担当にする）") : tr("自分の担当にする")}
+                  </SheetOption>
+                )}
+                {movingPull && (
+                  <SheetOption icon="🔃" onClick={() => { setMoving(null); onOpenPull(movingPull.number); }}>
+                    {tr("プルリク #{number} を開く", { number: movingPull.number })}
+                  </SheetOption>
+                )}
+              </>
+            )}
+          />
+          {conditions.length > 0 && <p className="bd-conds">{joinNames(conditions)}</p>}
+        </>
+      ) : (
+        <>
+          <div className={`bd-toolbar${isPhone ? " toolbar m-compact" : ""}`}>
+            <div className="search-bar bd-search">
+              {/* PC はタスク一覧（#312）と同じ「検索」 */}
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={isPhone ? tr("Issue を検索...") : tr("検索")} className="search-input" />
+              {query && (
+                <button className="search-clear" onClick={() => setQuery("")}>
+                  ×
+                </button>
+              )}
+            </div>
+            {isPhone ? (
+              // スマホは「絞り込み」だけ。自分の担当だけ・フィルタ・区画の設定は板に
+              <button type="button" className={`btn-sm m-filter-btn${filterCount(filterProps) + (mineOnly ? 1 : 0) ? " on" : ""}`} onClick={() => setSheetOpen(true)}>
+                {tr("表示するタスク")}{filterCount(filterProps) + (mineOnly ? 1 : 0) > 0 && <span className="m-filter-n">{filterCount(filterProps) + (mineOnly ? 1 : 0)}</span>}
+              </button>
+            ) : (
+              <>
+                <TaskFilterButton {...filterProps} />
+                <button type="button" className={`bd-mine-toggle${mineOnly ? " on" : ""}`} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
+                  {tr("👤 自分の担当だけ")}{mineOnly ? " ✓" : ""}
+                </button>
+                <span className="grow" />
+                <button className="btn-sm" onClick={onOpenBoardSettings} title={tr("設定 → タスク の「ボードの区画」を開きます")}>
+                  {tr("⚙ 区画の設定")}
+                </button>
+              </>
+            )}
+          </div>
+          <TaskFilterChips {...filterProps} />
+          {isPhone && (
+            <MobileSheet
+              open={sheetOpen}
+              title={tr("表示するタスク")}
+              onClose={() => setSheetOpen(false)}
+              footer={
+                <>
+                  <button type="button" className="btn-sm" disabled={filterCount(filterProps) === 0 && !mineOnly} onClick={() => { clearAll(filterProps); setMineOnly(false); }}>{tr("すべて外す")}</button>
+                  <button type="button" className="btn-primary" onClick={() => setSheetOpen(false)}>{tr("閉じる")}</button>
+                </>
+              }
+            >
+              <SheetRow label={tr("担当")}>
+                <button type="button" className={`bd-mine-toggle${mineOnly ? " on" : ""}`} aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
+                  {tr("👤 自分の担当だけ")}{mineOnly ? " ✓" : ""}
+                </button>
+              </SheetRow>
+              <TaskFilterGroups {...filterProps} />
+              <SheetRow label={tr("ボード")}>
+                <button type="button" className="btn-sm" onClick={() => { setSheetOpen(false); onOpenBoardSettings(); }}>{tr("⚙ 区画の設定")}</button>
+              </SheetRow>
+            </MobileSheet>
+          )}
+
+          <div className="bd-tabs" role="tablist" aria-label={tr("ボード")}>
+            {BOARD_GENRES.map((g) => (
+              <button
+                key={g.key}
+                ref={target(`@genre:${g.key}`)}
+                type="button"
+                role="tab"
+                aria-selected={genre === g.key}
+                className={`bd-tab${genre === g.key ? " on" : ""}${over === `@genre:${g.key}` && genre !== g.key ? " over" : ""}`}
+                onClick={() => setGenre(g.key)}
+                title={isPhone ? undefined : g.about}
+              >
+                {g.icon} {g.label}
+                <span className="bd-tab-n">{countOf(g.key)}</span>
+                {/* PC は、区分の説明をツールチップへ。付箋を運んでいるあいだの知らせは出す（#315） */}
+                {(isPhone || (dragging !== null && genre !== g.key)) && <small>{dragging !== null && genre !== g.key ? tr("ここに落とすと移せます") : g.about}</small>}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       <div ref={wallRef} className={`bd-wall look-${look}`}>
         {cols.length === 0 && <p className="bd-none">{tr("このボードに置く区画がありません（⚙ 区画の設定 で選べます）")}</p>}
@@ -834,12 +928,18 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
               </header>
               <div className="bd-notes">{list.map((issue) => slot(issue, "board"))}</div>
               {/* PC は、空の区画の文（どうすれば入るか）をツールチップへ。枠は残す（#315） */}
-              {list.length === 0 && addingTo !== col.key && (
+              {list.length === 0 && addingTo !== col.key && !phone && (
                 <div className="bd-empty" title={isPhone ? undefined : EMPTY_HINTS[col.key] ?? (isMobile ? tr("「移動」でここに移せます") : tr("ここへドラッグして貼ります"))}>
                   {isPhone ? EMPTY_HINTS[col.key] ?? (isMobile ? tr("「移動」でここに移せます") : tr("ここへドラッグして貼ります")) : null}
                 </div>
               )}
-              <AddHere look={look} open={addingTo === col.key} target={typeof milestone === "number" ? milestones.find((m) => m.number === milestone)?.title ?? null : null} onOpen={() => setAddingTo(col.key)} onClose={() => setAddingTo((cur) => (cur === col.key ? null : cur))} onAdd={(title) => addTask(col, title)} />
+              {phone ? (
+                <button type="button" className="bd-add" onClick={() => openCreate({ status: col.key === "none" ? "" : col.key, milestone: typeof milestone === "number" ? milestone : null, labels: pickedLabels(), assignee: mineOnly ? currentUser : assignee || undefined })}>
+                  {tr("＋ ここにタスクを追加")}
+                </button>
+              ) : (
+                <AddHere look={look} open={addingTo === col.key} target={typeof milestone === "number" ? milestones.find((m) => m.number === milestone)?.title ?? null : null} onOpen={() => setAddingTo(col.key)} onClose={() => setAddingTo((cur) => (cur === col.key ? null : cur))} onAdd={(title) => addTask(col, title)} />
+              )}
             </section>
           );
         })}

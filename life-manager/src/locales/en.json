@@ -3964,5 +3964,6 @@
  "送信": "Send",
  "サブイシューを作る": "New sub-issue",
  "既存の Issue をサブイシューにする": "Add an existing issue as a sub-issue",
- "関連するタスクをつなぐ": "Link a related task"
+ "関連するタスクをつなぐ": "Link a related task",
+ "区画の設定": "Column settings"
 }

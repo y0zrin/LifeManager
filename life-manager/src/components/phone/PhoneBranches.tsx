@@ -7,6 +7,7 @@ import { ancestors, aheadBehind, appCommitBreakdown, firstParentChain, isMerge, 
 import type { GitCommit, GitHistory } from "../../lib/types";
 import { decideSwipe } from "../../lib/swipe";
 import { listSep, tr, trx } from "../../lib/i18n";
+import { searchKey } from "../../lib/searchKey";
 import { MobileSheet, SheetOption } from "../common/MobileSheet";
 import { roleOf } from "../views/BranchesView";
 import { PhoneBar, PhoneBtn, PhoneRow } from "./PhoneBar";
@@ -252,8 +253,8 @@ export function PhoneBranchSheet({ open, onClose, entries, selected, byHash, onP
     if (open) listRef.current?.querySelector(".m-opt.on")?.scrollIntoView({ block: "nearest" });
     else setQuery("");
   }, [open]);
-  const q = query.trim().toLowerCase();
-  const list = entries.filter((e) => e.name.toLowerCase().includes(q));
+  const q = searchKey(query).trim();
+  const list = entries.filter((e) => searchKey(e.name).includes(q));
   return (
     <MobileSheet
       open={open}

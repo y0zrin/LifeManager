@@ -29,6 +29,7 @@ import { addedCategories } from "../../lib/labelCategory";
 import { isMobile as isPhone } from "../../lib/platform";
 import { joinNames, tr, trx } from "../../lib/i18n";
 import { pauseRemoteRefresh } from "../../lib/remoteRefresh";
+import { searchKey } from "../../lib/searchKey";
 
 interface KanbanViewProps {
   owner: string;
@@ -455,9 +456,9 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
   }, [owner, repo]);
 
   // 絞り込み
-  const q = query.trim().toLowerCase().replace(/^#/, "");
+  const q = searchKey(query).trim().replace(/^#/, "");
   const shown = issues.filter((i) => {
-    if (q && !(String(i.number).startsWith(q) || i.title.toLowerCase().includes(q))) return false;
+    if (q && !(String(i.number).startsWith(q) || searchKey(i.title).includes(q))) return false;
     if (mineOnly && !i.assignees?.some((a) => a.login === currentUser)) return false;
     if (assignee && !i.assignees?.some((a) => a.login === assignee)) return false;
     if (milestone === "none" ? i.milestone : milestone !== null && i.milestone?.number !== milestone) return false;

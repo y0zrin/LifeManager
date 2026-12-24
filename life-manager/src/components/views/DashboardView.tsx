@@ -37,6 +37,7 @@ import { tr, trx } from "../../lib/i18n";
 import { isLoadError } from "../../lib/statusLine";
 import { followMeAssignees } from "../../lib/project";
 import { followAssignee, rememberAssignee, startAssignee } from "../../lib/assigneeMemory";
+import { searchKey } from "../../lib/searchKey";
 
 /** 並び・まとめ方・カード／表は、次に開いたときも同じにする */
 const SORT_STORE = "task-list-sort";
@@ -200,9 +201,9 @@ export function DashboardView({
 
   const suggestions = useMemo(() => {
     if (issueTitle.length < 2) return [];
-    const q = issueTitle.toLowerCase();
+    const q = searchKey(issueTitle);
     return [...issues, ...closedIssues]
-      .filter(i => !isSending(i.number) && i.title.toLowerCase().includes(q))
+      .filter(i => !isSending(i.number) && searchKey(i.title).includes(q))
       .slice(0, 5);
   }, [issueTitle, issues, closedIssues]);
 
@@ -383,13 +384,12 @@ export function DashboardView({
   const matchesFilters = (issue: GitHubIssue) => {
     // テキスト検索
     if (searchQuery.length >= 1) {
-      const raw = searchQuery.trim();
+      const raw = searchKey(searchQuery).trim();
       const numMatch = raw.match(/^#?(\d+)$/);
       if (numMatch) {
         if (issue.number !== parseInt(numMatch[1])) return false;
       } else if (raw.length >= 2) {
-        const q = raw.toLowerCase();
-        if (!issue.title.toLowerCase().includes(q) && !(issue.body && issue.body.toLowerCase().includes(q))) return false;
+        if (!searchKey(issue.title).includes(raw) && !(issue.body && searchKey(issue.body).includes(raw))) return false;
       }
     }
     // 担当者フィルタ

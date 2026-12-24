@@ -12,6 +12,7 @@ import { PublishDialog } from "./PublishDialog";
 import { RepoAccess } from "./RepoAccess";
 import { TokenReportView } from "./TokenReportView";
 import { tr, trx } from "../../lib/i18n";
+import { searchKey } from "../../lib/searchKey";
 import { LocalSetup } from "./LocalSetup";
 
 interface AddRepoWizardProps {
@@ -123,9 +124,9 @@ export function AddRepoWizard({ login, projects, onAddProject, onSetLocalFolder,
   }, []);
 
   const isAdded = (r: { owner: string; repo: string }) => projects.some((p) => sameRepo(p, r));
-  const q = query.trim().toLowerCase();
+  const q = searchKey(query).trim();
   const pasted = git.parseGitHub(query);
-  const shown = useMemo(() => (repos ?? []).filter((r) => !q || r.full_name.toLowerCase().includes(q)), [repos, q]);
+  const shown = useMemo(() => (repos ?? []).filter((r) => !q || searchKey(r.full_name).includes(q)), [repos, q]);
 
   // 貼った URL など、一覧にないリポジトリを選んだら、今のトークンで使えるか確かめる
   useEffect(() => {

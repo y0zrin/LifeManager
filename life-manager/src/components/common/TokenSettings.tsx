@@ -27,7 +27,7 @@ import { GitHubLogin } from "./GitHubLogin";
 import { RepoAccess } from "./RepoAccess";
 import { TokenEntry } from "./TokenEntry";
 import { TokenReportView } from "./TokenReportView";
-import { THIS_DEVICE } from "../../lib/platform";
+import { isMobile, THIS_DEVICE } from "../../lib/platform";
 import { tr, trx, listSep } from "../../lib/i18n";
 
 interface TokenSettingsProps {
@@ -224,7 +224,9 @@ export function TokenSettings({ projects, onChanged, onSignOut, lean = false }: 
         {byLogin && installUrl && mine.report && (
           <div className="token-card-row token-card-access">
             <RepoAccess me={{ login: mine.report.login, id: mine.report.id }} installUrl={installUrl} installations={installations}
-              onChanged={async (added) => { await loadInstallations(); await changed(tr("使えるリポジトリが増えました（{join}）。左上のリポジトリの「＋ リポジトリを追加」で登録できます", { join: added.join(listSep()) })); }} />
+              onChanged={async (added) => { await loadInstallations(); await changed(isMobile
+                ? tr("使えるリポジトリが増えました（{join}）。メニューの リポジトリ →「リポジトリを追加」で登録できます", { join: added.join(listSep()) })
+                : tr("使えるリポジトリが増えました（{join}）。左上のリポジトリの「＋ リポジトリを追加」で登録できます", { join: added.join(listSep()) })); }} />
           </div>
         )}
         <div className="token-card-actions">

@@ -12121,6 +12121,7 @@ html.stage-still .desk-buncho::after {
 }
 
 .spinner {
+  display: inline-block;
   width: 10px;
   height: 10px;
   border: 2px solid var(--border-default);

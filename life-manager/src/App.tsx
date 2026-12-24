@@ -710,7 +710,11 @@ function App() {
         return;
       }
       await switchAccount(from, currentAvatar, target);
-      await afterAccountChange(tr("{target} に切り替えました（{from} は左下のメニューから戻れます）", { target, from }));
+      await afterAccountChange(
+        phone
+          ? tr("{target} に切り替えました（{from} には、設定 → アカウント から戻れます）", { target, from })
+          : tr("{target} に切り替えました（{from} は左下のメニューから戻れます）", { target, from }),
+      );
     } catch (e) {
       gh.setStatus(tr("切り替えられませんでした: {e}", { e }));
     }
@@ -1823,6 +1827,7 @@ function App() {
           {view === "settings" && (
             <SettingsView
               key={settingsNonce}
+              onOpenAccounts={() => setAccountPicker("menu")}
               labels={gh.visibleLabels}
               owner={gh.owner}
               repo={gh.repo}

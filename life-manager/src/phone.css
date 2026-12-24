@@ -1808,6 +1808,22 @@ html.phone .ms-cel-btn {
   min-height: 44px;
 }
 
+/* 達成の題は、切らずに折り返す */
+html.phone .ms-cel-title,
+html.phone .ms-cel-banner {
+  overflow: visible;
+  letter-spacing: 0.02em;
+  white-space: normal;
+  text-overflow: clip;
+  text-wrap: balance;
+}
+
+html.phone .ms-cel-banner {
+  padding-right: 36px;
+  padding-left: 36px;
+  font-size: 22px;
+}
+
 html.phone .idm-phone .gfm-task {
   margin: 0;
 }
@@ -2006,7 +2022,8 @@ html.phone .bd-add {
 
 /* 自分の机 */
 html.phone .bd-desk-tab {
-  height: calc(38px + var(--desk-edge-w, 6px));
+  height: calc(39px + var(--desk-edge-w, 6px));
+  min-height: 45px;
   padding: 10px 26px var(--desk-edge-w, 6px);
   font-size: 14px;
 }
@@ -2198,11 +2215,87 @@ html.phone .bd-svg text {
   font-size: 14px;
 }
 
-/* 確認や見本の計画の窓: 押せる物を大きく */
-html.phone .git-dialog .btn-sm,
-html.phone .git-dialog .btn-primary,
-html.phone .git-dialog .chk {
+/* 窓（確認・助けを求める・見本の計画・リポジトリの追加 など）も、下から出るパネルの形にする */
+html.phone .palette-overlay.git-dialog-back {
+  align-items: flex-end;
+  overflow: hidden;
+  padding: 0 0 var(--kb, 0px);
+}
+
+html.phone .git-dialog-back > .git-dialog {
+  width: 100%;
+  max-width: 100%;
+  max-height: min(88vh, calc(100vh - var(--kb, 0px) - 8px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 14px 0;
+  border: 0;
+  border-top: 1px solid var(--border-default);
+  border-radius: 22px 22px 0 0;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 15px;
+  animation: phone-sheet 0.2s var(--ease-out);
+}
+
+html.phone .git-dialog h3 {
+  padding: 0 6px;
+  font-size: 17px;
+}
+
+html.phone .git-dialog-back > .git-dialog > .git-dialog-actions {
+  position: sticky;
+  bottom: 0;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: auto -14px 0;
+  padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+html.phone .git-dialog-actions > button {
+  flex: 1;
+  min-height: var(--phone-hit);
+  font-size: 16px;
+}
+
+html.phone .git-dialog :is(.btn-sm, .btn-primary, .link-button, .chk) {
   min-height: 44px;
+}
+
+html.phone .git-dialog :is(.input-full, .textarea-full, select) {
+  min-height: var(--phone-hit);
+  font-size: 16px;
+}
+
+html.phone .git-dialog input[type="checkbox"] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+html.phone .git-dialog-actions > button {
+  max-width: 100%;
+  padding-inline: 8px;
+}
+
+html.phone .token-entry-actions {
+  margin-bottom: 14px;
+}
+
+html.phone .token-entry-actions > button {
+  flex: 1;
+  min-height: var(--phone-hit);
+}
+
+html.phone .git-dialog :is(.wizard-item, .add-project-more) {
+  min-height: var(--phone-hit);
+}
+
+html.phone .help-person {
+  min-height: 44px;
+  font-size: 15px;
 }
 
 /* --- 日誌（ノートを先に。日・月・人は下の段） --- */
@@ -2332,9 +2425,11 @@ html.phone .phone-week b {
   font-size: 16px;
 }
 
-html.phone .phone-week .today b {
-  background: var(--view-timeline);
-  color: var(--bg-primary);
+html.phone .phone-week .today b,
+html.phone .jc-mday.today b,
+html.phone .jv-today {
+  background: color-mix(in srgb, var(--view-timeline) 52%, black);
+  color: var(--phone-on);
 }
 
 html.phone .phone-week .on {
@@ -2847,6 +2942,7 @@ html.phone .o-canvas .rchip {
 }
 
 html.phone .o-canvas button.lh {
+  min-width: 54px;
   min-height: 0;
 }
 
@@ -3234,10 +3330,6 @@ html.phone .settings-pane-body :is(.input-full, .textarea-full, .select-sm) {
   font-size: 16px;
 }
 
-html.phone .settings-pane-body {
-  --text-faint: var(--text-secondary);
-}
-
 html.phone .settings-pane-body .team-guide-text {
   overflow-wrap: anywhere;
 }
@@ -3317,4 +3409,258 @@ html.phone .token-projects td:first-child {
 
 html.phone .theme-card-name {
   flex-wrap: wrap;
+}
+
+html.phone .settings-pane-body .display-opt small,
+html.phone .settings-pane-body .status-banner {
+  color: var(--text-primary);
+}
+
+html.phone .settings-pane-body label:has(> input[type="checkbox"]) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+html.phone .ls-form .ls-input {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+html.phone .ls-form .btn-sm.ls-danger {
+  color: color-mix(in srgb, var(--accent-red) 70%, var(--text-primary));
+}
+
+html.phone .settings-pane-body .color-picker-input {
+  width: 44px;
+  height: 44px;
+}
+
+/* 達成の帯: 白い字が読めるように、地を濃くする（字の色は、どのテーマも白） */
+html.phone .av-ms {
+  --ms-hot: color-mix(in srgb, color-mix(in srgb, var(--accent-yellow) 40%, var(--accent-red)) 58%, black);
+  --ms-warm: color-mix(in srgb, var(--accent-yellow) 48%, black);
+}
+
+html.phone .av-ms-slab {
+  background: linear-gradient(100deg, var(--ms-hot), var(--ms-warm));
+}
+
+/* ガントの期限の札 */
+html.phone .mg-tag.due {
+  background: color-mix(in srgb, var(--accent-red) 62%, black);
+}
+
+html.phone .af-kind.sprite {
+  background: color-mix(in srgb, var(--accent-blue) 55%, black);
+}
+
+/* --- 字の色 --- */
+
+/* 補助の字は、明るいテーマだと地との差が 4.5 に届かないので、1 段濃い色にする（body に書くと、テーマの指定に勝つ） */
+html.phone body {
+  --text-muted: var(--text-secondary);
+  --text-faint: var(--text-secondary);
+}
+
+/* 見積もり・状態・ブランチの名前などの色の付いた字は、本文の色に寄せる */
+html.phone :is(.est-chip, .est-picker button.on, .est-unit-values, .bd-kpi-v.bd-est) {
+  color: color-mix(in srgb, var(--accent-teal) 40%, var(--text-primary));
+}
+
+html.phone :is(.ph-chips .chip, .rchip, .lh-name, .jv-st, .token-step-n, .af-commit code, .token-step-note code, .diff .h, .mv .btn-sm.on) {
+  color: var(--text-primary);
+}
+
+html.phone .link-button,
+html.phone .ls-add.on {
+  color: color-mix(in srgb, var(--accent-blue) 65%, var(--text-primary));
+}
+
+html.phone :is(.token-status--ok, .repo-access-state, .setup-check .sc-icon, .af-st.st-added) {
+  color: color-mix(in srgb, var(--accent-green-hover) 45%, var(--text-primary));
+}
+
+html.phone .af-st {
+  color: color-mix(in srgb, var(--accent-yellow) 45%, var(--text-primary));
+}
+
+html.phone .af-st.st-removed {
+  color: color-mix(in srgb, var(--accent-red) 45%, var(--text-primary));
+}
+
+html.phone .af-pull {
+  color: color-mix(in srgb, var(--view-pulls) 60%, var(--text-primary));
+}
+
+html.phone .ms-kick {
+  color: color-mix(in srgb, var(--ms-accent) 60%, var(--text-primary));
+}
+
+html.phone .jc-dows .sat {
+  color: color-mix(in srgb, var(--accent-blue) 65%, var(--text-primary));
+}
+
+html.phone .af-card.removed .af-open {
+  opacity: 0.85;
+}
+
+/* 押すボタンは、どのテーマもパネルの緑にそろえる（白い字が読める） */
+html.phone .btn-primary {
+  border-color: transparent;
+  background: var(--phone-go);
+  color: var(--phone-on);
+}
+
+/* ボードの見出しの数と札 */
+html.phone :is(.look-day, .look-spring) .bd-head :is(.bd-count, .est-sum) {
+  color: inherit;
+}
+
+html.phone .look-kingyo .bd-count {
+  background: color-mix(in srgb, var(--accent-red) 75%, black);
+}
+
+html.phone .bd-flag.pr {
+  background: color-mix(in srgb, var(--view-pulls) 60%, black);
+}
+
+html.phone .look-night .bd-mine {
+  color: inherit;
+}
+
+html.phone .bd-add {
+  opacity: 1;
+}
+
+html.phone .look-spring .bd-add {
+  color: color-mix(in srgb, currentcolor 75%, black);
+}
+
+html.phone .desk-quest .bd-desk-tab {
+  color: color-mix(in srgb, var(--desk-edge-ink) 55%, black);
+}
+
+html.phone .ms-hp-tag {
+  background: color-mix(in srgb, var(--hp) 75%, black);
+}
+
+html.phone .bd-desk-empty {
+  opacity: 1;
+}
+
+/* 遅れの日数が帯に入らない時は、帯の右に出る（字の色は、要素に直接書いた帯の色なので !important で替える） */
+html.phone .mg-late.narrow span {
+  color: color-mix(in srgb, var(--accent-red) 60%, var(--text-primary)) !important;
+}
+
+html.phone .pending-chip {
+  color: color-mix(in srgb, var(--accent-yellow) 45%, var(--text-primary));
+}
+
+html.phone .af-kind:not(.sprite) {
+  background: color-mix(in srgb, black 80%, transparent);
+}
+
+/* --- 起動の画面と、お知らせ --- */
+
+/* 言語を選ぶ欄は、題に重ならないように、題の上の行に置く（言語が分からないと先へ進めないので、下には置かない） */
+html.phone .lang-select--setup {
+  position: static;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+html.phone .setup-view :is(.btn-sm, .select-sm, .link-button) {
+  min-height: 44px;
+}
+
+/* ログインの期限のお知らせ: ボタンがあるので、下の段の上に出す */
+html.phone .token-banner {
+  position: fixed;
+  right: 8px;
+  bottom: calc(var(--phone-over, var(--phone-bottom, 64px)) + 8px);
+  left: 8px;
+  z-index: 60;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border-color: var(--accent-yellow);
+  border-radius: 14px;
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-popover);
+  font-size: 15px;
+}
+
+/* 操作の結果や「元に戻す」と同じ所なので、それが出ているあいだは隠す */
+html.phone:has(.phone-status, .cel-toast) .token-banner {
+  display: none;
+}
+
+html.phone .token-banner > span {
+  flex: 1 0 100%;
+}
+
+html.phone .token-banner > .btn-sm {
+  flex: 1 1 auto;
+  min-height: 44px;
+  font-size: 15px;
+}
+
+/* アカウントを選ぶ画面: 閉じるボタンは、画面の下に */
+html.phone .picker:has(.picker-low) {
+  padding-bottom: 0;
+}
+
+html.phone .picker-low {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex: none;
+  margin: auto calc(var(--picker-pad) * -1) 0;
+  padding: 12px var(--picker-pad) calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+/* 最初のテーマ選び */
+html.phone .tp :is(.picker-open, .picker-strip button, .select-sm) {
+  min-height: 46px;
+  font-size: 15px;
+}
+
+html.phone .tp .picker-arrow {
+  min-width: 44px;
+  min-height: 48px;
+  text-align: left;
+}
+
+html.phone .tp .picker-arrow.right {
+  text-align: right;
+}
+
+html.phone .tp :is(.tp-foot small, .tp-steps span) {
+  font-size: 14px;
+}
+
+html.phone .setup-view .token-step .btn-sm {
+  max-width: 100%;
+  white-space: normal;
+}
+
+html.phone .setup-view .btn-primary {
+  min-width: 0;
+  min-height: 46px;
+  white-space: normal;
+}
+
+html.phone .setup-view .setup-actions {
+  gap: 8px;
+}
+
+html.phone .setup-view .input-full {
+  min-height: 44px;
+}
+
+html.phone .setup-view .gh-login-button {
+  min-height: 48px;
 }

@@ -693,7 +693,9 @@ export function SetupView({ onDone, resume = false, adding = null, fromLocal = n
                 <button type="button" className="wizard-choice" onClick={() => { setMode("new"); setError(null); }}>
                   <span className="wizard-choice-icon" aria-hidden="true">✨</span>
                   <span className="wizard-choice-body">
-                    {trx("<0>新しく作る</0><1>作る → Life Manager に許可 → この PC に持ってくる、の順に進めます</1>", undefined, [<b />, <span />])}
+                    {isMobile
+                      ? trx("<0>新しく作る</0><1>作る → Life Manager に許可、の順に進めます</1>", undefined, [<b />, <span />])
+                      : trx("<0>新しく作る</0><1>作る → Life Manager に許可 → この PC に持ってくる、の順に進めます</1>", undefined, [<b />, <span />])}
                   </span>
                 </button>
               </div>

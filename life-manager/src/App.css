@@ -21991,6 +21991,23 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   color: var(--accent-blue);
 }
 
+/* 中身の上に重ねるボタン。中身の背景はテーマの色と逆のことがあるので、下にテーマの背景の色を敷く */
+.mv .mv-toolbar .btn-sm,
+.mv .mv-audio .btn-sm {
+  --mv-btn: var(--picker-chip);
+  background: linear-gradient(var(--mv-btn), var(--mv-btn)), var(--bg-primary);
+}
+
+.mv .mv-toolbar .btn-sm:hover,
+.mv .mv-audio .btn-sm:hover {
+  --mv-btn: var(--border-default);
+}
+
+.mv .mv-toolbar .btn-sm.on,
+.mv .mv-audio .btn-sm.on {
+  --mv-btn: var(--accent-blue-bg);
+}
+
 .mv-hint {
   position: absolute;
   bottom: 10px;
@@ -22045,7 +22062,8 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   gap: 8px;
 }
 
-.mv-row.wrap {
+.mv-row.wrap,
+.mv-panel .mv-row {
   flex-wrap: wrap;
 }
 
@@ -22054,13 +22072,14 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   margin-top: var(--space-md);
 }
 
+.mv-head > .grow,
 .mv-row .grow {
   flex: 1;
 }
 
 .mv-label {
   flex: none;
-  width: 44px;
+  min-width: 44px;
   color: var(--text-muted);
 }
 

@@ -2920,18 +2920,9 @@ html.phone .mv-note {
   font-size: 14px;
 }
 
-html.phone .mv-label {
-  width: auto;
-  min-width: 44px;
-}
-
 html.phone .mv-num {
   height: 44px;
   font-size: 16px;
-}
-
-html.phone .mv-panel .mv-row {
-  flex-wrap: wrap;
 }
 
 html.phone .mv-panel input[type="range"] {

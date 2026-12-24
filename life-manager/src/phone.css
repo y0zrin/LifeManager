@@ -2187,3 +2187,219 @@ html.phone .git-dialog .btn-primary,
 html.phone .git-dialog .chk {
   min-height: 44px;
 }
+
+/* --- 日誌（ノートを先に。日・月・人は下の段） --- */
+
+html.phone .ph-title-n {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+html.phone .jp-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+html.phone .jp .jv-today {
+  font-size: 14px;
+}
+
+html.phone .jp-ms {
+  display: flex;
+  flex: 1 1 120px;
+  gap: 10px;
+  justify-content: flex-end;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+html.phone .jp-ms > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .jp .ph-top {
+  margin-bottom: 0;
+}
+
+html.phone .jp > .ph-panel {
+  scroll-margin-top: calc(var(--header-height) + 8px);
+}
+
+/* ノート: 書いた分だけ高くなる。書いている間は、キーボードと保存の段の上に収める */
+html.phone .jp-ta {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 20px);
+  min-height: 132px;
+  margin: 0 10px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.6;
+  resize: none;
+  field-sizing: content;
+}
+
+html.phone .jp-ta:focus {
+  border-color: var(--accent-blue);
+  outline: none;
+}
+
+html.phone.phone-writing .jp-ta {
+  max-height: calc(100vh - var(--kb, 0px) - var(--header-height) - 140px);
+}
+
+html.phone .jp-note {
+  padding: 0 14px 12px;
+  font-size: 16px;
+}
+
+html.phone .jp-plan {
+  border-top: 1px solid var(--row-line);
+}
+
+/* 書いている間の段（キーボードのすぐ上） */
+html.phone.phone-writing .phone-foot,
+html.phone.phone-writing .memo-fab-wrap {
+  display: none;
+}
+
+html.phone .phone-write {
+  position: fixed;
+  right: 0;
+  bottom: var(--kb, 0px);
+  left: 0;
+  z-index: 60;
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+/* 1 週間 */
+html.phone .phone-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  padding: 6px 8px 0;
+}
+
+html.phone .phone-week button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 58px;
+  min-height: 0;
+  padding: 3px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text-primary);
+  line-height: 1.15;
+}
+
+html.phone .phone-week small {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .phone-week b {
+  min-width: 26px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+html.phone .phone-week .today b {
+  background: var(--view-timeline);
+  color: var(--bg-primary);
+}
+
+html.phone .phone-week .on {
+  background: var(--accent-blue-bg);
+  box-shadow: inset 0 0 0 2px var(--accent-blue);
+}
+
+html.phone .phone-week span {
+  font-size: 14px;
+  line-height: 1.1;
+}
+
+/* 月のカレンダー（パネル） */
+html.phone .m-sheet .jc {
+  padding: 0 10px 12px;
+}
+
+html.phone .m-sheet .jc-nav {
+  width: 48px;
+  height: 44px;
+  font-size: 14px;
+}
+
+html.phone .m-sheet .jc-today {
+  height: 44px;
+  margin-left: auto;
+  padding: 0 16px;
+  font-size: 15px;
+}
+
+html.phone .m-sheet .jc-month {
+  min-width: 96px;
+}
+
+html.phone .m-sheet .jc-month small,
+html.phone .m-sheet .jc-dows {
+  font-size: 14px;
+}
+
+html.phone .m-sheet .jc-mday {
+  height: 58px;
+  font-size: 16px;
+}
+
+html.phone .m-sheet .jc-mday .jc-jr,
+html.phone .m-sheet .jc-flag {
+  font-size: 14px;
+}
+
+html.phone .m-sheet .jc-mday.out {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+/* 明日の予定に選ぶタスク */
+html.phone .m-sheet .jv-pick {
+  max-height: none;
+  margin: 0;
+  padding: 0 10px 10px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+html.phone .m-sheet .jv-pick .idm-input {
+  height: 48px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+
+html.phone .m-sheet .jv-pick-g,
+html.phone .m-sheet .jv-pick-row .jv-st {
+  font-size: 14px;
+}
+
+html.phone .m-sheet .jv-pick-g {
+  color: var(--text-secondary);
+}
+
+html.phone .m-sheet .jv-pick-row {
+  min-height: 48px;
+  padding: 0 6px;
+  color: var(--text-primary);
+  font-size: 15px;
+}

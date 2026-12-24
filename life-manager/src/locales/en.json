@@ -3973,5 +3973,15 @@
  "見積もりで数える": "Count estimates instead",
  "ボードでタスクを足す": "Add tasks on the board",
  "ボスを置く": "Place a boss",
- "マイルストーンを作る": "Create a milestone"
+ "マイルストーンを作る": "Create a milestone",
+ "日報を送る・ファイルで出す": "Send or export the daily report",
+ "日報": "Daily report",
+ "Discord に送る": "Send to Discord",
+ "メールで送る": "Send by email",
+ "コピーする": "Copy",
+ "予定": "planned",
+ "この日の予定": "Plan for this day",
+ "前の週": "Previous week",
+ "次の週": "Next week",
+ "月のカレンダー": "Month calendar"
 }

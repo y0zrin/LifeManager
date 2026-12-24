@@ -3998,5 +3998,29 @@
  "ブランチの画面で見る": "View in Branches",
  "ハッシュをコピー": "Copy hash",
  "前のファイル": "Previous file",
- "次のファイル": "Next file"
+ "次のファイル": "Next file",
+ "次のスプリントに入れる量の目安 <0>{fmt}</0>": "Suggested amount for the next sprint <0>{fmt}</0>",
+ "進行中にしてから閉じるまで": "From In progress to closed",
+ "{count} 件": {
+  "one": "{count} task",
+  "other": "{count} tasks"
+ },
+ "真ん中の値 <0>{fmtDays}</0>": "Median <0>{fmtDays}</0>",
+ "作ってから閉じるまで <0>{fmtDays}</0>": "From created to closed <0>{fmtDays}</0>",
+ "長くかかったタスク": "Tasks that took the longest",
+ "状態ごと": "By status",
+ "見積もりの付いたタスクはありません": "No tasks with an estimate",
+ "担当ごと": "By assignee",
+ "{WEEKS} 週の流れ": "Last {WEEKS} weeks",
+ "すべてのタスク": "All tasks",
+ "「{name}」を削除しました": "Deleted “{name}”",
+ "ルーチンを追加": "Add routine",
+ "ルーチンを編集": "Edit routine",
+ "曜日": "Days of the week",
+ "繰り返し": "Repeat",
+ "作る時刻": "Create at",
+ "閉じる時刻": "Close at",
+ "終了日": "End date",
+ "<0>{login}</0> でログイン中": "Signed in as <0>{login}</0>",
+ "バージョン {v}": "Version {v}"
 }

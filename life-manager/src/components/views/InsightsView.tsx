@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import type { GitHubIssue, GitHubLabel, GitHubMilestone, GitHubUser, TimelineEvent } from "../../lib/types";
 import { AnalyticsPanel } from "../common/AnalyticsPanel";
 import { TeamPace } from "../common/TeamPace";
@@ -9,6 +9,11 @@ import { estimateOf } from "../../lib/estimate";
 import { finishedMilestones, velocity, type PaceMode } from "../../lib/sprint";
 import { isSectionLabel, sectionOf } from "../../lib/section";
 import { MobileSheet } from "../common/MobileSheet";
+import { TodayCard, useToday, type TodayProps } from "../common/TodayCard";
+import { PhoneInsights, type InsightsFilters } from "../phone/PhoneInsights";
+import { DoneToday, FinishDay, TodayNums } from "../phone/PhoneMine";
+import { PhoneRow } from "../phone/PhoneBar";
+import { usePhone } from "../../hooks/usePhone";
 import { isMobile } from "../../lib/platform";
 import { tr, trx, listSep } from "../../lib/i18n";
 
@@ -36,7 +41,7 @@ interface InsightsViewProps {
   /** メンバーの「今」で人を押したとき（#246） */
   onSelectMember?: (login: string) => void;
   /** 渡したら、メンバーの「今」の代わりに出す（ローカルのプロジェクトの「今日のあなた」。4-7 #161） */
-  today?: ReactNode;
+  today?: TodayProps;
 }
 
 /** 量の数え方（見積もり／件数）。マイルストーンの画面と同じ決め方で、次に開いたときも同じ */
@@ -44,7 +49,7 @@ const MODE_STORE = "pace-mode";
 /** 絞り込み（マイルストーン・担当・セクション）。次に開いたときも同じ */
 const FILTER_STORE = "insights-filters";
 
-type Filters = { milestone: string; assignee: string; domain: string };
+type Filters = InsightsFilters;
 const ALL: Filters = { milestone: "all", assignee: "all", domain: "all" };
 
 function loadFilters(): Filters {
@@ -55,6 +60,18 @@ function loadFilters(): Filters {
   }
 }
 
+/** スマホの、ローカルのプロジェクトのオーバービュー: メンバーの今の代わりに、今日のあなたを出す */
+function PhoneInsightsToday({ today, children, ...rest }: Omit<Parameters<typeof PhoneInsights>[0], "extraRow"> & { today: TodayProps }) {
+  const t = useToday(today);
+  return (
+    <PhoneInsights {...rest} extraRow={<PhoneRow><FinishDay {...t} onOpenJournal={today.onOpenJournal} /></PhoneRow>}>
+      <TodayNums {...t} />
+      <DoneToday done={t.done} onOpen={today.onOpenIssue} />
+      {children}
+    </PhoneInsights>
+  );
+}
+
 /**
  * オーバービュー（サイドバーのタスクの一番上）。タスクの数（開いている数・期限切れ・もうすぐ・担当なし、状態ごと・担当ごと、
  * 8 週の作った数と閉じた数）と、チームのペース（ベロシティ・サイクルタイム）を 1 つの画面で見る。
@@ -62,6 +79,7 @@ function loadFilters(): Filters {
  */
 export function InsightsView({ issues, closedIssues, milestones, labels, collaborators, owner, repo, stateOrder, onSelectIssue, onListTimeline, compact = false, onMore, events = null, me = "", onSelectMember, today }: InsightsViewProps) {
   const unit = useEstimateUnit();
+  const phone = usePhone();
   const [filters, setFilters] = useState<Filters>(loadFilters);
   // スマホの、下から出る絞り込みの板
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -175,6 +193,22 @@ export function InsightsView({ issues, closedIssues, milestones, labels, collabo
     </>
   );
 
+  const pace = all.length > 0 && (
+    <TeamPace owner={owner} repo={repo} entries={entries} finishedCount={finished.size} closedIssues={closedIssues}
+      mode={mode} onModeChange={changeMode} onListTimeline={onListTimeline} onSelectIssue={onSelectIssue} />
+  );
+  const members = <MemberNow members={collaborators} issues={issues} events={events} me={me} onSelectIssue={onSelectIssue} onSelectMember={onSelectMember} />;
+
+  if (phone && !compact) {
+    const props = {
+      scope, stateOrder, milestones, collaborators, domains, mode,
+      filters: { milestone, assignee, domain }, summary: filterSummary, onChange: change, onMode: changeMode,
+    };
+    return today
+      ? <PhoneInsightsToday {...props} today={today}>{pace}</PhoneInsightsToday>
+      : <PhoneInsights {...props}>{members}{pace}</PhoneInsights>;
+  }
+
   return (
     <div className={`content insights${compact ? " insights--compact" : ""}`}>
       {compact ? null : isMobile ? (
@@ -209,12 +243,9 @@ export function InsightsView({ issues, closedIssues, milestones, labels, collabo
         title={compact ? tr("📈 オーバービュー") : tr("📈 タスクの数")} foldable={false}
         compact={compact} headExtra={compact ? mobileFilter : undefined} onMore={onMore} />
 
-      {!compact && (today ?? <MemberNow members={collaborators} issues={issues} events={events} me={me} onSelectIssue={onSelectIssue} onSelectMember={onSelectMember} />)}
+      {!compact && (today ? <TodayCard {...today} /> : members)}
 
-      {!compact && all.length > 0 && (
-        <TeamPace owner={owner} repo={repo} entries={entries} finishedCount={finished.size} closedIssues={closedIssues}
-          mode={mode} onModeChange={changeMode} onListTimeline={onListTimeline} onSelectIssue={onSelectIssue} />
-      )}
+      {!compact && pace}
     </div>
   );
 }

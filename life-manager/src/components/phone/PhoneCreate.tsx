@@ -5,7 +5,7 @@ import { CREATE_EVENT, type CreateSeed, type TaskDraft } from "../../lib/create"
 import { serializeGanttDates } from "../../lib/ganttParser";
 import { newIssueLabels } from "../../lib/issueTemplates";
 import { isEnter } from "../../lib/keys";
-import { labelValueText, tr } from "../../lib/i18n";
+import { joinNames, labelText, labelValueText, tr } from "../../lib/i18n";
 import { MobileSheet } from "../common/MobileSheet";
 
 const KIND = "種別:";
@@ -30,6 +30,8 @@ export function PhoneCreate({ labels, milestones, collaborators, currentUser, on
   const [milestone, setMilestone] = useState<number | null>(null);
   const [due, setDue] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  // 種別のほかに付けておくラベル
+  const [extra, setExtra] = useState<string[]>([]);
   const me = useRef(currentUser);
   me.current = currentUser;
 
@@ -37,8 +39,9 @@ export function PhoneCreate({ labels, milestones, collaborators, currentUser, on
   useEffect(() => {
     const show = (e: Event) => {
       const seed = (e as CustomEvent<CreateSeed>).detail;
-      setKind(FIRST_KIND);
-      setAssignee(me.current);
+      setKind(seed.labels?.find((l) => l.startsWith(KIND)) ?? FIRST_KIND);
+      setExtra((seed.labels ?? []).filter((l) => !l.startsWith(KIND)));
+      setAssignee(seed.assignee ?? me.current);
       setMilestone(seed.milestone ?? null);
       setDue("");
       setStatus(seed.status ?? null);
@@ -48,12 +51,12 @@ export function PhoneCreate({ labels, milestones, collaborators, currentUser, on
     return () => window.removeEventListener(CREATE_EVENT, show);
   }, []);
 
-  const kinds = [FIRST_KIND, "種別:バグ", ...labels.map((l) => l.name).filter((n) => n.startsWith(KIND) && ![FIRST_KIND, "種別:バグ", "種別:ルーチン"].includes(n))];
+  const kinds = [...new Set([FIRST_KIND, "種別:バグ", kind, ...labels.map((l) => l.name).filter((n) => n.startsWith(KIND) && ![FIRST_KIND, "種別:バグ", "種別:ルーチン"].includes(n))])];
   const people = [currentUser, ...collaborators.map((c) => c.login).filter((l) => l !== currentUser)].filter(Boolean);
   const [, month, day] = due.split("-").map(Number);
   const draft = (): TaskDraft => ({
     title: title.trim(),
-    labels: newIssueLabels().map((l) => (l.startsWith(KIND) ? kind : l.startsWith(STATUS) && status !== null ? status : l)).filter(Boolean),
+    labels: [...newIssueLabels().map((l) => (l.startsWith(KIND) ? kind : l.startsWith(STATUS) && status !== null ? status : l)).filter(Boolean), ...extra],
     assignees: assignee ? [assignee] : [],
     milestone,
     due,
@@ -105,6 +108,7 @@ export function PhoneCreate({ labels, milestones, collaborators, currentUser, on
             </label>
           )}
         </div>
+        {extra.length > 0 && <p className="m-text">🏷 {joinNames(extra.map(labelText))}</p>}
         <div className="m-form-row">
           <button type="button" className="m-sub" onClick={() => { setOpen(false); setTitle(""); onMore(draft()); }}>{tr("くわしく")}</button>
           <button type="button" className="m-go" disabled={!title.trim()} onClick={create}>{tr("作成")}</button>

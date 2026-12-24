@@ -13,9 +13,13 @@ import { useBackLayer } from "../../lib/back";
 import { useDismiss } from "../../hooks/useDismiss";
 import { isSectionLabel, sectionOf } from "../../lib/section";
 import { isMobile } from "../../lib/platform";
-import { MobileSheet, SheetRow } from "../common/MobileSheet";
+import { MobileSheet, SheetOption, SheetRow } from "../common/MobileSheet";
+import { FilterIcon, PhoneBar, PhoneBtn, PhoneRow, PhoneSeg } from "../phone/PhoneBar";
+import { usePhone } from "../../hooks/usePhone";
+import { daysUntil } from "../../lib/due";
+import { snack } from "../../lib/snack";
 import { GanttMobileChart, type MobileScale } from "./GanttMobileChart";
-import { tr, trx } from "../../lib/i18n";
+import { joinNames, tr, trx } from "../../lib/i18n";
 import { newReveal, revealBusy, revealSeen, type RevealState } from "../../lib/ganttReveal";
 import { afterTransition, oneShotMotionOn } from "../../lib/motion";
 
@@ -84,6 +88,9 @@ export function GanttView({
   // スマホ（#209）: 目盛り（全体・週・日）と、下から出る絞り込みの板
   const [mobileScale, setMobileScale] = useState<MobileScale>("all");
   const [sheetOpen, setSheetOpen] = useState(false);
+  // スマホの画面（1.1.1）: マイルストーンを選ぶパネル
+  const phone = usePhone();
+  const [picking, setPicking] = useState(false);
   // 日程のないタスクに、見積もりから仮の日程を置くか（次に開いたときも同じ）
   const [showTentative, setShowTentative] = useState(() => {
     try {
@@ -559,7 +566,9 @@ export function GanttView({
       }
     }
     setFixAll(null);
-    setFixNote(tr("{done} 件の日程を決めました{v}", { done, v: failed ? tr("（{failed} 件は決められませんでした）", { failed }) : "" }));
+    const note = tr("{done} 件の日程を決めました{v}", { done, v: failed ? tr("（{failed} 件は決められませんでした）", { failed }) : "" });
+    setFixNote(note);
+    if (phone) snack({ text: note, error: failed > 0 });
   }
   const fixAllControl =
     fixAll === "confirm" ? (
@@ -742,6 +751,135 @@ export function GanttView({
   // 行は 2 段（上に題名、下に帯）で、帯は見るだけ（指で動かさない。日程は詳細から）
   if (isMobile) {
     const activeFilters = (filterAssignee ? 1 : 0) + (filterStatus ? 1 : 0) + (filterDomain ? 1 : 0);
+    const chart = selectedMilestone === null ? (
+      <div className="empty-message">{tr("マイルストーンを選んでください")}</div>
+    ) : ganttTasks.length === 0 ? (
+      <div className="empty-message">{tr("当てはまるタスクがありません")}</div>
+    ) : (
+      <GanttMobileChart
+        tasks={ganttTasks}
+        today={today}
+        deadline={deadline}
+        criticalPath={criticalPath}
+        redundant={arrowPlan.redundant}
+        barColors={barColors}
+        scale={mobileScale}
+        focus={pinnedIssue}
+        onFocus={(n) => {
+          setFocusIssue(null);
+          setPinnedIssue(n);
+        }}
+        links={pinnedIssue === null ? null : links}
+        onOpenIssue={onSelectIssue}
+        onFixTentative={fixTentative}
+        reveal={mobileReveal}
+        phone={phone}
+      />
+    );
+    if (phone) {
+      const picked = milestones.find((m) => m.number === selectedMilestone);
+      const openOf = (n: number) => issues.filter((i) => i.milestone?.number === n).length;
+      const dueText = (m: GitHubMilestone) => {
+        const date = m.due_on?.substring(0, 10);
+        if (!date) return tr("期限なし");
+        const left = daysUntil(date);
+        return left > 0 ? `〜${md(date)}　${tr("あと {days} 日", { days: left })}` : left === 0 ? `〜${md(date)}　${tr("今日まで")}` : `〜${md(date)}`;
+      };
+      const statusName = (l: string) => tr(l.replace(/^状態:/, ""));
+      const conditions = [filterAssignee, filterStatus && statusName(filterStatus), filterDomain && sectionOf(filterDomain)].filter(Boolean) as string[];
+      const chips = (label: string, value: string, items: { key: string; name: string }[], onChange: (v: string) => void) => items.length > 0 && (
+        <>
+          <span>{label}</span>
+          <div className="m-chips">
+            {[{ key: "", name: tr("すべて") }, ...items].map((it) => (
+              <button key={it.key} type="button" className={`m-chip${value === it.key ? " on" : ""}`} aria-pressed={value === it.key} onClick={() => onChange(it.key)}>{it.name}</button>
+            ))}
+          </div>
+        </>
+      );
+      const closeFix = () => {
+        // 書き込んでいる間は閉じない
+        if (fixAll === null || fixAll === "confirm") setFixAll(null);
+      };
+      return (
+        <div className="content gantt-screen m-gantt" style={{ padding: 0 }}>
+          {picked && (
+            <div className="mg-top">
+              <b>{picked.title}</b>
+              <span>{dueText(picked)}</span>
+              <span className="ph-top-right">{tr("残り {n}", { n: openOf(picked.number) })}</span>
+              {conditions.length > 0 && <span className="ph-top-line">{joinNames(conditions)}</span>}
+            </div>
+          )}
+          {chart}
+          <PhoneBar>
+            <PhoneRow memo>
+              <PhoneBtn size="wide" aria-label={tr("マイルストーンを選ぶ")} onClick={() => setPicking(true)}>
+                <span className="phone-btn-text">{picked?.title ?? tr("マイルストーンを選ぶ")}</span> <span aria-hidden="true">▴</span>
+              </PhoneBtn>
+              <PhoneSeg
+                fit
+                label={tr("目盛り")}
+                value={mobileScale}
+                onChange={setMobileScale}
+                items={[{ key: "all", label: tr("全体") }, { key: "week", label: tr("週") }, { key: "day", label: tr("日") }]}
+              />
+              <PhoneBtn size="icon" on={activeFilters > 0} aria-label={tr("絞り込み")} onClick={() => setSheetOpen(true)}><FilterIcon /></PhoneBtn>
+            </PhoneRow>
+          </PhoneBar>
+
+          <MobileSheet open={picking} title={tr("マイルストーンを選ぶ")} onClose={() => setPicking(false)}>
+            {milestones.map((m) => (
+              <SheetOption key={m.number} icon="🎯" on={m.number === selectedMilestone} note={`${dueText(m)}　${tr("残り {n}", { n: openOf(m.number) })}`} onClick={() => { setPicking(false); changeMilestone(m.number); }}>
+                {m.title}
+              </SheetOption>
+            ))}
+          </MobileSheet>
+
+          <MobileSheet
+            open={sheetOpen}
+            title={tr("絞り込み")}
+            onClose={() => setSheetOpen(false)}
+            footer={
+              <>
+                <button type="button" className="m-sub" disabled={!activeFilters} onClick={() => { setFilterAssignee(""); setFilterStatus(""); setFilterDomain(""); }}>{tr("すべて外す")}</button>
+                <button type="button" className="m-go" onClick={() => setSheetOpen(false)}>{trx("{length} 件を見る", { length: ganttTasks.length })}</button>
+              </>
+            }
+          >
+            <div className="m-form">
+              {chips(tr("担当"), filterAssignee, assignees.map((a) => ({ key: a, name: a })), setFilterAssignee)}
+              {chips(tr("状態"), filterStatus, statusLabels.map((l) => ({ key: l.name, name: statusName(l.name) })), setFilterStatus)}
+              {chips(tr("セクション"), filterDomain, domainLabels.map((l) => ({ key: l.name, name: sectionOf(l.name) ?? l.name })), setFilterDomain)}
+            </div>
+            <div className="m-sheet-line" />
+            <SheetOption icon="📐" on={showTentative} onClick={() => changeTentative(!showTentative)}>{tr("見積もりから仮の日程を置く")}</SheetOption>
+            {showTentative && tentativeTasks.length > 0 && (
+              <SheetOption icon="📌" onClick={() => { setSheetOpen(false); setFixAll("confirm"); }}>{tr("仮の日程を決める（{length} 件）", { length: tentativeTasks.length })}</SheetOption>
+            )}
+            <SheetOption icon="🎨" onClick={() => { setSheetOpen(false); onOpenColorSettings(); }}>{tr("帯の色")}</SheetOption>
+          </MobileSheet>
+
+          <MobileSheet
+            open={fixAll !== null}
+            title={tr("仮の日程")}
+            onClose={closeFix}
+            footer={fixAll === "confirm" && (
+              <>
+                <button type="button" className="m-sub" onClick={closeFix}>{tr("やめる")}</button>
+                <button type="button" className="m-go" onClick={() => void fixAllTentative()}>{tr("決める")}</button>
+              </>
+            )}
+          >
+            <p className="m-text">
+              {fixAll !== null && fixAll !== "confirm"
+                ? trx("決めています（{done} / {total}）", { done: fixAll.done, total: fixAll.total })
+                : trx("仮の日程の {length} 件を、今の日程で決めますか？", { length: tentativeTasks.length })}
+            </p>
+          </MobileSheet>
+        </div>
+      );
+    }
     return (
       <div className="content gantt-screen m-gantt" style={{ padding: 0 }}>
         <div className="toolbar m-compact mg-toolbar">
@@ -801,30 +939,7 @@ export function GanttView({
           {fixAllControl && <SheetRow label={tr("仮の日程")}>{fixAllControl}</SheetRow>}
         </MobileSheet>
 
-        {selectedMilestone === null ? (
-          <div className="empty-message">{tr("マイルストーンを選んでください")}</div>
-        ) : ganttTasks.length === 0 ? (
-          <div className="empty-message">{tr("当てはまるタスクがありません")}</div>
-        ) : (
-          <GanttMobileChart
-            tasks={ganttTasks}
-            today={today}
-            deadline={deadline}
-            criticalPath={criticalPath}
-            redundant={arrowPlan.redundant}
-            barColors={barColors}
-            scale={mobileScale}
-            focus={pinnedIssue}
-            onFocus={(n) => {
-              setFocusIssue(null);
-              setPinnedIssue(n);
-            }}
-            links={pinnedIssue === null ? null : links}
-            onOpenIssue={onSelectIssue}
-            onFixTentative={fixTentative}
-            reveal={mobileReveal}
-          />
-        )}
+        {chart}
       </div>
     );
   }

@@ -190,13 +190,17 @@ html.phone .phone-seg {
   overflow: hidden;
 }
 
+html.phone .phone-seg--fit {
+  flex: none;
+}
+
 html.phone .phone-seg > button {
   display: flex;
   flex: 1 1 auto;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-width: 0;
+  min-width: 44px;
   min-height: 0;
   padding: 0 4px;
   border: 0;
@@ -2504,4 +2508,178 @@ html.phone .av-ms-kicker,
 html.phone .av-ms-sub,
 html.phone .av-ms .av-when {
   font-size: 14px;
+}
+
+/* --- ガント（マイルストーン・目盛り・絞り込みは下の段。押したタスクの詳しい内容は、その上） ---
+   行・帯・目盛りの高さは、GanttMobileChart の PHONE_SIZES と合わせる */
+
+html.phone .mg-top {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 8px 14px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .mg-top b {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .mg-inner {
+  padding-bottom: 12px;
+}
+
+html.phone .mg-head {
+  height: 44px;
+}
+
+html.phone .mg-tick {
+  bottom: 2px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+html.phone .mg-tick.weekend {
+  color: color-mix(in srgb, var(--accent-red) 70%, var(--text-primary));
+}
+
+html.phone .mg-tag {
+  padding: 0 6px;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+html.phone .mg-row {
+  height: 56px;
+}
+
+html.phone .mg-title {
+  height: 32px;
+  gap: 6px;
+  padding: 4px 10px 0;
+  font-size: 15px;
+}
+
+html.phone .mg-num,
+html.phone .mg-row.closed .mg-name {
+  color: var(--text-secondary);
+}
+
+html.phone .mg-num,
+html.phone .mg-title .gantt-kari,
+html.phone .mg-title .gantt-est,
+html.phone .mg-title .gantt-rel,
+html.phone .mg-title .gantt-none {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+html.phone .mg-title .gantt-kari,
+html.phone .mg-title .gantt-none {
+  color: var(--text-secondary);
+}
+
+html.phone .mg-title .gantt-rel {
+  text-shadow: none;
+}
+
+html.phone .mg-bar,
+html.phone .mg-late {
+  top: 33px;
+  height: 16px;
+}
+
+html.phone .mg-late {
+  font-size: 14px;
+  line-height: 16px;
+}
+
+html.phone .mg-fold {
+  min-height: var(--phone-hit);
+  padding: 10px 14px;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+/* 押したタスクの詳しい内容 */
+html.phone .mg-info {
+  max-height: 52%;
+  padding: 2px 14px 10px;
+  box-shadow: none;
+  font-size: 14px;
+}
+
+html.phone .mg-info-title {
+  display: flex;
+  align-items: center;
+  font-size: 16px;
+}
+
+html.phone .mg-info-title > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .mg-info-title .ph-li-x {
+  margin-right: -14px;
+}
+
+html.phone .mg-info-meta,
+html.phone .mg-info-body,
+html.phone .mg-info-links .gantt-info-label,
+html.phone .mg-info-none,
+html.phone .mg-link .gantt-link-warn,
+html.phone .mg-link-late {
+  font-size: 14px;
+}
+
+html.phone .mg-info-meta,
+html.phone .mg-info-none {
+  margin-top: 0;
+  color: var(--text-secondary);
+}
+
+html.phone .mg-info-body {
+  -webkit-line-clamp: 2;
+}
+
+/* 先行・後続の札: 1 行に並べて、横に流す */
+html.phone .mg-info-links {
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-right: -14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+html.phone .mg-info-links > * {
+  flex: none;
+}
+
+html.phone .mg-link .gantt-link {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  font-size: 15px;
+}
+
+html.phone .mg-link .gantt-link.off {
+  color: var(--text-secondary);
+}
+
+html.phone .mg-info-actions > button {
+  height: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 15px;
 }

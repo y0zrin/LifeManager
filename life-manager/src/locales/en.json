@@ -3991,5 +3991,7 @@
   "one": "Show {length} event",
   "other": "Show {length} events"
  },
- "当てはまる動きはありません": "No matching activity"
+ "当てはまる動きはありません": "No matching activity",
+ "残り {n}": "{n} left",
+ "帯の色": "Bar colors"
 }

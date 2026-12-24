@@ -80,10 +80,10 @@ export function PhoneBtn({ size, on, className = "", children, ...rest }: PhoneB
   );
 }
 
-/** 段の中の切り替え（自分/全員、本文/履歴 など） */
-export function PhoneSeg<K extends string>({ label, value, items, onChange }: { label: string; value: K | null; items: { key: K; label: ReactNode; name?: string }[]; onChange: (key: K) => void }) {
+/** 段の中の切り替え（自分/全員、本文/履歴 など）。fit を付けると、残りの幅まで広げず、字の幅だけにする */
+export function PhoneSeg<K extends string>({ label, value, items, onChange, fit }: { label: string; value: K | null; items: { key: K; label: ReactNode; name?: string }[]; onChange: (key: K) => void; fit?: boolean }) {
   return (
-    <div className="phone-seg" role="group" aria-label={label}>
+    <div className={`phone-seg${fit ? " phone-seg--fit" : ""}`} role="group" aria-label={label}>
       {items.map((it) => (
         <button key={it.key} type="button" className={value === it.key ? "on" : undefined} aria-pressed={value === it.key} aria-label={it.name} onClick={() => onChange(it.key)}>
           {it.label}

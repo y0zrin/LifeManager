@@ -91,7 +91,11 @@ import { MemoFab } from "./components/common/MemoFab";
 import type { GitCommit, GitFileChange, GitHubIssue, GitSetupStatus, Project, ViewType, WriteFailure } from "./lib/types";
 import type { LabelFilters } from "./lib/taskList";
 import "./App.css";
+import "./phone.css";
 import { isEscape } from "./lib/keys";
+import { usePhoneRoot } from "./hooks/usePhone";
+import { PhoneFoot, PhoneMemoContext, PhoneSlotContext } from "./components/phone/PhoneBar";
+import { PhoneHead } from "./components/phone/PhoneHead";
 import { manualSection, openManual } from "./lib/manual";
 import { TodayCard } from "./components/common/TodayCard";
 import { motionOn, setMotionEnabled, stepDirection, withTransition } from "./lib/motion";
@@ -160,6 +164,9 @@ function App() {
   const gh = useGitHub();
   const localFolders = useLocalFolders();
   const display = useDisplaySettings();
+  // スマホの画面（幅 639px 以下）か。操作の段を出す所は、ドックの上（PhoneFoot）にある
+  const phone = usePhoneRoot();
+  const [phoneSlot, setPhoneSlot] = useState<HTMLElement | null>(null);
   // 重ねて出す詳細・ダイアログの上のホイールで、後ろの画面を動かさない
   useOverlayScrollGuard();
   // ローカルのプロジェクトで、読めなかったファイルを broken/ へ移したら知らせる。
@@ -534,8 +541,8 @@ function App() {
       window.clearTimeout(hintTimer);
       hintTimer = window.setTimeout(() => setExitHint(false), 2000);
     };
-    // 確認用ページ（開発のとき）で、戻るボタンを押したことにできるように
-    if (import.meta.env.DEV) (window as unknown as { __lmBack?: () => void }).__lmBack = onBack;
+    // 確認用ページ（開発のとき）で、戻るボタンを押したこと・画面を開いたことにできるように
+    if (import.meta.env.DEV) Object.assign(window, { __lmBack: onBack, __lmGo: setView });
     onBackButtonPress(onBack)
       .then((l) => {
         if (disposed) void l.unregister();
@@ -1080,6 +1087,7 @@ function App() {
     );
   }
 
+  const projectLabel = gh.projects.find((p) => p.owner === gh.owner && p.repo === gh.repo)?.name || projectName(gh.owner, gh.repo);
   const currentLabel = ALL_NAV_ITEMS.find((item) => item.key === view)?.label ?? "";
   // GitHub に書いている数（上のバーの「送っています N」）
   const sendingCount = useSendingCount();
@@ -1186,6 +1194,24 @@ function App() {
       />
     );
   }
+
+  const bottomNav = (
+    <nav className="bottom-nav">
+      {MOBILE_NAV_ITEMS.map((item) => (
+        <button
+          key={item.key}
+          className={`bottom-nav-btn ${navActive === item.key ? "active" : ""}`}
+          onClick={() => setView(item.key)}
+          aria-label={item.label}
+        >
+          {navActive === item.key && <span className="bottom-nav-active-bg" aria-hidden="true" />}
+          {item.key === "menu" && activity.todos.length > 0 && <span className="bottom-nav-badge">{activity.todos.length}</span>}
+          <span className="bottom-nav-icon">{item.icon}</span>
+          <span className="bottom-nav-label" aria-hidden="true">{item.phone ?? item.label}</span>
+        </button>
+      ))}
+    </nav>
+  );
 
   const shell = (
     <main className={`app app-shell sb-${display.settings.sidebarPosition}${sidebarCollapsed ? " sb-hidden" : ""} motion-${display.settings.motion}`}
@@ -1304,11 +1330,15 @@ function App() {
         </header>
 
         {/* ヘッダー（スマホ） */}
-        <header className="header mobile-header">
-          <h1 className="header-title" style={{ margin: 0, fontSize: "var(--font-xl)" }}>Life Manager</h1>
-          {projectSelect}
-          {!gh.isLocal && syncIndicator}
-        </header>
+        {phone ? (
+          <PhoneHead title={currentLabel || MENU_ITEM.label} owner={gh.owner} name={projectLabel} />
+        ) : (
+          <header className="header mobile-header">
+            <h1 className="header-title" style={{ margin: 0, fontSize: "var(--font-xl)" }}>Life Manager</h1>
+            {projectSelect}
+            {!gh.isLocal && syncIndicator}
+          </header>
+        )}
 
         {/* アップデート通知バナー */}
         {updateAvailable && !updateBannerHidden && (
@@ -1879,21 +1909,7 @@ function App() {
       {exitHint && <div className="back-toast" role="status">{tr("もう一度押すと終わります")}</div>}
 
       {/* ボトムナビゲーション（スマホ）。下の帯にない画面（メニューから開いた画面）では「メニュー」を光らせる */}
-      <nav className="bottom-nav">
-        {MOBILE_NAV_ITEMS.map((item) => (
-          <button
-            key={item.key}
-            className={`bottom-nav-btn ${navActive === item.key ? "active" : ""}`}
-            onClick={() => setView(item.key)}
-            aria-label={item.label}
-          >
-            {navActive === item.key && <span className="bottom-nav-active-bg" aria-hidden="true" />}
-            {item.key === "menu" && activity.todos.length > 0 && <span className="bottom-nav-badge">{activity.todos.length}</span>}
-            <span className="bottom-nav-icon">{item.icon}</span>
-            <span className="bottom-nav-label" aria-hidden="true">{item.phone ?? item.label}</span>
-          </button>
-        ))}
-      </nav>
+      {phone ? <PhoneFoot slotRef={setPhoneSlot} notice={!gh.isLocal && syncIndicator}>{bottomNav}</PhoneFoot> : bottomNav}
 
       {/* Command Palette */}
       {showPalette && (
@@ -1940,7 +1956,11 @@ function App() {
   return (
     <IssueIndexContext.Provider value={issueIndex}>
       <SendingContext.Provider value={sendingActions}>
-        <EstimateUnitContext.Provider value={gh.estimateUnit}>{shell}</EstimateUnitContext.Provider>
+        <EstimateUnitContext.Provider value={gh.estimateUnit}>
+          <PhoneSlotContext.Provider value={phoneSlot}>
+            <PhoneMemoContext.Provider value={display.settings.memoButton}>{shell}</PhoneMemoContext.Provider>
+          </PhoneSlotContext.Provider>
+        </EstimateUnitContext.Provider>
       </SendingContext.Provider>
     </IssueIndexContext.Provider>
   );

@@ -4,6 +4,9 @@ import type { MemoButtonPosition } from "../../hooks/useDisplaySettings";
 import { isComposing, isEnter, isEscape } from "../../lib/keys";
 import { isSectionLabel, sectionOf } from "../../lib/section";
 import { isMobile, keyHint } from "../../lib/platform";
+import { MEMO_EVENT } from "../../lib/memo";
+import { usePhone } from "../../hooks/usePhone";
+import { MobileSheet } from "./MobileSheet";
 import { tr, trx } from "../../lib/i18n";
 
 interface MemoFabProps {
@@ -43,10 +46,12 @@ type Result = { kind: "sending" | "ok" | "error"; text: string };
 
 /**
  * メモの投入（どの画面からでも）。画面の角の 📝 を押すか Ctrl+M で、小さな欄を開く。
- * 角は 設定 → 表示 で選ぶ（サイドバー・上のバーにかぶらない所。CSS で決める）。ほかの欄で文字を打っているあいだは、画面の外へよける
+ * 角は 設定 → 表示 で選ぶ（サイドバー・上のバーにかぶらない所。CSS で決める）。ほかの欄で文字を打っているあいだは、画面の外へよける。
+ * スマホの画面では、下から出る板で書く。ボタンは操作の段にあり（PhoneRow の memo）、段のない画面でだけ、角のボタンを出す
  */
 export function MemoFab({ position, labels, repoName, onCreateMemo }: MemoFabProps) {
   const themes = useMemo(() => labels.filter((l) => isSectionLabel(l.name)).map((l) => l.name), [labels]);
+  const phone = usePhone();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [theme, setTheme] = useState(loadTheme);
@@ -89,15 +94,29 @@ export function MemoFab({ position, labels, repoName, onCreateMemo }: MemoFabPro
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
-  // 外を押すと閉じる（書きかけは残しておく）
+  // 操作の段・メニューの札から開く
   useEffect(() => {
-    if (!open) return;
+    if (!phone) return;
+    window.addEventListener(MEMO_EVENT, show);
+    return () => window.removeEventListener(MEMO_EVENT, show);
+  }, [phone]);
+
+  // 外を押すと閉じる（書きかけは残しておく）。端末の戻るボタン（document に送られる Esc）でも閉じる
+  useEffect(() => {
+    if (!open || phone) return;
     const onDown = (e: MouseEvent) => {
       if (!wrapRef.current?.contains(e.target as Node)) hide(false);
     };
+    const onBack = (e: KeyboardEvent) => {
+      if (e.target === document && isEscape(e)) hide(false);
+    };
     document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
+    document.addEventListener("keydown", onBack);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onBack);
+    };
+  }, [open, phone]);
 
   // ほかの欄で文字を打っているあいだは、ボタンを画面の外へよける（日本語の変換中・貼り付けも。打つのをやめると戻る）
   useEffect(() => {
@@ -129,6 +148,8 @@ export function MemoFab({ position, labels, repoName, onCreateMemo }: MemoFabPro
     const body = text.trim();
     if (!body) return;
     setText("");
+    // スマホの画面では、結果は画面の下の知らせに出るので、板は閉じる
+    if (phone) hide(false);
     setResult({ kind: "sending", text: body });
     try {
       await onCreateMemo(body, current);
@@ -137,6 +158,47 @@ export function MemoFab({ position, labels, repoName, onCreateMemo }: MemoFabPro
       // 送れなかったメモは、一覧・ボードに「送れませんでした」で残る（「もう一度」で送り直せる）ので、欄には戻さない
       setResult({ kind: "error", text: body });
     }
+  }
+
+  const input = (
+    <input ref={inputRef} className={phone ? "m-field" : "memo-pop-input"} value={text} placeholder={tr("思いついたことを 1 行で")}
+      enterKeyHint={phone ? "done" : undefined}
+      onChange={(e) => setText(e.target.value)}
+      onKeyDown={(e) => {
+        if (isEnter(e)) {
+          e.preventDefault();
+          submit();
+        }
+      }} />
+  );
+  const section = (
+    <select className={phone ? "m-field" : "select-sm"} value={current} aria-label={tr("セクション")} onChange={(e) => changeTheme(e.target.value)}>
+      <option value="">{tr("セクション: なし")}</option>
+      {themes.map((t) => (
+        <option key={t} value={t}>{trx("セクション: {sectionOf}", { sectionOf: sectionOf(t) })}</option>
+      ))}
+    </select>
+  );
+
+  if (phone) {
+    return (
+      <>
+        {position !== "hidden" && (
+          <div className={`memo-fab-wrap at-${position.endsWith("left") ? "bottom-left" : "bottom-right"}${away ? " away" : ""}`}>
+            <button type="button" className="memo-fab" aria-label={tr("メモを投入{keyHint}", { keyHint: "" })} onClick={show}>
+              <span aria-hidden="true">📝</span>
+            </button>
+          </div>
+        )}
+        <MobileSheet open={open} title={tr("メモを投入")} onClose={() => hide(false)}>
+          <div className="m-form">
+            {input}
+            {themes.length > 0 && section}
+            <button type="button" className="m-go" disabled={!text.trim()} onClick={submit}>{tr("投入")}</button>
+          </div>
+        </MobileSheet>
+      </>
+    );
   }
 
   return (
@@ -152,21 +214,9 @@ export function MemoFab({ position, labels, repoName, onCreateMemo }: MemoFabPro
           <div className="memo-pop-head">
             {trx("<0>📝 メモを投入</0><1>{repoName}</1>", { repoName }, [<b />, <span className="memo-pop-repo" title={tr("メモはこのリポジトリの Issue（種別:メモ・状態:未整理）になります")} />])}
           </div>
-          <input ref={inputRef} className="memo-pop-input" value={text} placeholder={tr("思いついたことを 1 行で")}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (isEnter(e)) {
-                e.preventDefault();
-                submit();
-              }
-            }} />
+          {input}
           <div className="memo-pop-row">
-            <select className="select-sm" value={current} aria-label={tr("セクション")} onChange={(e) => changeTheme(e.target.value)}>
-              <option value="">{tr("セクション: なし")}</option>
-              {themes.map((t) => (
-                <option key={t} value={t}>{trx("セクション: {sectionOf}", { sectionOf: sectionOf(t) })}</option>
-              ))}
-            </select>
+            {section}
             <button type="button" className="btn-primary" disabled={!text.trim()} onClick={submit}>{tr("投入")}</button>
           </div>
           {result?.kind === "sending" ? (

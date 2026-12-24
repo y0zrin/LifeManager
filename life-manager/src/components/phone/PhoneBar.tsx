@@ -1,6 +1,6 @@
 // スマホの、画面の下にある操作（1.1.1）。上 = 見るだけ・中 = メイン・下 = 操作 で並べるので、
 // 各画面の検索・切り替え・追加などは、ドックのすぐ上の段（PhoneBar）に置く
-import { createContext, useContext, useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { MemoButtonPosition } from "../../hooks/useDisplaySettings";
 import { openMemo } from "../../lib/memo";
@@ -11,25 +11,30 @@ export const PhoneSlotContext = createContext<HTMLElement | null>(null);
 /** メモのボタンを段のどちらの端に置くか（設定 → 表示 の「メモのボタン」） */
 export const PhoneMemoContext = createContext<MemoButtonPosition>("bottom-right");
 
+/** 枠の高さを測って、html の変数（name）に入れる */
+export function useHeightVar(ref: RefObject<HTMLElement | null>, name: string) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const put = () => root.style.setProperty(name, `${el.offsetHeight}px`);
+    put();
+    const seen = new ResizeObserver(put);
+    seen.observe(el);
+    return () => {
+      seen.disconnect();
+      root.style.removeProperty(name);
+    };
+  }, [ref, name]);
+}
+
 /**
  * 画面のいちばん下の枠。段とドックを縦に並べて、高さを --phone-bottom に入れる。
  * 本文の下の余白・知らせ・机・ガントの高さは、全部この値で決まる
  */
 export function PhoneFoot({ slotRef, notice, children }: { slotRef: (el: HTMLElement | null) => void; notice?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const root = document.documentElement;
-    const put = () => root.style.setProperty("--phone-bottom", `${el.offsetHeight}px`);
-    put();
-    const seen = new ResizeObserver(put);
-    seen.observe(el);
-    return () => {
-      seen.disconnect();
-      root.style.removeProperty("--phone-bottom");
-    };
-  }, []);
+  useHeightVar(ref, "--phone-bottom");
   return (
     <div className="phone-foot" ref={ref}>
       {notice}

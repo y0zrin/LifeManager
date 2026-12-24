@@ -3,6 +3,8 @@ import type { GitHubIssue } from "../../lib/types";
 import { issueRef } from "../../lib/issueRef";
 import { parseRelated, relatedOf, withRelated, type RelatedLink } from "../../lib/related";
 import { isEnter } from "../../lib/keys";
+import { usePhone } from "../../hooks/usePhone";
+import { MobileSheet } from "./MobileSheet";
 import { findIssues } from "../../lib/issueSearch";
 import { tr, trx } from "../../lib/i18n";
 
@@ -17,6 +19,7 @@ interface RelatedIssuesProps {
 /** 詳細の「🔗 関連」。意味の近い Issue を結ぶ（相手の Issue の詳細にも出る）。ガントの「先行」とは別 */
 export function RelatedIssues({ issue, allIssues, onUpdateBody, onOpenIssue }: RelatedIssuesProps) {
   const links = relatedOf(issue, allIssues);
+  const phone = usePhone();
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,6 +61,43 @@ export function RelatedIssues({ issue, allIssues, onUpdateBody, onOpenIssue }: R
     );
   }
 
+  function closeAdding() {
+    setAdding(false);
+    setQuery("");
+  }
+
+  const addBlock = (
+    <div className="related-issues-add">
+      <input
+        className="input-full"
+        autoFocus
+        value={query}
+        disabled={busy}
+        placeholder={tr("番号かタイトルで探す（例：#12）")}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (isEnter(e) && candidates.length === 1) add(candidates[0]);
+        }}
+      />
+      {!phone && (
+        <button type="button" className="link-button" onClick={closeAdding}>
+          {tr("やめる")}
+        </button>
+      )}
+      {candidates.length > 0 && (
+        <div className="suggestion-dropdown">
+          {candidates.map((c) => (
+            <button key={c.number} type="button" className="suggestion-item" onMouseDown={(e) => e.preventDefault()} onClick={() => add(c)}>
+              <span className={`suggestion-state suggestion-state--${c.state}`}>{c.state === "open" ? "●" : "○"}</span>
+              <span className="suggestion-number">{issueRef(c.number)}</span>
+              <span className="suggestion-title">{c.title}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="related-issues">
       <div className="related-issues-head">{tr("🔗 関連")}</div>
@@ -74,41 +114,22 @@ export function RelatedIssues({ issue, allIssues, onUpdateBody, onOpenIssue }: R
             </button>
           </span>
         ))}
-        {!adding && (
+        {!adding && !phone && (
           <button type="button" className="link-button" disabled={busy} onClick={() => setAdding(true)}>
             {tr("＋ 関連を足す")}
           </button>
         )}
       </div>
-      {adding && (
-        <div className="related-issues-add">
-          <input
-            className="input-full"
-            autoFocus
-            value={query}
-            disabled={busy}
-            placeholder={tr("番号かタイトルで探す（例：#12）")}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (isEnter(e) && candidates.length === 1) add(candidates[0]);
-            }}
-          />
-          <button type="button" className="link-button" onClick={() => { setAdding(false); setQuery(""); }}>
-            {tr("やめる")}
+      {phone ? (
+        <>
+          <button type="button" className="ph-li idm-li" disabled={busy} onClick={() => setAdding(true)}>
+            <span className="ph-li-icon" aria-hidden="true">＋</span>{tr("関連するタスクをつなぐ")}
           </button>
-          {candidates.length > 0 && (
-            <div className="suggestion-dropdown">
-              {candidates.map((c) => (
-                <button key={c.number} type="button" className="suggestion-item" onMouseDown={(e) => e.preventDefault()} onClick={() => add(c)}>
-                  <span className={`suggestion-state suggestion-state--${c.state}`}>{c.state === "open" ? "●" : "○"}</span>
-                  <span className="suggestion-number">{issueRef(c.number)}</span>
-                  <span className="suggestion-title">{c.title}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+          <MobileSheet open={adding} title={tr("関連するタスクをつなぐ")} onClose={closeAdding}>
+            <div className="m-form">{addBlock}</div>
+          </MobileSheet>
+        </>
+      ) : adding && addBlock}
       {message && <p className={`sub-issues-note${message.error ? " sub-issues-note--error" : " sub-issues-note--ok"}`}>{message.text}</p>}
     </div>
   );

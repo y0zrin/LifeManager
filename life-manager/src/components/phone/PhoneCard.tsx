@@ -49,6 +49,15 @@ export function statusLook(columns: BoardColumn[], status: string): { color: str
   };
 }
 
+/** 題の近くに出すラベル。優先は「高」だけを出す。ほかは、種別（イシューは除く）・セクション・チームが足したラベル */
+export function cardTags(issue: GitHubIssue) {
+  return cardLabels(issue.labels, true).filter((l) => !l.name.startsWith("優先:") || l.name === "優先:高");
+}
+
+export function tagText(name: string): string {
+  return name === "優先:高" ? tr("優先 高") : isSectionLabel(name) ? sectionOf(name) : labelValueText(name);
+}
+
 export function PhoneCard({
   issue, columns, meta = "milestone", only, depth = 0, index = 0, fresh, picking, picked, onTogglePick,
   onClose, onReopen, onPromote, onStatusChange, onSelect,
@@ -63,8 +72,6 @@ export function PhoneCard({
   const ref = issueRef(issue.number);
   const look = statusLook(columns, statusLabelOf(issue));
   const todos = issue.body?.match(/- \[[ x]\]/g) ?? [];
-  // 優先は「高」だけを出す。ほかは、種別（イシューは除く）・セクション・チームが足したラベル
-  const tags = cardLabels(issue.labels, true).filter((l) => !l.name.startsWith("優先:") || l.name === "優先:高");
   const faces = (issue.assignees ?? []).filter((a) => a.login !== only);
 
   function press(e: MouseEvent) {
@@ -107,7 +114,7 @@ export function PhoneCard({
             )}
             <span className="pt-tags">
               <SubIssueBadge issue={issue} />
-              {tags.map((l) => <span key={l.name} className="pt-tag">{l.name === "優先:高" ? tr("優先 高") : isSectionLabel(l.name) ? sectionOf(l.name) : labelValueText(l.name)}</span>)}
+              {cardTags(issue).map((l) => <span key={l.name} className="pt-tag">{tagText(l.name)}</span>)}
             </span>
             {faces.slice(0, 3).map((a) => <Avatar key={a.login} login={a.login} url={a.avatar_url} title={a.login} className="avatar-md" />)}
           </div>

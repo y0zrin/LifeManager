@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useContext, type ReactNode } from "react";
-import type { CloseReason, GitHubIssue, GitHubComment, GitHubLabel, GitHubMilestone, GitHubUser, Reminder, TimelineResult, WriteFailure } from "../../lib/types";
+import type { BoardColumn, CloseReason, GitHubIssue, GitHubComment, GitHubLabel, GitHubMilestone, GitHubUser, Reminder, TimelineResult, WriteFailure } from "../../lib/types";
 import type { ProgressMode } from "../../lib/ganttTypes";
 import { parseGanttDates, parseDependencies, parseProgress, serializeGanttDates, serializeDependencies, serializeProgress, stripGanttMetadata } from "../../lib/ganttParser";
 import { LabelBadge } from "./LabelBadge";
@@ -7,6 +7,7 @@ import { TaskListBody } from "./TaskListBody";
 import { Markdown } from "./Markdown";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { usePhone } from "../../hooks/usePhone";
 import { PendingChip } from "./PendingChip";
 import { ParentCrumb, SubIssues, type SubIssueApi } from "./SubIssues";
 import { CloseMenu, closeReasonText } from "./CloseMenu";
@@ -15,11 +16,13 @@ import { HistoryOrderToggle, IssueTimeline, useHistoryOrder } from "./IssueTimel
 import { isSending, issueRef } from "../../lib/issueRef";
 import { splitAppMarks, visibleBody, withAppMarks } from "../../lib/bodyMarks";
 import { isEnter, isEscape } from "../../lib/keys";
-import { ESTIMATE_PREFIX, estimateOf } from "../../lib/estimate";
+import { ESTIMATE_PREFIX, estimateOf, formatEstimate } from "../../lib/estimate";
 import { EstimatePicker } from "./EstimateChip";
 import { Avatar } from "./Avatar";
 import { relatedOf } from "../../lib/related";
 import { ArtifactsTab } from "../media/ArtifactsTab";
+import { MobileSheet } from "./MobileSheet";
+import { PhoneDetail } from "../phone/PhoneDetail";
 import { helpDoneBody, parseHelp } from "../../lib/help";
 import { FailedChip, SendingChip } from "./Sending";
 import { IssueIndexContext } from "./SubIssueMarks";
@@ -28,11 +31,11 @@ import { isMobile, keyHint } from "../../lib/platform";
 import { labelCategories } from "../../lib/labelCategory";
 import { tr, trx, localeTag } from "../../lib/i18n";
 
-/** 詳細のタブ: 履歴（コメントと変更。はじめはこれ）・設定（ラベル・担当・ガントなど）・つながり（サブイシュー・関連）。内容（本文）はタブの上にいつも出す */
-type DetailTab = "history" | "settings" | "links" | "artifacts";
+/** 詳細のタブ: 履歴（コメントと変更。はじめはこれ）・設定（ラベル・担当・ガントなど）・つながり（サブイシュー・関連）。内容（本文）はタブの上にいつも出す。スマホ（1.1.1）では、本文もタブ（はじめはこれ） */
+type DetailTab = "body" | "history" | "settings" | "links" | "artifacts";
 
 /** 設定の表で開いている編集の欄（一度に一つ） */
-type EditRow = "labels" | "assignees" | "dates" | "deps" | "progress" | "reminder";
+type EditRow = "labels" | "estimate" | "assignees" | "dates" | "deps" | "progress" | "reminder";
 
 /** ラベルを選ぶ欄の並び（カテゴリごとに 1 行） */
 // ラベルの分類（ラベルの名前の頭。データなので日本語のまま。画面には tr() で訳して出す）
@@ -78,12 +81,21 @@ interface IssueDetailModalProps {
   me?: string;
   /** 🆘 助けを求める（渡さなければ、ボタンを出さない） */
   onAskHelp?: (issue: GitHubIssue) => void;
+  /** スマホ: 状態を選ぶパネルに出す、ボードの区画と、状態の変更・昇華 */
+  columns: BoardColumn[];
+  onStatusChange: (issueNumber: number, status: string) => Promise<WriteFailure>;
+  onPromote: (issueNumber: number) => void;
   /** 外でコメントを足したとき（🆘 を送ったなど）に増える。変わったらコメントを読み直す */
   commentsVersion?: number;
 }
 
-export function IssueDetailModal({ inline = false, issue, onClose, listComments, createComment, availableLabels, milestones, collaborators, updateIssue, onCloseIssue, onReopenIssue, onToggleTodo, reminders, onAddReminder, onRemoveReminder, allIssues = [], onOpenIssue, subIssueApi, listTimeline, onShowCommit, onSetEstimate, artifacts, me = "", onAskHelp, commentsVersion = 0 }: IssueDetailModalProps) {
+export function IssueDetailModal({ inline = false, issue, onClose, listComments, createComment, availableLabels, milestones, collaborators, updateIssue, onCloseIssue, onReopenIssue, onToggleTodo, reminders, onAddReminder, onRemoveReminder, allIssues = [], onOpenIssue, subIssueApi, listTimeline, onShowCommit, onSetEstimate, artifacts, me = "", onAskHelp, columns, onStatusChange, onPromote, commentsVersion = 0 }: IssueDetailModalProps) {
   const estimate = estimateOf(issue);
+  // スマホの画面（1.1.1）。重ねて出すと、画面いっぱいになる
+  const phone = usePhone() && !inline;
+  // スマホ: コメントを書くパネル・題と本文を直すパネル
+  const [sheet, setSheet] = useState<"comment" | "edit" | null>(null);
+  const [commentsOnly, setCommentsOnly] = useState(false);
   const [comments, setComments] = useState<GitHubComment[]>([]);
   // 送っている・送れなかった・送れたがまだ読み直していないコメント（手元の置き場。詳細を閉じても残る）は、読んだコメントのあとに並べる
   const { owner, repo } = useContext(IssueIndexContext);
@@ -109,7 +121,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
   const [editingBody, setEditingBody] = useState(false);
   // 本文を直す欄には、アプリの印（ガントの日程・関連など）を出さない。保存するときに戻す
   const [editBody, setEditBody] = useState(() => splitAppMarks(issue.body).text);
-  const [tab, setTab] = useState<DetailTab>("history");
+  const [tab, setTab] = useState<DetailTab>(phone ? "body" : "history");
   // 成果物の数（タブを開いて探したあと）
   const [artifactCount, setArtifactCount] = useState<number | null>(null);
   // 重ねて出す窓が広く取れるとき（PC で窓の幅が 1000px 以上）は、設定を右の列に出す（#339）
@@ -150,8 +162,8 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
 
   useEffect(() => {
     loadComments();
-    // 別の Issue に移ったら、履歴のタブから
-    setTab("history");
+    // 別の Issue に移ったら、はじめのタブから
+    setTab(phone ? "body" : "history");
     setOpenRow(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [issue.number]);
@@ -233,6 +245,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
   function restoreComment(c: GitHubComment) {
     dropLocalComment(localKey, c.id);
     setNewComment((cur) => (cur.trim() ? `${cur}\n${c.body}` : c.body));
+    if (phone) setSheet("comment");
     requestAnimationFrame(() => composerRef.current?.focus());
   }
 
@@ -241,6 +254,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
   function replyHelp(c: GitHubComment) {
     const who = c.user?.login;
     setNewComment((cur) => (who && !cur.includes(`@${who}`) ? `@${who} ${cur}` : cur));
+    if (phone) setSheet("comment");
     requestAnimationFrame(() => {
       const ta = composerRef.current;
       if (!ta) return;
@@ -275,6 +289,52 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
       return;
     }
     if ((await updateIssue(issue.number, { body: withAppMarks(editBody, marks) })) === null) setEditingBody(false);
+  }
+
+  // --- スマホ: 題と本文をまとめて直す ---
+  function openText() {
+    setEditingTitle(true);
+    setEditingBody(true);
+    setSheet("edit");
+  }
+  function cancelText() {
+    setEditTitle(issue.title);
+    setEditBody(splitAppMarks(issue.body).text);
+    setEditingTitle(false);
+    setEditingBody(false);
+    setSheet(null);
+  }
+  /** 外を押して閉じた時は、書きかけを残す（もう一度開くと続きから。書いていなければ、今の値に戻る） */
+  function hideText() {
+    if (editTitle === issue.title && editBody === splitAppMarks(issue.body).text) cancelText();
+    else setSheet(null);
+  }
+  async function handleTextSave() {
+    const { text, marks } = splitAppMarks(issue.body);
+    const title = editTitle.trim();
+    const updates: { title?: string; body?: string } = {};
+    if (title && title !== issue.title) updates.title = title;
+    if (editBody.trimEnd() !== text) updates.body = withAppMarks(editBody, marks);
+    // 書けなかったら、パネルを開いたまま残す
+    if (Object.keys(updates).length > 0 && (await updateIssue(issue.number, updates)) !== null) return;
+    setEditingTitle(false);
+    setEditingBody(false);
+    setSheet(null);
+  }
+  /** 本文の、カーソルの所にタスク項目を入れる */
+  function insertTask() {
+    const ta = editBodyRef.current;
+    if (!ta) return;
+    const pos = ta.selectionStart ?? editBody.length;
+    const before = editBody.substring(0, pos);
+    const after = editBody.substring(pos);
+    const prefix = before.length > 0 && !before.endsWith("\n") ? "\n" : "";
+    setEditBody(before + prefix + "- [ ] " + after);
+    requestAnimationFrame(() => {
+      const cursor = pos + prefix.length + 6;
+      ta.focus();
+      ta.setSelectionRange(cursor, cursor);
+    });
   }
 
   // --- ラベル保存 ---
@@ -374,6 +434,11 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
     if (wide && tab === "settings") setTab("history");
   }, [wide, tab]);
 
+  // 折りたたみを開いて幅が広くなったら、本文はタブの上に出るので、履歴のタブに替える
+  useEffect(() => {
+    if (!phone && tab === "body") setTab("history");
+  }, [phone, tab]);
+
   const todoMatch = issue.body?.match(/- \[[ x]\]/g);
   const todoTotal = todoMatch?.length || 0;
   const todoDone = issue.body?.match(/- \[x\]/g)?.length || 0;
@@ -382,6 +447,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
   const linkCount = (issue.sub_issues_summary?.total ?? 0) + (issue.number > 0 ? relatedOf(issue, allIssues).length : 0);
   const commentCount = Math.max(issue.comments ?? 0, comments.length);
   const TABS: { key: DetailTab; label: string; count?: number }[] = [
+    ...(phone ? [{ key: "body" as const, label: tr("本文") }] : []),
     { key: "history", label: tr("履歴"), count: commentCount },
     ...(wide ? [] : [{ key: "settings" as const, label: tr("設定") }]),
     { key: "links", label: tr("つながり"), count: linkCount },
@@ -415,7 +481,19 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
   const labelGroups = labelCategories(availableLabels).filter((c) => c.prefix !== ESTIMATE_PREFIX && c.labels.length > 0);
 
   // 設定の表の 1 行（名前・値・✎）。開いていたら、その下に編集の欄
-  const row = (key: EditRow | null, name: string, value: ReactNode, editor?: ReactNode, mark = "✎") => (
+  const row = (key: EditRow | null, name: string, value: ReactNode, editor?: ReactNode, mark = "✎") => phone ? (
+    // スマホでは、行を押すと編集の欄をパネルに出す
+    <>
+      <button type="button" className="ph-li idm-li" onClick={() => key && toggleRow(key)}>
+        <span className="idm-key">{name}</span>
+        <span className="idm-val">{value}</span>
+        <span className="idm-go" aria-hidden="true">›</span>
+      </button>
+      <MobileSheet open={!!key && openRow === key} title={name} onClose={cancelRow}>
+        <div className="m-form phone-form idm-sheet">{editor}</div>
+      </MobileSheet>
+    </>
+  ) : (
     <>
       <div className={`idm-row${key && openRow === key ? " open" : ""}`}>
         <span className="idm-key">{name}</span>
@@ -448,6 +526,26 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
     if (allIssues.some((i) => i.number === n)) onOpenIssue?.(n);
     else if (issue.html_url && /\/issues\/\d+$/.test(issue.html_url)) openUrl(issue.html_url.replace(/\/issues\/\d+$/, `/issues/${n}`)).catch(() => {});
   };
+
+  const milestoneSelect = (
+    <select
+      aria-label={tr("マイルストーン")}
+      className="select-sm idm-select"
+      value={issue.milestone?.number ?? ""}
+      onChange={async (e) => {
+        const val = e.target.value;
+        await updateIssue(issue.number, { milestone: val ? Number(val) : null });
+      }}
+    >
+      <option value="">{tr("マイルストーンなし")}</option>
+      {milestones.map((m) => (
+        <option key={m.number} value={m.number}>
+          {m.title}
+        </option>
+      ))}
+    </select>
+  );
+  const reminderText = (r: Reminder) => `${new Date(r.datetime).toLocaleString(localeTag(), { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}（${r.channels.map((c) => (c === "os" ? "OS" : "Discord")).join(tr("・"))}）`;
 
   // 設定: ラベル・見積もり・担当・マイルストーン・ガント・リマインダー
   const settingsPanel = (
@@ -485,7 +583,13 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
           </>,
         )}
         {/* 見積もりの目安は、ボタンにマウスを乗せると出る（表を低く保つため、ここでは説明の文を出さない） */}
-        {onSetEstimate && row(null, tr("見積もり"), <EstimatePicker value={estimate} onChange={(v) => onSetEstimate(issue.number, v)} other showGuide={false} />)}
+        {onSetEstimate && phone && row(
+          "estimate",
+          tr("見積もり"),
+          estimate ? formatEstimate(estimate.value, estimate.unit) : none(),
+          <EstimatePicker value={estimate} onChange={(v) => { setOpenRow(null); void onSetEstimate(issue.number, v); }} other showGuide={false} />,
+        )}
+        {onSetEstimate && !phone && row(null, tr("見積もり"), <EstimatePicker value={estimate} onChange={(v) => onSetEstimate(issue.number, v)} other showGuide={false} />)}
       </div>
 
       <div className="idm-grp">
@@ -516,25 +620,14 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
             {editorButtons(handleAssigneesSave)}
           </>,
         )}
-        {row(
-          null,
-          tr("マイルストーン"),
-          <select
-            className="select-sm idm-select"
-            value={issue.milestone?.number ?? ""}
-            onChange={async (e) => {
-              const val = e.target.value;
-              await updateIssue(issue.number, { milestone: val ? Number(val) : null });
-            }}
-          >
-            <option value="">{tr("マイルストーンなし")}</option>
-            {milestones.map((m) => (
-              <option key={m.number} value={m.number}>
-                {m.title}
-              </option>
-            ))}
-          </select>,
-        )}
+        {phone ? (
+          <div className="ph-li idm-li m-pick">
+            <span className="idm-key">{tr("マイルストーン")}</span>
+            <span className="idm-val">{issue.milestone?.title ?? none()}</span>
+            <span className="idm-go" aria-hidden="true">›</span>
+            {milestoneSelect}
+          </div>
+        ) : row(null, tr("マイルストーン"), milestoneSelect)}
       </div>
 
       <div className="idm-grp">
@@ -675,13 +768,19 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
           issueReminders.length > 0
             ? issueReminders.map((r) => (
                 <span key={r.datetime} className="idm-dep">
-                  {new Date(r.datetime).toLocaleString(localeTag(), { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}（{r.channels.map((c) => (c === "os" ? "OS" : "Discord")).join(tr("・"))}）
-                  <span style={{ cursor: "pointer", color: "var(--accent-red)", marginLeft: "2px" }} title={tr("取り消す")}
-                    onClick={() => onRemoveReminder(issue.number, r.datetime)}>×</span>
+                  {reminderText(r)}
+                  {!phone && <span style={{ cursor: "pointer", color: "var(--accent-red)", marginLeft: "2px" }} title={tr("取り消す")}
+                    onClick={() => onRemoveReminder(issue.number, r.datetime)}>×</span>}
                 </span>
               ))
             : none(),
           <>
+            {phone && issueReminders.map((r) => (
+              <div key={r.datetime} className="idm-remind">
+                {reminderText(r)}
+                <button type="button" className="ph-li-x" aria-label={tr("取り消す")} onClick={() => onRemoveReminder(issue.number, r.datetime)}>×</button>
+              </div>
+            ))}
             <div className="idm-field">
               <input type="datetime-local" className="idm-input" value={reminderDatetime} onChange={(e) => setReminderDatetime(e.target.value)} />
               <label className="chk">
@@ -715,6 +814,190 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
       </div>
     </div>
   );
+
+  // 成果物: つながるコミットで変わったファイル（押すとメディアビューワー）
+  const artifactsPanel = artifacts && issue.number > 0 && (
+    <ArtifactsTab owner={artifacts.owner} repo={artifacts.repo} folder={artifacts.folder} number={issue.number} onCount={setArtifactCount} />
+  );
+
+  // つながり: サブイシュー・関連
+  const linksPanel = (
+    <>
+      {/* サブイシュー（子の一覧と進み具合）。まだ送っていない Issue（仮の番号）も、送信待ちのまま付け外しできる（#273） */}
+      {subIssueApi && onOpenIssue && (
+        <SubIssues
+          issue={issue}
+          allIssues={allIssues}
+          api={subIssueApi}
+          onOpenIssue={onOpenIssue}
+          onCloseIssue={onCloseIssue}
+          onReopenIssue={onReopenIssue}
+        />
+      )}
+      {/* 関連（意味の近い Issue。本文の見えない印に残し、相手の詳細にも出す） */}
+      {onOpenIssue && issue.number > 0 && (
+        <RelatedIssues
+          issue={issue}
+          allIssues={allIssues}
+          onUpdateBody={async (n, body) => {
+            const why = await updateIssue(n, { body });
+            if (why !== null) throw why;
+          }}
+          onOpenIssue={onOpenIssue}
+        />
+      )}
+      {issue.number <= 0 && <p className="idm-none">{tr("まだ GitHub に送っていない Issue には、つながりを付けられません。")}</p>}
+    </>
+  );
+
+  // 履歴: コメントと変更の履歴（新しい順なら書く欄が上、古い順なら下。スマホは、書く欄をパネルに出す）
+  const historyPanel = () => {
+    const composer = !phone && (
+      <>
+        <textarea
+          ref={composerRef}
+          value={newComment}
+          onChange={(e) => setNewComment(e.target.value)}
+          onKeyDown={(e) => { if (isEnter(e) && (e.ctrlKey || e.metaKey)) handleSubmit(); }}
+          placeholder={tr("コメントを追加...{keyHint}", { keyHint: keyHint(tr(" (Ctrl+Enter で送信)")) })}
+          className="textarea-full"
+          style={{ minHeight: "60px" }}
+        />
+        <button onClick={handleSubmit} className="btn-primary" disabled={!newComment.trim()}
+          style={{ marginTop: "6px" }}>
+          {tr("コメント追加")}
+        </button>
+      </>
+    );
+    if (listTimeline && onOpenIssue) {
+      return (
+        <IssueTimeline
+          issue={issue}
+          comments={shownComments}
+          loadingComments={loading}
+          listTimeline={listTimeline}
+          onOpenIssue={onOpenIssue}
+          onShowCommit={onShowCommit}
+          order={historyOrder}
+          onOrderChange={setHistoryOrder}
+          composer={composer || undefined}
+          only={phone ? (commentsOnly ? "comments" : "all") : undefined}
+          onReplyHelp={replyHelp}
+          onResolveHelp={issue.number > 0 ? resolveHelp : undefined}
+          onRetryComment={retryComment}
+          onRestoreComment={restoreComment}
+          onOpenRef={openRef}
+        />
+      );
+    }
+    // 変更の履歴を読めないときは、コメントだけ
+    const sorted = [...shownComments].sort((x, y) => (historyOrder === "newest" ? y.created_at.localeCompare(x.created_at) : x.created_at.localeCompare(y.created_at)));
+    return (
+      <>
+        <div className="issue-timeline-head">
+          <h3 className="section-header">{trx("💬 コメント ({length})", { length: comments.length })}</h3>
+          <HistoryOrderToggle order={historyOrder} onChange={setHistoryOrder} />
+        </div>
+        {historyOrder === "newest" && <div className="issue-timeline-composer">{composer}</div>}
+        {loading ? (
+          <p style={{ color: "var(--text-muted)", fontSize: "12px" }}>{tr("読み込み中...")}</p>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "12px" }}>
+            {sorted.map((c) => (
+              <div key={c.id} style={{ padding: "10px", background: "var(--bg-secondary)", borderRadius: "6px", border: "1px solid var(--border-default)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
+                  <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--accent-blue)" }}>
+                    {c.user?.login ?? "unknown"}
+                    {c._pending && <PendingChip />}
+                  </span>
+                  {c._sending ? (
+                    <SendingChip />
+                  ) : c._failed ? (
+                    <span style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                      <FailedChip />
+                      <button type="button" className="btn-primary" onClick={() => retryComment(c)}>{tr("もう一度")}</button>
+                      <button type="button" className="btn-sm" onClick={() => restoreComment(c)}>{tr("書く欄に戻す")}</button>
+                    </span>
+                  ) : (
+                    <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                      {new Date(c.created_at).toLocaleString(localeTag())}
+                    </span>
+                  )}
+                </div>
+                <Markdown text={c.body} onOpenIssue={openRef} className="timeline-comment-body" />
+              </div>
+            ))}
+            {shownComments.length === 0 && (
+              <p style={{ color: "var(--text-faint)", fontSize: "12px" }}>{tr("コメントはまだありません")}</p>
+            )}
+          </div>
+        )}
+        {historyOrder === "oldest" && <div className="issue-timeline-composer">{composer}</div>}
+      </>
+    );
+  };
+
+  if (phone) {
+    return (
+      <div className="palette-overlay issue-overlay">
+        <PhoneDetail
+          issue={issue}
+          allIssues={allIssues}
+          columns={columns}
+          tabs={TABS}
+          tab={tab}
+          onTab={setTab}
+          onBack={onClose}
+          onComment={() => setSheet("comment")}
+          onEdit={openText}
+          onAskHelp={onAskHelp && (() => onAskHelp(issue))}
+          order={historyOrder}
+          onOrder={(order) => { setHistoryOrder(order); setTab("history"); }}
+          commentsOnly={commentsOnly}
+          onCommentsOnly={(only) => { setCommentsOnly(only); setTab("history"); }}
+          onStatus={onStatusChange}
+          onPromote={onPromote}
+          onClose={(reason, original) => onCloseIssue(issue.number, reason, original)}
+          onReopen={(undo) => onReopenIssue(issue.number, undo)}
+        >
+          {tab === "settings" ? settingsPanel : (
+            <div className={`ph-panel idm-tab-${tab}`}>
+              {tab === "body" && (issue.body && visibleBody(issue.body) ? (
+                <TaskListBody body={issue.body} issueNumber={issue.number} onToggle={onToggleTodo} onOpenIssue={openRef} />
+              ) : (
+                <button type="button" className="ph-li idm-li" onClick={openText}>{tr("本文なし（押して追加）")}</button>
+              ))}
+              {tab === "history" && historyPanel()}
+              {tab === "links" && (
+                <>
+                  {onOpenIssue && <ParentCrumb issue={issue} onOpenIssue={onOpenIssue} />}
+                  {linksPanel}
+                </>
+              )}
+              {tab === "artifacts" && artifactsPanel}
+            </div>
+          )}
+        </PhoneDetail>
+        <MobileSheet open={sheet === "comment"} title={tr("コメントを書く")} onClose={() => setSheet(null)}
+          footer={<button type="button" className="m-go" disabled={!newComment.trim()} onClick={() => { setSheet(null); setTab("history"); void handleSubmit(); }}>{tr("送信")}</button>}>
+          <div className="m-form">
+            <textarea ref={composerRef} autoFocus className="m-field" rows={4} value={newComment} aria-label={tr("コメントを書く")} onChange={(e) => setNewComment(e.target.value)} />
+          </div>
+        </MobileSheet>
+        <MobileSheet open={sheet === "edit"} title={tr("題と本文を編集")} onClose={hideText}
+          footer={<>
+            <button type="button" className="m-sub" onClick={cancelText}>{tr("やめる")}</button>
+            <button type="button" className="m-go" disabled={!editTitle.trim()} onClick={() => void handleTextSave()}>{tr("保存")}</button>
+          </>}>
+          <div className="m-form">
+            <input className="m-field" value={editTitle} aria-label={tr("題")} onChange={(e) => setEditTitle(e.target.value)} />
+            <textarea ref={editBodyRef} className="m-field" rows={8} value={editBody} aria-label={tr("本文")} onChange={(e) => setEditBody(e.target.value)} />
+            <button type="button" className="m-sub" onClick={insertTask}>{tr("+ タスク項目")}</button>
+          </div>
+        </MobileSheet>
+      </div>
+    );
+  }
 
   const body = (
       <div onClick={(e) => e.stopPropagation()} className={inline ? "modal-content issue-detail-inline" : `modal-content issue-modal${wide ? " wide" : ""}`}>
@@ -820,21 +1103,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
                 {tr("キャンセル")}
               </button>
               <button className="btn-sm" style={{ fontSize: "11px", marginLeft: "auto" }}
-                onClick={() => {
-                  const ta = editBodyRef.current;
-                  if (!ta) return;
-                  const pos = ta.selectionStart ?? editBody.length;
-                  const before = editBody.substring(0, pos);
-                  const after = editBody.substring(pos);
-                  const prefix = before.length > 0 && !before.endsWith("\n") ? "\n" : "";
-                  const newBody = before + prefix + "- [ ] " + after;
-                  setEditBody(newBody);
-                  requestAnimationFrame(() => {
-                    const cursor = pos + prefix.length + 6;
-                    ta.focus();
-                    ta.setSelectionRange(cursor, cursor);
-                  });
-                }}>{tr("+ タスク項目")}</button>
+                onClick={insertTask}>{tr("+ タスク項目")}</button>
             </div>
           </div>
         ) : (
@@ -895,125 +1164,13 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
         {tab === "settings" && !wide && settingsPanel}
 
         {/* === 成果物: つながるコミットで変わったファイル（押すとメディアビューワー） === */}
-        {tab === "artifacts" && artifacts && issue.number > 0 && (
-          <ArtifactsTab owner={artifacts.owner} repo={artifacts.repo} folder={artifacts.folder} number={issue.number} onCount={setArtifactCount} />
-        )}
+        {tab === "artifacts" && artifactsPanel}
 
         {/* === つながり: サブイシュー・関連 === */}
-        {tab === "links" && (
-          <>
-            {/* サブイシュー（子の一覧と進み具合）。まだ送っていない Issue（仮の番号）も、送信待ちのまま付け外しできる（#273） */}
-            {subIssueApi && onOpenIssue && (
-              <SubIssues
-                issue={issue}
-                allIssues={allIssues}
-                api={subIssueApi}
-                onOpenIssue={onOpenIssue}
-                onCloseIssue={onCloseIssue}
-                onReopenIssue={onReopenIssue}
-              />
-            )}
-            {/* 関連（意味の近い Issue。本文の見えない印に残し、相手の詳細にも出す） */}
-            {onOpenIssue && issue.number > 0 && (
-              <RelatedIssues
-                issue={issue}
-                allIssues={allIssues}
-                onUpdateBody={async (n, body) => {
-                  const why = await updateIssue(n, { body });
-                  if (why !== null) throw why;
-                }}
-                onOpenIssue={onOpenIssue}
-              />
-            )}
-            {issue.number <= 0 && <p className="idm-none">{tr("まだ GitHub に送っていない Issue には、つながりを付けられません。")}</p>}
-          </>
-        )}
+        {tab === "links" && linksPanel}
 
         {/* === 履歴: コメントと変更の履歴（新しい順なら書く欄が上、古い順なら下） === */}
-        {tab === "history" && (() => {
-          const composer = (
-            <>
-              <textarea
-                ref={composerRef}
-                value={newComment}
-                onChange={(e) => setNewComment(e.target.value)}
-                onKeyDown={(e) => { if (isEnter(e) && (e.ctrlKey || e.metaKey)) handleSubmit(); }}
-                placeholder={tr("コメントを追加...{keyHint}", { keyHint: keyHint(tr(" (Ctrl+Enter で送信)")) })}
-                className="textarea-full"
-                style={{ minHeight: "60px" }}
-              />
-              <button onClick={handleSubmit} className="btn-primary" disabled={!newComment.trim()}
-                style={{ marginTop: "6px" }}>
-                {tr("コメント追加")}
-              </button>
-            </>
-          );
-          if (listTimeline && onOpenIssue) {
-            return (
-              <IssueTimeline
-                issue={issue}
-                comments={shownComments}
-                loadingComments={loading}
-                listTimeline={listTimeline}
-                onOpenIssue={onOpenIssue}
-                onShowCommit={onShowCommit}
-                order={historyOrder}
-                onOrderChange={setHistoryOrder}
-                composer={composer}
-                onReplyHelp={replyHelp}
-                onResolveHelp={issue.number > 0 ? resolveHelp : undefined}
-                onRetryComment={retryComment}
-                onRestoreComment={restoreComment}
-                onOpenRef={openRef}
-              />
-            );
-          }
-          // 変更の履歴を読めないときは、コメントだけ
-          const sorted = [...shownComments].sort((x, y) => (historyOrder === "newest" ? y.created_at.localeCompare(x.created_at) : x.created_at.localeCompare(y.created_at)));
-          return (
-            <>
-              <div className="issue-timeline-head">
-                <h3 className="section-header">{trx("💬 コメント ({length})", { length: comments.length })}</h3>
-                <HistoryOrderToggle order={historyOrder} onChange={setHistoryOrder} />
-              </div>
-              {historyOrder === "newest" && <div className="issue-timeline-composer">{composer}</div>}
-              {loading ? (
-                <p style={{ color: "var(--text-muted)", fontSize: "12px" }}>{tr("読み込み中...")}</p>
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "12px" }}>
-                  {sorted.map((c) => (
-                    <div key={c.id} style={{ padding: "10px", background: "var(--bg-secondary)", borderRadius: "6px", border: "1px solid var(--border-default)" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
-                        <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--accent-blue)" }}>
-                          {c.user?.login ?? "unknown"}
-                          {c._pending && <PendingChip />}
-                        </span>
-                        {c._sending ? (
-                          <SendingChip />
-                        ) : c._failed ? (
-                          <span style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
-                            <FailedChip />
-                            <button type="button" className="btn-primary" onClick={() => retryComment(c)}>{tr("もう一度")}</button>
-                            <button type="button" className="btn-sm" onClick={() => restoreComment(c)}>{tr("書く欄に戻す")}</button>
-                          </span>
-                        ) : (
-                          <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                            {new Date(c.created_at).toLocaleString(localeTag())}
-                          </span>
-                        )}
-                      </div>
-                      <Markdown text={c.body} onOpenIssue={openRef} className="timeline-comment-body" />
-                    </div>
-                  ))}
-                  {shownComments.length === 0 && (
-                    <p style={{ color: "var(--text-faint)", fontSize: "12px" }}>{tr("コメントはまだありません")}</p>
-                  )}
-                </div>
-              )}
-              {historyOrder === "oldest" && <div className="issue-timeline-composer">{composer}</div>}
-            </>
-          );
-        })()}
+        {tab === "history" && historyPanel()}
         </div>
         {wide && <aside className="idm-side">{settingsPanel}</aside>}
         </div>

@@ -4,6 +4,8 @@ import type { GitHubIssue, WriteFailure } from "../../lib/types";
 import { issueRef } from "../../lib/issueRef";
 import { githubMessage, isSameRepo, repoOf } from "../../lib/subIssues";
 import { IssueIndexContext, useParentOf } from "./SubIssueMarks";
+import { usePhone } from "../../hooks/usePhone";
+import { MobileSheet } from "./MobileSheet";
 import { findIssues } from "../../lib/issueSearch";
 import { isEnter } from "../../lib/keys";
 import { tr, trx, labelValueText } from "../../lib/i18n";
@@ -48,6 +50,9 @@ export function ParentCrumb({ issue, onOpenIssue }: { issue: GitHubIssue; onOpen
 /** Issue の詳細の「🧩 サブイシュー」：子の一覧と進み具合。子を作る・既存の Issue をつなぐ・外す */
 export function SubIssues({ issue, allIssues, api, onOpenIssue, onCloseIssue, onReopenIssue }: SubIssuesProps) {
   const index = useContext(IssueIndexContext);
+  const phone = usePhone();
+  // スマホ: 作る・つなぐパネルを開いているか
+  const [adding, setAdding] = useState(false);
   const [children, setChildren] = useState<GitHubIssue[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
@@ -114,6 +119,7 @@ export function SubIssues({ issue, allIssues, api, onOpenIssue, onCloseIssue, on
       const child = await api.create(issue, title);
       setChildren((prev) => [...(prev ?? []), child]);
       setText("");
+      setAdding(false);
       return tr("{issueRef} を作って子にしました", { issueRef: issueRef(child.number) }) + (child._pending ? PENDING_NOTE : "");
     });
   }
@@ -123,6 +129,7 @@ export function SubIssues({ issue, allIssues, api, onOpenIssue, onCloseIssue, on
       const pending = await api.add(issue.number, candidate);
       setChildren((prev) => [...(prev ?? []), candidate]);
       setText("");
+      setAdding(false);
       return tr("{issueRef} を子にしました", { issueRef: issueRef(candidate.number) }) + (pending ? PENDING_NOTE : "");
     });
   }
@@ -145,6 +152,55 @@ export function SubIssues({ issue, allIssues, api, onOpenIssue, onCloseIssue, on
       return state === "closed" ? tr("{issueRef} をクローズしました", { issueRef: issueRef(child.number) }) : tr("{issueRef} をリオープンしました", { issueRef: issueRef(child.number) });
     });
   }
+
+  const addBlock = (
+    <div className="sub-issues-add">
+      <input
+        className="input-full"
+        value={text}
+        disabled={busy}
+        autoFocus={phone}
+        placeholder={linking ? tr("番号かタイトルで探す（例：#42）") : phone ? tr("題") : tr("子の Issue を作る（タイトルを入れて Enter）")}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (isEnter(e)) {
+            e.preventDefault();
+            if (linking) {
+              if (candidates.length === 1) link(candidates[0]);
+            } else create();
+          }
+        }}
+      />
+      {!phone && (
+        <button
+          type="button"
+          className="link-button"
+          disabled={busy}
+          onClick={() => {
+            setLinking((v) => !v);
+            setText("");
+          }}
+        >
+          {linking ? tr("新しく作る") : tr("既存の Issue をつなぐ…")}
+        </button>
+      )}
+      {candidates.length > 0 && (
+        <div className="suggestion-dropdown sub-issues-suggest">
+          {candidates.map((s) => {
+            const other = otherParentOf(s, issue.number);
+            return (
+              <button key={s.number} type="button" className="suggestion-item" onMouseDown={(e) => e.preventDefault()} onClick={() => link(s)}>
+                <span className={`suggestion-state suggestion-state--${s.state}`}>{s.state === "open" ? "●" : "○"}</span>
+                <span className="suggestion-number">{issueRef(s.number)}</span>
+                <span className="suggestion-title">{s.title}</span>
+                {other && <span className="sub-issues-moving">{trx("{other} の子 → 付け替え", { other })}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="sub-issues">
@@ -207,49 +263,23 @@ export function SubIssues({ issue, allIssues, api, onOpenIssue, onCloseIssue, on
         </ul>
       )}
 
-      <div className="sub-issues-add">
-        <input
-          className="input-full"
-          value={text}
-          disabled={busy}
-          placeholder={linking ? tr("番号かタイトルで探す（例：#42）") : tr("子の Issue を作る（タイトルを入れて Enter）")}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (isEnter(e)) {
-              e.preventDefault();
-              if (linking) {
-                if (candidates.length === 1) link(candidates[0]);
-              } else create();
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="link-button"
-          disabled={busy}
-          onClick={() => {
-            setLinking((v) => !v);
-            setText("");
-          }}
-        >
-          {linking ? tr("新しく作る") : tr("既存の Issue をつなぐ…")}
-        </button>
-        {candidates.length > 0 && (
-          <div className="suggestion-dropdown sub-issues-suggest">
-            {candidates.map((s) => {
-              const other = otherParentOf(s, issue.number);
-              return (
-                <button key={s.number} type="button" className="suggestion-item" onMouseDown={(e) => e.preventDefault()} onClick={() => link(s)}>
-                  <span className={`suggestion-state suggestion-state--${s.state}`}>{s.state === "open" ? "●" : "○"}</span>
-                  <span className="suggestion-number">{issueRef(s.number)}</span>
-                  <span className="suggestion-title">{s.title}</span>
-                  {other && <span className="sub-issues-moving">{trx("{other} の子 → 付け替え", { other })}</span>}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      {phone ? (
+        <>
+          <button type="button" className="ph-li idm-li" disabled={busy} onClick={() => { setLinking(false); setText(""); setAdding(true); }}>
+            <span className="ph-li-icon" aria-hidden="true">＋</span>{tr("サブイシューを作る")}
+          </button>
+          <button type="button" className="ph-li idm-li" disabled={busy} onClick={() => { setLinking(true); setText(""); setAdding(true); }}>
+            <span className="ph-li-icon" aria-hidden="true">＋</span>{tr("既存の Issue をサブイシューにする")}
+          </button>
+          <MobileSheet open={adding} title={linking ? tr("既存の Issue をサブイシューにする") : tr("サブイシューを作る")} onClose={() => setAdding(false)}>
+            <div className="m-form">
+              {addBlock}
+              {!linking && <button type="button" className="m-go" disabled={busy || !text.trim()} onClick={create}>{tr("作成")}</button>}
+              {message?.error && <p className="m-text err">{message.text}</p>}
+            </div>
+          </MobileSheet>
+        </>
+      ) : addBlock}
       {busy && (
         <p className="sub-issues-note">
           <i className="spinner" aria-hidden="true" /> {" "}{tr("GitHub に送っています…")}

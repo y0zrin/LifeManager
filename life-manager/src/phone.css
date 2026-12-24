@@ -551,3 +551,268 @@ html.phone .cel-undo {
   font-weight: 700;
   text-decoration: underline;
 }
+
+/* --- 画面の中の枠と行 --- */
+
+html.phone .phone-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px 12px;
+}
+
+html.phone .ph-panel {
+  overflow: hidden;
+  border: 1px solid var(--row-edge);
+  border-radius: var(--phone-radius);
+  background: var(--row-bg);
+}
+
+html.phone .ph-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px 6px;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+html.phone .ph-empty {
+  margin: 0;
+  padding: 10px 14px 14px;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+/* 数 4 つと、状態ごとの帯 */
+html.phone .ph-nums {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 8px 6px;
+}
+
+html.phone .ph-nums > div {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: center;
+}
+
+html.phone .ph-nums b {
+  display: block;
+  color: var(--text-primary);
+  font-size: 24px;
+}
+
+html.phone .ph-nums b.soon {
+  color: var(--soon);
+}
+
+html.phone .ph-nums small {
+  display: block;
+  font-size: 14px;
+}
+
+html.phone .ph-states {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin: 2px 14px 8px;
+  overflow: hidden;
+  border-radius: 5px;
+}
+
+html.phone .ph-states i {
+  flex: 1 1 0;
+  min-width: 3px;
+}
+
+html.phone .ph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 0 14px 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .ph-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 3px;
+}
+
+/* 1 件の行 */
+html.phone .ph-li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding-left: 14px;
+  border-top: 1px solid var(--row-line);
+}
+
+html.phone .ph-li:first-child {
+  border-top: 0;
+}
+
+html.phone .ph-li-icon {
+  flex: none;
+  width: 24px;
+  font-size: 18px;
+  text-align: center;
+}
+
+html.phone .ph-li-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 7px 12px 7px 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+html.phone .ph-li-main b {
+  font-weight: 600;
+}
+
+html.phone .ph-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+html.phone .ph-sub {
+  display: block;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .ph-li-x {
+  flex: none;
+  width: var(--phone-hit);
+  height: var(--phone-hit);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 20px;
+}
+
+/* --- メニュー --- */
+
+html.phone .phone-page .tw--compact {
+  margin: 0;
+  border: 1px solid var(--row-edge);
+  border-radius: var(--phone-radius);
+  background: var(--row-bg);
+}
+
+/* 画面の札（ドックのすぐ上の段。4 つずつ） */
+html.phone .phone-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+}
+
+html.phone .phone-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  height: 74px;
+  padding: 0 2px;
+  border: 1px solid var(--row-edge);
+  border-radius: var(--phone-radius);
+  background: var(--row-bg);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+html.phone .phone-tile-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+html.phone .phone-tile-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: pre-line;
+}
+
+html.phone .phone-tile .phone-n {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+}
+
+/* メニューから開いた画面で、メニューへ戻る印 */
+html.phone .bottom-nav-back {
+  font-size: 30px;
+  line-height: 19px;
+}
+
+/* パネルの行の右の「⋯」 */
+html.phone .m-opt-row {
+  display: flex;
+  align-items: center;
+}
+
+html.phone .m-opt-row .m-opt {
+  flex: 1;
+  min-width: 0;
+}
+
+html.phone .m-opt-more {
+  flex: none;
+  width: 52px;
+  height: 50px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 20px;
+}
+
+html.phone .m-note,
+html.phone .m-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+html.phone .m-note {
+  padding: 8px 20px;
+}
+
+html.phone .m-note.err {
+  color: var(--accent-red);
+}
+
+html.phone .m-text {
+  padding: 0 6px;
+  color: var(--text-primary);
+}

@@ -119,7 +119,7 @@ export function PhoneDetail<K extends string>({
         </PhoneRow>
         <PhoneRow>
           <PhoneBtn size="icon" aria-label={tr("戻る")} onClick={onBack}><span className="bottom-nav-back">‹</span></PhoneBtn>
-          <PhoneBtn size="wide" onClick={onComment}>💬 <span className="phone-btn-text">{tr("コメント")}</span></PhoneBtn>
+          <PhoneBtn size="wide" onClick={onComment}><span className="idm-say" aria-hidden="true">💬 </span><span className="phone-btn-text">{tr("コメント")}</span></PhoneBtn>
           {onAskHelp && open && issue.number > 0 && (
             <PhoneBtn size="icon" className="idm-sos" aria-label={tr("助けを求める")} onClick={onAskHelp}>🆘</PhoneBtn>
           )}

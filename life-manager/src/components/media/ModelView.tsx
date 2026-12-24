@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { extOf } from "../../lib/media";
 import { isIdle } from "../../lib/idle";
+import { MvTools } from "./MvTools";
 import { tr } from "../../lib/i18n";
 
 interface ModelViewProps {
@@ -258,13 +259,13 @@ export function ModelView({ bytes, path, onInfo }: ModelViewProps) {
     <div className="mv-main">
       <div className="mv-stage mv-3d">
         <div ref={hostRef} className="mv-3d-host" />
-        <div className="mv-toolbar">
+        <MvTools>
           <button type="button" className={`btn-sm${!wire ? " on" : ""}`} onClick={() => setWire(false)}>{tr("そのまま")}</button>
           <button type="button" className={`btn-sm${wire ? " on" : ""}`} onClick={() => setWire(true)}>{tr("ワイヤー")}</button>
           <button type="button" className={`btn-sm${grid ? " on" : ""}`} aria-pressed={grid} onClick={() => setGrid(!grid)}>{tr("床の格子")}</button>
           <button type="button" className={`btn-sm${spin ? " on" : ""}`} aria-pressed={spin} onClick={() => setSpin(!spin)}>{tr("自動で回す")}</button>
           <button type="button" className="btn-sm" onClick={() => apiRef.current?.reset()}>{tr("↺ はじめの向き")}</button>
-        </div>
+        </MvTools>
         {loading && <p className="mv-note center"><i className="spinner" aria-hidden="true" /> {" "}{tr("読み込んでいます…")}</p>}
         {error && <p className="mv-note center error">{error}</p>}
         <div className="mv-hint">{tr("ドラッグで回す ・ ホイールで寄る ・ 右ドラッグで動かす")}</div>

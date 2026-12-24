@@ -1338,6 +1338,17 @@ html.phone .idm-foot .phone-row + .phone-row .phone-btn:not(.phone-btn--icon):no
   min-width: 76px;
 }
 
+/* 細い画面では、絵を出さずに「コメント」の字を全部出す */
+@media (max-width: 385px) {
+  html.phone .idm-foot .phone-btn--wide {
+    padding: 0 4px;
+  }
+
+  html.phone .idm-say {
+    display: none;
+  }
+}
+
 html.phone .idm-sos {
   border-color: var(--phone-red);
 }
@@ -2856,4 +2867,149 @@ html.phone .o-info .mg-info-title > span {
 
 html.phone .o-info .mg-info-actions {
   margin-top: 8px;
+}
+
+/* --- ファイルを見る画面（成果物・コミットのファイル） --- */
+
+/* 下から出るパネル（210）の下、タスクの詳細の上 */
+html.phone .mv-back {
+  z-index: 205;
+  padding: 0;
+}
+
+html.phone .mv {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html.phone .mv-path b {
+  font-size: 16px;
+}
+
+html.phone .mv-path small {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* 中身を上、設定（スプライトシート・3D）をその下に */
+html.phone .mv-main {
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html.phone .mv-main.full {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html.phone .mv-panel {
+  max-height: 38vh;
+  border-top: 1px solid var(--border-default);
+  border-left: 0;
+  font-size: 14px;
+}
+
+html.phone .mv-panel h4 {
+  font-size: 15px;
+}
+
+html.phone .mv-label,
+html.phone .mv-info,
+html.phone .mv-note {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .mv-label {
+  width: auto;
+  min-width: 44px;
+}
+
+html.phone .mv-num {
+  height: 44px;
+  font-size: 16px;
+}
+
+html.phone .mv-panel .mv-row {
+  flex-wrap: wrap;
+}
+
+html.phone .mv-panel input[type="range"] {
+  height: 44px;
+}
+
+html.phone .mv-hint {
+  display: none;
+}
+
+html.phone .mv-image-wrap {
+  margin: 16px;
+}
+
+html.phone .mv-code,
+html.phone .mv-patch {
+  padding-top: 8px;
+  font-size: 14px;
+}
+
+html.phone .mv-patch {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+html.phone .mv-patch .diff {
+  font-size: 14px;
+}
+
+html.phone .mv-ln {
+  width: 44px;
+  padding-right: 10px;
+  color: var(--text-secondary);
+}
+
+html.phone .mv-md {
+  padding: 12px 16px 24px;
+  color: var(--text-primary);
+}
+
+html.phone .mv-table-wrap {
+  padding: 12px;
+}
+
+html.phone .mv-table {
+  font-size: 14px;
+}
+
+html.phone .mv-audio {
+  padding: 20px 14px;
+}
+
+/* 下の段: 見せ方のボタン（横に流す）と、前後のファイル */
+html.phone .mv-foot {
+  flex: none;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+html.phone .mv-tools {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 8px 0;
+  scrollbar-width: none;
+}
+
+html.phone .mv-tools:empty {
+  display: none;
+}
+
+html.phone .mv .btn-sm,
+html.phone .mv .btn-primary {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 15px;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { defaultSprite, guessSprite } from "../../lib/media";
 import { useBlobUrl } from "../../hooks/useBlobUrl";
+import { MvTools } from "./MvTools";
 import { tr } from "../../lib/i18n";
 
 type Bg = "checker" | "dark" | "light";
@@ -132,13 +133,13 @@ export function ImageView({ bytes, path, onInfo }: ImageViewProps) {
   return (
     <div className={`mv-main${sprite ? "" : " full"}`}>
       <div ref={areaRef} className={`mv-stage bg-${bg}`}>
-        <div className="mv-toolbar">
+        <MvTools>
           <button type="button" className="btn-sm" onClick={() => setZoom(Math.max(0.1, shown / 1.5))} aria-label={tr("小さく")}>−</button>
           <button type="button" className="btn-sm" onClick={() => setZoom(null)} title={tr("窓に合わせる")}>{pct}%</button>
           <button type="button" className="btn-sm" onClick={() => setZoom(Math.min(32, shown * 1.5))} aria-label={tr("大きく")}>＋</button>
           <button type="button" className={`btn-sm${pixel ? " on" : ""}`} aria-pressed={pixel} onClick={() => setPixel(!pixel)} title={tr("拡大してもぼかさない（ドット絵）")}>{tr("ドットのまま")}</button>
           <button type="button" className={`btn-sm${sprite ? " on" : ""}`} aria-pressed={sprite} onClick={() => setSprite(!sprite)}>{tr("🎞 スプライトシート")}</button>
-        </div>
+        </MvTools>
         <div className="mv-image-wrap" style={size ? { width: size.w * shown, height: size.h * shown } : undefined}>
           {url && (
             <img ref={imgRef} src={url} alt={path} onLoad={onLoad} draggable={false}

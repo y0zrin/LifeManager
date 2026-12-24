@@ -3996,5 +3996,7 @@
  "帯の色": "Bar colors",
  "ここから下は {name}": "{name} from here down",
  "ブランチの画面で見る": "View in Branches",
- "ハッシュをコピー": "Copy hash"
+ "ハッシュをコピー": "Copy hash",
+ "前のファイル": "Previous file",
+ "次のファイル": "Next file"
 }

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useBlobUrl } from "../../hooks/useBlobUrl";
+import { usePhone } from "../../hooks/usePhone";
+import { MvTools } from "./MvTools";
 import { tr, trx } from "../../lib/i18n";
 
 interface AudioViewProps {
@@ -35,6 +37,7 @@ function seconds(t: number): string {
 
 /** 音（波形・再生・ループ・速さ。波形を押すと、そこから） */
 export function AudioView({ bytes, path, onInfo }: AudioViewProps) {
+  const phone = usePhone();
   const url = useBlobUrl(bytes, path);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -135,6 +138,16 @@ export function AudioView({ bytes, path, onInfo }: AudioViewProps) {
 
   const duration = decoded?.duration ?? audioRef.current?.duration ?? 0;
 
+  const buttons = (
+    <>
+      <button type="button" className="btn-primary" onClick={toggle}>{playing ? tr("⏸ 止める") : tr("▶ 再生")}</button>
+      <button type="button" className={`btn-sm${loop ? " on" : ""}`} aria-pressed={loop} onClick={() => setLoop(!loop)}>{tr("🔁 ループ")}</button>
+      {[0.5, 1, 2].map((r) => (
+        <button key={r} type="button" className={`btn-sm${rate === r ? " on" : ""}`} onClick={() => setRate(r)}>{r}×</button>
+      ))}
+    </>
+  );
+
   return (
     <div className="mv-main full">
       <div className="mv-stage mv-audio">
@@ -143,11 +156,7 @@ export function AudioView({ bytes, path, onInfo }: AudioViewProps) {
         <audio ref={audioRef} src={url ?? undefined} loop={loop} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
           onEnded={() => { setPlaying(false); setTime(0); }} />
         <div className="mv-row mv-audio-controls">
-          <button type="button" className="btn-primary" onClick={toggle}>{playing ? tr("⏸ 止める") : tr("▶ 再生")}</button>
-          <button type="button" className={`btn-sm${loop ? " on" : ""}`} aria-pressed={loop} onClick={() => setLoop(!loop)}>{tr("🔁 ループ")}</button>
-          {[0.5, 1, 2].map((r) => (
-            <button key={r} type="button" className={`btn-sm${rate === r ? " on" : ""}`} onClick={() => setRate(r)}>{r}×</button>
-          ))}
+          {phone ? <MvTools>{buttons}</MvTools> : buttons}
           <span className="grow" />
           <span className="mv-time">{trx("{seconds} / {seconds2} 秒", { seconds: seconds(time), seconds2: seconds(duration) })}</span>
         </div>

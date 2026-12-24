@@ -86,7 +86,7 @@ function Face({ login, url }: { login: string; url: string }) {
 /** 入力中・重ねて出している画面があるときは、← → を画面の移動に使わない */
 function keysBusy(e: KeyboardEvent): boolean {
   const t = e.target as HTMLElement | null;
-  if (t && (t.closest("input, textarea, select, [contenteditable='true']") || t.isContentEditable)) return true;
+  if (t && (t.closest?.("input, textarea, select, [contenteditable='true']") || t.isContentEditable)) return true;
   return !!document.querySelector(".modal-content, .picker, .ms-cel, .palette-overlay");
 }
 

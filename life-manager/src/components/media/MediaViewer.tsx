@@ -7,6 +7,10 @@ import { useBlobUrl } from "../../hooks/useBlobUrl";
 import { LANG_NAMES } from "../../lib/highlight";
 import { isEscape } from "../../lib/keys";
 import { usePortalHost } from "../../hooks/usePortalHost";
+import { usePhone } from "../../hooks/usePhone";
+import { MobileSheet, SheetOption } from "../common/MobileSheet";
+import { PhoneBtn } from "../phone/PhoneBar";
+import { MvToolsSlot } from "./MvTools";
 import { ImageView } from "./ImageView";
 import { AudioView } from "./AudioView";
 import { ModelView } from "./ModelView";
@@ -22,6 +26,8 @@ interface MediaViewerProps {
   onClose: () => void;
   /** そのファイルの、そのコミットでの差分（コードの「このコミットの変更」）。なければ出さない */
   loadPatch?: (file: MediaFile) => Promise<string | null>;
+  /** コードは、はじめから「このコミットの変更」を出す（スマホの、コミットの内容から開いた時） */
+  patchFirst?: boolean;
 }
 
 type Loaded = { bytes?: ArrayBuffer; error?: string };
@@ -79,8 +85,12 @@ function PdfView({ bytes, path }: { bytes: ArrayBuffer; path: string }) {
  * 左に一覧（種類ごと。← → で次のファイル）、右に中身: 画像（スプライトシートの再生）・音・動画・3D・コード・テキスト・表・HTML・PDF。
  * 中身は、この PC の作業フォルダ・この PC の git・GitHub の順に読む
  */
-export function MediaViewer({ files, start, title, onClose, loadPatch }: MediaViewerProps) {
+export function MediaViewer({ files, start, title, onClose, loadPatch, patchFirst }: MediaViewerProps) {
   const host = usePortalHost();
+  const phone = usePhone();
+  // スマホ: 見せ方のボタンを出す所と、ファイルを選ぶパネル
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [picking, setPicking] = useState(false);
   const [index, setIndex] = useState(() => Math.max(0, Math.min(start, files.length - 1)));
   // 外のアプリ・ブラウザで開けなかったわけ（ファイルを移ると消す）
   const [outsideNote, setOutsideNote] = useState<string | null>(null);
@@ -134,9 +144,12 @@ export function MediaViewer({ files, start, title, onClose, loadPatch }: MediaVi
 
   // ← → で次のファイル・Esc で閉じる（下の画面には渡さない）
   useEffect(() => {
+    // ファイルを選ぶパネルが開いている時の Esc は、パネルが閉じる
+    if (picking) return;
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement | null;
-      const typing = !!t?.closest("input, textarea, select, [contenteditable='true']");
+      // スマホの戻るボタンの Esc は document に来る（closest がない）
+      const typing = !!t?.closest?.("input, textarea, select, [contenteditable='true']");
       if (isEscape(e)) {
         e.stopPropagation();
         e.preventDefault();
@@ -149,7 +162,7 @@ export function MediaViewer({ files, start, title, onClose, loadPatch }: MediaVi
     }
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [move, onClose]);
+  }, [move, onClose, picking]);
 
   const setFileInfo = useCallback((text: string) => setInfo((m) => (m[key] === text ? m : { ...m, [key]: text })), [key]);
   const folder = file?.source.folder;
@@ -179,7 +192,7 @@ export function MediaViewer({ files, start, title, onClose, loadPatch }: MediaVi
       : kind === "csv" ? <CsvView key={key} bytes={b} path={p} onInfo={setFileInfo} />
       : kind === "html" ? <HtmlView key={key} bytes={b} onOpenOutside={folder ? () => openOutside(p) : undefined} />
       : kind === "pdf" ? <PdfView key={key} bytes={b} path={p} />
-      : kind === "code" || kind === "text" ? <CodeView key={key} bytes={b} path={p} loadPatch={patchLoader} onInfo={setFileInfo} />
+      : kind === "code" || kind === "text" ? <CodeView key={key} bytes={b} path={p} loadPatch={patchLoader} patchFirst={patchFirst} onInfo={setFileInfo} />
       : (
         <div className="mv-main full">
           <div className="mv-note center">
@@ -192,6 +205,55 @@ export function MediaViewer({ files, start, title, onClose, loadPatch }: MediaVi
 
   const label = kind === "code" ? LANG_NAMES[ext] ?? ext.toUpperCase() : `${KIND_LABELS[kind]}${ext ? ` ${ext.toUpperCase()}` : ""}`;
 
+  const statusLabel = file.status && file.status !== "modified" && (file.status === "added" ? tr("足した") : file.status === "removed" ? tr("消した") : tr("名前を変えた"));
+  // スマホ: 上はファイルの名前（見るだけ）、中は中身、下に見せ方・前後のファイル・閉じる
+  if (phone) {
+    const at = order.indexOf(index);
+    return createPortal(
+      <MvToolsSlot.Provider value={slot}>
+        <div className="mv-back">
+          <div className="mv" role="dialog" aria-modal="true" aria-label={tr("{baseName} を見る", { baseName: baseName(file.path) })}>
+            <div className="mv-head">
+              <span className="mv-icon" aria-hidden="true">{KIND_ICONS[kind]}</span>
+              <span className="mv-path">
+                <b>{baseName(file.path)}</b>
+                <small>{[statusLabel, info[key] || (now?.bytes && formatBytes(now.bytes.byteLength)), dir].filter(Boolean).join("　")}</small>
+              </span>
+            </div>
+            <div className="mv-body">{content}</div>
+            <div className="mv-foot">
+              <div className="mv-tools" ref={setSlot} />
+              <div className="phone-row">
+                {files.length > 1 && (
+                  <>
+                    <PhoneBtn size="icon" aria-label={tr("前のファイル")} onClick={() => move(-1)}>‹</PhoneBtn>
+                    <PhoneBtn size="wide" onClick={() => setPicking(true)}>
+                      <span className="phone-btn-text">{baseName(file.path)}</span> <span className="ph-at">{at + 1}/{order.length} ▴</span>
+                    </PhoneBtn>
+                    <PhoneBtn size="icon" aria-label={tr("次のファイル")} onClick={() => move(1)}>›</PhoneBtn>
+                  </>
+                )}
+                <PhoneBtn size={files.length > 1 ? "icon" : "wide"} aria-label={tr("閉じる")} onClick={onClose}>{files.length > 1 ? "×" : tr("閉じる")}</PhoneBtn>
+              </div>
+            </div>
+          </div>
+        </div>
+        <MobileSheet open={picking} title={title ?? tr("ファイル")} onClose={() => setPicking(false)}>
+          {order.map((i) => {
+            const f = files[i];
+            return (
+              <SheetOption key={keyOf(f)} icon={KIND_ICONS[kindOf(f.path)]} on={i === index} onClick={() => { setPicking(false); setIndex(i); }}
+                note={[f.status === "removed" ? tr("消した") : f.additions || f.deletions ? `+${f.additions ?? 0} −${f.deletions ?? 0}` : KIND_LABELS[kindOf(f.path)], f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/") + 1) : ""].filter(Boolean).join("　")}>
+                {baseName(f.path)}
+              </SheetOption>
+            );
+          })}
+        </MobileSheet>
+      </MvToolsSlot.Provider>,
+      host,
+    );
+  }
+
   return createPortal(
     <div className="mv-back" onClick={onClose}>
       <div className="mv" role="dialog" aria-modal="true" aria-label={tr("{baseName} を見る", { baseName: baseName(file.path) })} onClick={(e) => e.stopPropagation()}>
@@ -203,7 +265,7 @@ export function MediaViewer({ files, start, title, onClose, loadPatch }: MediaVi
           </span>
           <span className="mv-badge k">{label}</span>
           {(info[key] || now?.bytes) && <span className="mv-badge">{[info[key], now?.bytes ? formatBytes(now.bytes.byteLength) : ""].filter(Boolean).join(tr(" ・ "))}</span>}
-          {file.status && file.status !== "modified" && <span className={`mv-badge st-${file.status}`}>{file.status === "added" ? tr("足した") : file.status === "removed" ? tr("消した") : tr("名前を変えた")}</span>}
+          {statusLabel && <span className={`mv-badge st-${file.status}`}>{statusLabel}</span>}
           <span className="grow" />
           {file.commitLabel && <span className="mv-commit" title={file.commitLabel}>{file.commitLabel}</span>}
           {folder && (

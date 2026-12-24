@@ -104,7 +104,7 @@ export function CommitDetail({ source, commit, onClose }: CommitDetailProps) {
   );
 
   const viewer = viewing !== null && (
-    <MediaViewer files={mediaFiles} start={viewing} title={tr("このコミットのファイル")} onClose={() => setViewing(null)}
+    <MediaViewer files={mediaFiles} start={viewing} title={tr("このコミットのファイル")} onClose={() => setViewing(null)} patchFirst={phone}
       loadPatch={async (f) => (run ? shown.find((s) => s.path === f.path)?.patch ?? null : null)} />
   );
 

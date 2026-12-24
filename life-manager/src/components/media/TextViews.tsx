@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { highlightLines } from "../../lib/highlight";
 import { decodeText, extOf, looksLikeText, parseCsv } from "../../lib/media";
 import { DiffRows, parseDiff } from "../git/DiffView";
+import { MvTools } from "./MvTools";
 import { tr } from "../../lib/i18n";
 
 /** 長すぎるファイルは、はじめのほうだけ（画面が重くならないように） */
@@ -15,14 +16,16 @@ interface CodeViewProps {
   path: string;
   /** このコミットでの、このファイルの差分を読む（なければ「このコミットの変更」は出さない） */
   loadPatch?: () => Promise<string | null>;
+  /** はじめから「このコミットの変更」を出す */
+  patchFirst?: boolean;
   onInfo?: (text: string) => void;
 }
 
 /** コード・テキスト（色分け・行の番号・折り返し。「このコミットの変更」では差分） */
-export function CodeView({ bytes, path, loadPatch, onInfo }: CodeViewProps) {
+export function CodeView({ bytes, path, loadPatch, patchFirst, onInfo }: CodeViewProps) {
   const text = useMemo(() => (looksLikeText(bytes) ? decodeText(headOf(bytes)) : null), [bytes]);
   const cut = bytes.byteLength > MAX_TEXT_BYTES;
-  const [mode, setMode] = useState<"file" | "patch">("file");
+  const [mode, setMode] = useState<"file" | "patch">(patchFirst && loadPatch ? "patch" : "file");
   const [wrap, setWrap] = useState(false);
   const [patch, setPatch] = useState<string | null | undefined>(undefined);
   // 色分けするのも、出す行（とその次の 1 行。長いかどうかを知るため）まで
@@ -48,7 +51,7 @@ export function CodeView({ bytes, path, loadPatch, onInfo }: CodeViewProps) {
   return (
     <div className="mv-main full">
       <div className="mv-stage mv-code-stage">
-        <div className="mv-toolbar right">
+        <MvTools right>
           {loadPatch && (
             <>
               <button type="button" className={`btn-sm${mode === "file" ? " on" : ""}`} onClick={() => setMode("file")}>{tr("ファイル全体")}</button>
@@ -56,7 +59,7 @@ export function CodeView({ bytes, path, loadPatch, onInfo }: CodeViewProps) {
             </>
           )}
           <button type="button" className={`btn-sm${wrap ? " on" : ""}`} aria-pressed={wrap} onClick={() => setWrap(!wrap)}>{tr("折り返す")}</button>
-        </div>
+        </MvTools>
         {mode === "patch" ? (
           <div className="mv-patch dr-diff">
             {patch === undefined ? <p className="mv-note">{tr("読み込んでいます…")}</p> : rows.length === 0 ? <p className="mv-note">{tr("このコミットでの差分はありません（名前だけの変更・バイナリなど）")}</p> : <DiffRows rows={rows} />}
@@ -160,10 +163,10 @@ export function MarkdownView({ bytes }: { bytes: ArrayBuffer }) {
   return (
     <div className="mv-main full">
       <div className="mv-stage mv-doc-stage">
-        <div className="mv-toolbar right">
+        <MvTools right>
           <button type="button" className={`btn-sm${!raw ? " on" : ""}`} onClick={() => setRaw(false)}>{tr("整えて")}</button>
           <button type="button" className={`btn-sm${raw ? " on" : ""}`} onClick={() => setRaw(true)}>{tr("そのまま")}</button>
-        </div>
+        </MvTools>
         {raw ? <pre className="mv-code wrap">{text}</pre> : <div className="mv-md">{blocks}</div>}
       </div>
     </div>
@@ -183,10 +186,10 @@ export function CsvView({ bytes, path, onInfo }: { bytes: ArrayBuffer; path: str
   return (
     <div className="mv-main full">
       <div className="mv-stage mv-doc-stage">
-        <div className="mv-toolbar right">
+        <MvTools right>
           <button type="button" className={`btn-sm${!raw ? " on" : ""}`} onClick={() => setRaw(false)}>{tr("表")}</button>
           <button type="button" className={`btn-sm${raw ? " on" : ""}`} onClick={() => setRaw(true)}>{tr("そのまま")}</button>
-        </div>
+        </MvTools>
         {raw ? (
           <pre className="mv-code wrap">{text}</pre>
         ) : (

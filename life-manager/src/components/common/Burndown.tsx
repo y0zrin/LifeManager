@@ -3,6 +3,7 @@ import { formatEstimate, formatNumber } from "../../lib/estimate";
 import { burndown, dayOfDate, dayOfTime, dateOfDay, type PaceMode } from "../../lib/sprint";
 import { issueRef } from "../../lib/issueRef";
 import { useEstimateUnit } from "./EstimateChip";
+import { usePhone } from "../../hooks/usePhone";
 import { tr, trx } from "../../lib/i18n";
 
 /** YYYY-MM-DD → 「9/28」 */
@@ -20,14 +21,9 @@ interface BurndownProps {
 }
 
 // 図の大きさ（viewBox の中の座標）
-const W = 760;
-const H = 220;
-const LEFT = 40;
-const RIGHT = 750;
-const TOP = 20;
-const BOTTOM = 190;
-/** 右の端から room の内側にあるか（文字が切れないよう、線の左に書くとき） */
-const nearRight = (px: number, room: number) => px > RIGHT - room;
+const WIDE = { W: 760, H: 220, LEFT: 40, RIGHT: 750, TOP: 20, BOTTOM: 190, LINE: 14 };
+/** スマホの画面: 幅に合わせて小さくなる分、図の幅をせまくして、字を大きいままにする */
+const NARROW = { W: 340, H: 230, LEFT: 30, RIGHT: 334, TOP: 14, BOTTOM: 196, LINE: 18 };
 
 /**
  * マイルストーン（スプリント）のバーンダウン。残り・経過・このペースで終わる日の 3 つの数字と、
@@ -35,6 +31,10 @@ const nearRight = (px: number, room: number) => px > RIGHT - room;
  */
 export function Burndown({ start, end, issues, mode }: BurndownProps) {
   const unit = useEstimateUnit();
+  const phone = usePhone();
+  const { W, H, LEFT, RIGHT, TOP, BOTTOM, LINE } = phone ? NARROW : WIDE;
+  /** 右の端から room の内側にあるか（文字が切れないよう、線の左に書くとき） */
+  const nearRight = (px: number, room: number) => px > RIGHT - room;
   const b = burndown({ start, end }, issues, mode, unit);
   const fmt = (v: number) => (mode === "count" ? tr("{formatNumber} 件", { formatNumber: formatNumber(v) }) : formatEstimate(v, unit));
 
@@ -122,19 +122,19 @@ export function Burndown({ start, end, issues, mode }: BurndownProps) {
               <>
                 <line x1={x(lastPoint)} y1={y(b.remaining)} x2={x(projDay)} y2={y(0)} className="bd-proj" />
                 <circle cx={x(projDay)} cy={y(0)} r={4} className={late ? "bd-proj-dot bd-proj-dot--late" : "bd-proj-dot"} />
-                <text x={x(projDay) - 4} y={y(0) - 10} className={late ? "bd-proj-text bd-proj-text--late" : "bd-proj-text"} textAnchor="end">
+                {!phone && <text x={x(projDay) - 4} y={y(0) - 10} className={late ? "bd-proj-text bd-proj-text--late" : "bd-proj-text"} textAnchor="end">
                   {trx("このペースだと {md}", { md: md(proj.date) })}
-                </text>
+                </text>}
               </>
             )}
             {dayOfTime(new Date()) === lastPoint && (
               <>
                 <line x1={x(lastPoint)} y1={TOP} x2={x(lastPoint)} y2={BOTTOM} className="bd-today" />
-                <text x={nearRight(x(lastPoint), 40) ? x(lastPoint) - 4 : x(lastPoint) + 4} y={TOP + 26} className="bd-today-text"
+                <text x={nearRight(x(lastPoint), 40) ? x(lastPoint) - 4 : x(lastPoint) + 4} y={TOP + 12 + LINE} className="bd-today-text"
                   textAnchor={nearRight(x(lastPoint), 40) ? "end" : "start"}>{tr("今日")}</text>
               </>
             )}
-            {biggestAdd && (
+            {biggestAdd && !phone && (
               <text x={nearRight(x(dayOfDate(biggestAdd.date)), 220) ? x(dayOfDate(biggestAdd.date)) - 4 : x(dayOfDate(biggestAdd.date)) + 4}
                 y={Math.max(TOP + 12, y(top) - 2)} className="bd-add-text"
                 textAnchor={nearRight(x(dayOfDate(biggestAdd.date)), 220) ? "end" : "start"}>

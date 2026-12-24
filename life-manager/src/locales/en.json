@@ -3949,5 +3949,20 @@
  "{count} 件を変える": {
   "one": "Change {count} task",
   "other": "Change {count} tasks"
- }
+ },
+ "題と本文を編集": "Edit title and description",
+ "履歴をコメントだけにする": "Show only comments in history",
+ "履歴を古い順にする": "Show history oldest first",
+ "履歴を新しい順にする": "Show history newest first",
+ "ほかの操作": "More actions",
+ "やらないことにした": "Decided not to do it",
+ "予定なしとして閉じる": "Close as not planned",
+ "同じ内容の Issue がある": "Another issue covers it",
+ "重複として閉じる…": "Close as duplicate…",
+ "元の Issue を選ぶ": "Choose the original issue",
+ "コメントを書く": "Write a comment",
+ "送信": "Send",
+ "サブイシューを作る": "New sub-issue",
+ "既存の Issue をサブイシューにする": "Add an existing issue as a sub-issue",
+ "関連するタスクをつなぐ": "Link a related task"
 }

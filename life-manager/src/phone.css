@@ -271,7 +271,7 @@ html.phone .app-shell:has(.phone-bar) .memo-fab-wrap {
 
 html.phone .phone-status {
   right: 8px;
-  bottom: calc(var(--phone-bottom, 64px) + 8px);
+  bottom: calc(var(--phone-over, var(--phone-bottom, 64px)) + 8px);
   left: 8px;
   display: flex;
   align-items: center;
@@ -323,7 +323,7 @@ html.phone .app-shell:not(:has(.phone-bar)) .phone-status {
 /* --- 下から出るパネル --- */
 
 html.phone .m-sheet {
-  max-height: 88vh;
+  max-height: min(88vh, calc(100vh - var(--kb, 0px) - 8px));
   padding: 0 0 env(safe-area-inset-bottom, 0px);
   border-top: 1px solid var(--border-default);
   border-radius: 22px 22px 0 0;
@@ -518,7 +518,7 @@ html.phone .m-form .btn-primary:disabled {
 /* 完了の知らせも、ほかの知らせと同じ所・同じ形に */
 html.phone .cel-toasts {
   right: 8px;
-  bottom: calc(var(--phone-bottom, 64px) + 8px);
+  bottom: calc(var(--phone-over, var(--phone-bottom, 64px)) + 8px);
   left: 8px;
   align-items: stretch;
   transform: none;
@@ -1273,4 +1273,546 @@ html.phone .phone-form .issue-templates-row > button {
 html.phone .empty-message {
   color: var(--text-secondary);
   font-size: 15px;
+}
+
+/* --- タスクの詳細（画面いっぱい。上に題、中にタブの中身、下にタブと操作） --- */
+
+html.phone .palette-overlay.issue-overlay {
+  padding: 0;
+  background: var(--bg-primary);
+}
+
+html.phone .modal-content.idm-phone {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+}
+
+html.phone .idm-phone .phone-head {
+  flex: none;
+}
+
+html.phone .idm-mid {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 8px 10px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html.phone .idm-mid > * {
+  flex: none;
+}
+
+html.phone .idm-foot {
+  flex: none;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+html.phone .idm-foot .phone-seg small {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+html.phone .idm-foot .phone-row + .phone-row .phone-btn:not(.phone-btn--icon):not(.phone-btn--wide) {
+  min-width: 76px;
+}
+
+html.phone .idm-sos {
+  border-color: var(--phone-red);
+}
+
+/* 題と、今の状態 */
+html.phone .idm-top {
+  padding: 12px 14px;
+}
+
+html.phone .idm-top h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+html.phone .idm-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .idm-meta .due-chip,
+html.phone .idm-meta .est-chip {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+}
+
+html.phone .idm-meta .due-chip--soon,
+html.phone .idm-meta .due-chip--over {
+  color: var(--soon);
+  font-weight: 700;
+}
+
+html.phone .idm-meta-ms {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .idm-checks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .idm-checks > span {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--row-line);
+}
+
+html.phone .idm-checks i {
+  display: block;
+  height: 100%;
+  background: var(--accent-green-hover);
+}
+
+/* 本文。チェックは、行のどこを押しても付け外しできる大きさに */
+html.phone .idm-tab-body .task-list-body {
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+}
+
+html.phone .idm-phone .gfm {
+  color: var(--text-primary);
+  font-size: 16px;
+}
+
+html.phone .idm-phone .gfm-tasks {
+  padding-left: 0;
+}
+
+/* 押すと開く行（設定・つながり） */
+html.phone .idm-li {
+  width: 100%;
+  padding: 6px 14px;
+  border: 0;
+  border-top: 1px solid var(--row-line);
+  border-radius: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 15px;
+  text-align: left;
+}
+
+html.phone .idm-phone .idm-key {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+html.phone .idm-phone .idm-val {
+  flex: 1;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: 15px;
+  text-align: right;
+}
+
+html.phone .idm-phone .idm-none,
+html.phone .idm-phone .idm-person,
+html.phone .idm-phone .idm-dep {
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .idm-phone .idm-none {
+  color: var(--text-secondary);
+}
+
+/* ラベルの札。色は style で決まっているので !important（濃い色に黒い字だと読めないため、字はテーマの色で出す） */
+html.phone .idm-phone .label-badge {
+  margin: 1px 4px 3px 0 !important;
+  border: 1px solid var(--label);
+  background: color-mix(in srgb, var(--label) 20%, var(--row-bg)) !important;
+  color: var(--text-primary) !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+}
+
+html.phone .phone-form .label-chip.active {
+  border: 1px solid var(--accent-blue);
+  background: var(--accent-blue-bg) !important;
+  color: var(--text-primary) !important;
+}
+
+html.phone .m-sheet .link-button {
+  min-height: 44px;
+  font-size: 15px;
+}
+
+html.phone .idm-go {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 20px;
+}
+
+html.phone .idm-phone .idm-props {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 0;
+  background: none;
+}
+
+html.phone .idm-phone .idm-grp {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--row-edge);
+  border-radius: var(--phone-radius);
+  background: var(--row-bg);
+}
+
+html.phone .idm-phone .idm-grp-title {
+  margin: 0;
+  padding: 10px 14px 4px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  letter-spacing: 0;
+}
+
+html.phone .idm-grp-title + .idm-li {
+  border-top: 0;
+}
+
+/* 設定のパネルの中 */
+html.phone .idm-sheet .idm-field,
+html.phone .idm-sheet .idm-label-group {
+  gap: 8px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .idm-sheet .idm-label-group > small {
+  flex: 1 0 100%;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .idm-sheet .idm-input,
+html.phone .idm-sheet .est-other,
+html.phone .m-form .input-full {
+  width: 100%;
+  min-height: var(--phone-hit);
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 16px;
+}
+
+html.phone .idm-sheet .idm-pick {
+  min-height: 44px;
+  padding: 0 14px;
+  border-width: 1px;
+  border-radius: 22px;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .idm-sheet .idm-editor-btns {
+  gap: 8px;
+  margin: 0;
+}
+
+html.phone .idm-sheet .idm-dep {
+  min-height: 44px;
+  padding: 0 0 0 14px;
+  border-radius: 22px;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .idm-sheet .idm-dep > span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  font-size: 18px;
+}
+
+html.phone .idm-sheet .idm-remind {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+}
+
+html.phone .idm-sheet .chk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-right: 14px;
+  font-size: 16px;
+}
+
+html.phone .idm-sheet .chk input {
+  width: 22px;
+  height: 22px;
+}
+
+html.phone .m-sheet .sub-issues-add,
+html.phone .m-sheet .related-issues-add {
+  display: block;
+  margin: 0;
+}
+
+/* 幅は style で決まっている（PC の欄）ので !important */
+html.phone .idm-sheet input.idm-input {
+  width: 100% !important;
+}
+
+html.phone .m-sheet .suggestion-dropdown {
+  position: static;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 8px 0 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+html.phone .m-sheet .suggestion-item {
+  min-height: var(--phone-hit);
+  padding: 4px 6px;
+  font-size: 15px;
+}
+
+html.phone .m-sheet .suggestion-item > * {
+  font-size: 15px;
+}
+
+html.phone .m-text.err {
+  color: var(--accent-red);
+}
+
+/* 履歴 */
+html.phone .idm-tab-history,
+html.phone .idm-tab-artifacts {
+  padding: 10px 14px;
+}
+
+html.phone .idm-phone .timeline-event,
+html.phone .idm-phone .timeline-when,
+html.phone .idm-phone .timeline-comment-who,
+html.phone .idm-phone .issue-timeline-note {
+  font-size: 14px;
+}
+
+html.phone .idm-phone .issue-timeline .btn-sm,
+html.phone .idm-phone .issue-timeline .btn-primary {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+
+/* つながり */
+html.phone .idm-phone .sub-issues,
+html.phone .idm-phone .related-issues {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+html.phone .idm-phone .sub-issues-head,
+html.phone .idm-phone .related-issues-head {
+  margin: 0;
+  padding: 10px 14px 6px;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+html.phone .idm-phone .related-issues {
+  border-top: 1px solid var(--row-edge);
+}
+
+html.phone .idm-phone .sub-issues-bar {
+  margin: 0 14px 8px;
+}
+
+html.phone .idm-phone .sub-issues-list {
+  margin: 0;
+}
+
+html.phone .idm-phone .sub-issue {
+  gap: 6px;
+  min-height: 52px;
+  padding: 0;
+  border-top: 1px solid var(--row-line);
+  border-radius: 0;
+}
+
+html.phone .idm-phone .sub-issue-state,
+html.phone .idm-phone .sub-issue-remove,
+html.phone .idm-phone .related-chip-remove {
+  flex: none;
+  width: var(--phone-hit);
+  height: var(--phone-hit);
+  min-height: 0;
+  color: var(--text-secondary);
+  font-size: 20px;
+}
+
+html.phone .idm-phone .sub-issue-title {
+  min-height: var(--phone-hit);
+  padding: 4px 0;
+  font-size: 15px;
+  white-space: normal;
+}
+
+html.phone .idm-phone .sub-issue-number,
+html.phone .idm-phone .sub-issue-status {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .idm-phone .sub-issues-note {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+html.phone .idm-phone .related-issues-chips {
+  display: block;
+}
+
+html.phone .idm-phone .related-chip {
+  display: flex;
+  max-width: none;
+  padding: 0 0 0 14px;
+  border: 0;
+  border-top: 1px solid var(--row-line);
+  border-radius: 0;
+  background: none;
+}
+
+html.phone .idm-phone .related-chip-title {
+  flex: 1;
+  max-width: none;
+  min-height: 52px;
+  color: var(--text-primary);
+  font-size: 15px;
+  text-align: left;
+  white-space: normal;
+}
+
+html.phone .idm-phone .related-chip-number,
+html.phone .idm-phone .related-chip-note {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .idm-phone .parent-crumb {
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 6px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--row-edge);
+  border-radius: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 15px;
+  text-align: left;
+  white-space: normal;
+}
+
+/* 成果物 */
+html.phone .idm-phone .af-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+html.phone .idm-phone .af-kind,
+html.phone .idm-phone .af-body small,
+html.phone .idm-phone .af-commits {
+  font-size: 14px;
+}
+
+html.phone .idm-phone .af-commit {
+  max-width: 100%;
+}
+
+html.phone .idm-phone .af-play {
+  width: 44px;
+  height: 44px;
+}
+
+/* マイルストーン達成の画面のボタン */
+html.phone .ms-cel-btn {
+  min-height: 44px;
+}
+
+html.phone .idm-phone .gfm-task {
+  margin: 0;
+}
+
+html.phone .idm-phone .gfm-task-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 4px 0;
+  border-top: 1px solid var(--row-line);
+}
+
+html.phone .idm-phone .gfm-task-line input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
+html.phone .idm-phone .gfm-task.done > .gfm-task-line .gfm-task-text,
+html.phone .idm-phone .timeline-when,
+html.phone .idm-phone .af-body small {
+  color: var(--text-secondary);
 }

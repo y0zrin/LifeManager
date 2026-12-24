@@ -1212,6 +1212,9 @@ function App() {
         listTimeline={gh.listTimelineAt}
         onShowCommit={showTimelineCommit}
         onSetEstimate={gh.setEstimate}
+        columns={boardColumns(gh.boardConfig)}
+        onStatusChange={gh.changeIssueStatus}
+        onPromote={gh.promoteIssue}
         artifacts={gh.owner ? { owner: gh.owner, repo: gh.repo, folder } : undefined}
         me={gh.currentUser}
         onAskHelp={gh.isLocal ? undefined : (i) => void askHelp(i)}

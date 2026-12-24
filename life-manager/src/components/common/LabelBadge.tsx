@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { tr, labelText, labelValueText } from "../../lib/i18n";
 /**
  * ラベルの短い名前（スマホのカード。#208）: 分類の名前を外して値だけにする。
@@ -14,6 +15,7 @@ export function shortLabelName(name: string): string {
 export function LabelBadge({ name, color, short = false }: { name: string; color: string; short?: boolean }) {
   return (
     <span
+      className="label-badge"
       title={short ? labelText(name) : undefined}
       style={{
         display: "inline-block",
@@ -24,7 +26,8 @@ export function LabelBadge({ name, color, short = false }: { name: string; color
         fontWeight: 600,
         color: parseInt(color, 16) > 0x7fffff ? "#000" : "#fff",
         backgroundColor: `#${color}`,
-      }}
+        "--label": `#${color}`,
+      } as CSSProperties}
     >
       {short ? shortLabelName(name) : labelText(name)}
     </span>

@@ -3931,5 +3931,23 @@
  "このプロジェクトは、今、ほかで GitHub へ移しているところです": "This project is already being moved to GitHub elsewhere",
  "移した先にもうあったので、送らなかった設定: {files}": "Settings not sent because the repository already had them: {files}",
  "昇華（タスクにする）": "Promote (make it a task)",
- "「{title}」を「{state}」にしました": "Moved “{title}” to {state}"
+ "「{title}」を「{state}」にしました": "Moved “{title}” to {state}",
+ "状態: {name}": "Status: {name}",
+ "優先 高": "High priority",
+ "「{state}」にタスクを作る": "New task in “{state}”",
+ "タスクを作る": "New task",
+ "担当: {name}": "Assignee: {name}",
+ "期限: {date}": "Due {date}",
+ "くわしく": "More options",
+ "変える…": "Change…",
+ "検索をやめる": "Clear search",
+ "絞り込み": "Filter",
+ "題・本文・番号": "Title, body or number",
+ "#{number} を開く": "Open #{number}",
+ "並び・まとめる・見せ方": "Sort, group and layout",
+ "選んでまとめて変える": "Select and change in bulk",
+ "{count} 件を変える": {
+  "one": "Change {count} task",
+  "other": "Change {count} tasks"
+ }
 }

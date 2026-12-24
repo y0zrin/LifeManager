@@ -43,3 +43,22 @@ export function PhoneStates({ issues, stateOrder, by = "count" }: { issues: GitH
     </>
   );
 }
+
+/** タスク一覧の上（見るだけ）: 今の条件に当てはまるタスクの数と、だれの担当か・かけている絞り込み */
+export function PhoneListTop({ issues, state, person, conditions }: { issues: GitHubIssue[]; state: "open" | "closed" | "all"; person: string; conditions: string[] }) {
+  const a = analyze(issues, useEstimateUnit(), []);
+  return (
+    <div className="ph-panel ph-top">
+      {state !== "closed" && (
+        <>
+          <span><b>{a.open.length}</b> {tr("開いている")}</span>
+          <span><b>{a.overdue.length}</b> {tr("期限切れ")}</span>
+          <span><b className={a.soon.length ? "soon" : undefined}>{a.soon.length}</b> {trx("{SOON_DAYS} 日以内", { SOON_DAYS })}</span>
+        </>
+      )}
+      {state !== "open" && <span><b>{issues.length - a.open.length}</b> {tr("完了")}</span>}
+      <span className="ph-top-right">{tr("担当: {name}", { name: person })}</span>
+      {conditions.length > 0 && <span className="ph-top-line">{conditions.join(tr("・"))}</span>}
+    </div>
+  );
+}

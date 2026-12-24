@@ -816,3 +816,461 @@ html.phone .m-text {
   padding: 0 6px;
   color: var(--text-primary);
 }
+
+/* --- 上の区分（見るだけの数と条件） --- */
+
+html.phone .ph-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  margin-bottom: 8px;
+  padding: 8px 14px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .ph-top b {
+  color: var(--text-primary);
+  font-size: 18px;
+}
+
+html.phone .ph-top b.soon {
+  color: var(--soon);
+}
+
+html.phone .ph-top-right {
+  margin-left: auto;
+}
+
+html.phone .ph-top-line {
+  flex: 1 0 100%;
+}
+
+/* --- タスクのカード --- */
+
+html.phone .phone-list {
+  padding: 8px 10px 12px;
+}
+
+html.phone .task-group-head {
+  margin: 10px 4px 6px;
+  font-size: 15px;
+}
+
+html.phone .pt-card.issue-card {
+  display: flex;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 1px solid var(--row-edge);
+  border-radius: var(--phone-radius);
+  background: var(--row-bg);
+  box-shadow: none;
+}
+
+html.phone .pt-card.issue-card--picked {
+  border-color: var(--accent-blue);
+  background: var(--accent-blue-bg);
+}
+
+html.phone .pt-card.issue-card--failed {
+  border-color: var(--accent-red);
+}
+
+html.phone .pt-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--phone-hit);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+html.phone .pt-check i {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--text-secondary);
+  border-radius: 50%;
+  color: transparent;
+  font-size: 15px;
+  font-style: normal;
+  line-height: 1;
+}
+
+html.phone .pt-check--pick i {
+  border-radius: 6px;
+}
+
+html.phone .pt-card--done .pt-check i {
+  border-color: transparent;
+  background: var(--phone-go);
+  color: var(--phone-on);
+}
+
+html.phone .pt-check[aria-checked="true"] i {
+  border-color: transparent;
+  background: var(--accent-blue);
+  color: var(--bg-primary);
+}
+
+html.phone .pt-check[aria-checked="false"] i {
+  border-color: var(--text-secondary);
+  background: none;
+  color: transparent;
+}
+
+html.phone .pt-body {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px 4px 0;
+}
+
+html.phone .pt-main {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+html.phone .pt-main:disabled {
+  opacity: 1;
+}
+
+html.phone .pt-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+html.phone .pt-meta > * {
+  flex: none;
+}
+
+html.phone .pt-meta .pt-cut {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.phone .pt-meta .due-chip,
+html.phone .pt-meta .est-chip {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+}
+
+html.phone .pt-meta .due-chip--soon,
+html.phone .pt-meta .due-chip--over {
+  color: var(--soon);
+  font-weight: 700;
+}
+
+html.phone .pt-title {
+  display: -webkit-box;
+  margin-top: 1px;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+html.phone .pt-card--done .pt-title {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+
+html.phone .pt-parent {
+  display: block;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .pt-low {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+}
+
+html.phone .pt-state {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 46px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+html.phone .pt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--c) 60%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--c) 16%, var(--row-bg));
+  color: var(--text-primary);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+html.phone .pt-pill::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+  content: "";
+}
+
+html.phone .pt-tags {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+html.phone .pt-tags .sub-badge {
+  flex: none;
+  margin: 0;
+  font-size: 14px;
+}
+
+html.phone .pt-tag {
+  flex: none;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 7px;
+  overflow: hidden;
+  border: 1px solid var(--text-muted);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .pt-send {
+  padding: 4px 0 8px;
+  font-size: 14px;
+}
+
+/* 段の中の、字だけの所 */
+html.phone .phone-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.phone .phone-btn.go {
+  border-color: transparent;
+  background: var(--phone-go);
+  color: var(--phone-on);
+  font-weight: 700;
+}
+
+html.phone .phone-btn.left {
+  justify-content: flex-start;
+}
+
+/* 札の上に、端末の選ぶ画面を出す欄を重ねる */
+html.phone .m-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+html.phone .m-pick > select,
+html.phone .m-pick > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  opacity: 0;
+}
+
+html.phone .m-pick:focus-within {
+  outline: 2px solid var(--accent-blue);
+}
+
+/* 日付の欄は、どこを押してもカレンダーが開くように */
+html.phone .m-pick > input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* パネルの下の段 */
+html.phone .m-sheet-foot {
+  gap: 8px;
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--border-default);
+}
+
+html.phone .m-sheet-row {
+  padding: 6px 20px 8px;
+  border-top: 0;
+}
+
+html.phone .m-sheet-label {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* 絞り込みの中身 */
+html.phone .m-sheet-body .task-filter-grid {
+  gap: 10px;
+  padding: 0 14px 8px;
+  border-top: 0;
+}
+
+html.phone .task-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html.phone .task-filter-name {
+  flex: 1 0 100%;
+  min-height: 24px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .task-filter-opt {
+  height: 44px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--border-default);
+  border-radius: 22px;
+  background: var(--row-bg);
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .task-filter-opt.on {
+  border-color: var(--accent-blue);
+  background: var(--accent-blue-bg);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+html.phone .task-filter-mode button {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+html.phone .m-sheet select,
+html.phone .m-bulk .btn-sm {
+  width: 100%;
+  height: var(--phone-hit);
+  font-size: 16px;
+}
+
+/* 作る欄（くわしく） */
+html.phone .phone-form .input-full,
+html.phone .phone-form .textarea-full {
+  margin: 0;
+  font-size: 16px;
+}
+
+html.phone .phone-form .label-selector {
+  gap: 8px;
+}
+
+html.phone .phone-form .label-chip,
+html.phone .phone-form .assignee-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 22px;
+  font-size: 14px;
+}
+
+html.phone .phone-form .form-date {
+  min-width: 0;
+  height: var(--phone-hit);
+  font-size: 15px;
+}
+
+html.phone .phone-form .form-hint,
+html.phone .phone-form .form-check {
+  font-size: 14px;
+}
+
+html.phone .phone-form .form-check {
+  min-height: 44px;
+  gap: 8px;
+}
+
+html.phone .phone-form .form-check input {
+  width: 22px;
+  height: 22px;
+}
+
+html.phone .phone-form .est-picker {
+  flex-wrap: wrap;
+}
+
+html.phone .phone-form .est-picker button {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+/* 選んでいないラベルは、薄くせずに、色を縁だけに出す（付いている色は style なので !important） */
+html.phone .phone-form .label-chip:not(.active),
+html.phone .phone-form .assignee-chip:not(.active) {
+  border: 1px solid var(--row-edge);
+  background: var(--row-bg) !important;
+  color: var(--text-primary) !important;
+  opacity: 1;
+}
+
+html.phone .phone-form .issue-templates-row > button {
+  min-height: 44px;
+  border-radius: 22px;
+  font-size: 14px;
+}
+
+html.phone .empty-message {
+  color: var(--text-secondary);
+  font-size: 15px;
+}

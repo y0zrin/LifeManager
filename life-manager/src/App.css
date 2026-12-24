@@ -5995,6 +5995,56 @@ button:hover {
   background: var(--bg-secondary);
 }
 
+/* 作る欄の中の小さな部品（日程・リマインダーなど） */
+.form-add-todo {
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+
+.form-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.form-line--wrap {
+  flex-wrap: wrap;
+}
+
+.form-label {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}
+
+.form-tilde {
+  color: var(--text-faint);
+  font-size: var(--font-sm);
+}
+
+.form-hint {
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.form-check {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.form-date {
+  padding: 3px 6px;
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
 /* --- Gantt Tooltip --- */
 
 /* ガントは画面の高さ・幅いっぱいに広げる（切り替えの枠の中では flex: 1 が効かないため、高さを決める） */

@@ -685,10 +685,12 @@ html.phone .ph-li-main b {
 }
 
 html.phone .ph-clamp {
+  /* 文節の途中で折り返さない（対応していない端末では、ふつうの折り返し） */
+  word-break: auto-phrase;
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
 
 html.phone .ph-sub {
@@ -2402,4 +2404,104 @@ html.phone .m-sheet .jv-pick-row {
   padding: 0 6px;
   color: var(--text-primary);
   font-size: 15px;
+}
+
+/* --- ヒストリー（「あなた」と「チーム」に分ける） --- */
+
+html.phone .ph-top-h {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+html.phone .phone-page > .ph-top {
+  margin-bottom: 0;
+}
+
+/* チームの仕事の内訳 */
+html.phone .tw-cparts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+html.phone .tw-cparts b {
+  color: var(--text-primary);
+}
+
+/* 日ごとのまとまり */
+html.phone .ph-day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html.phone .ph-day + .ph-day {
+  margin-top: 12px;
+}
+
+html.phone .ph-day > h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 0 6px;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+html.phone .ph-day > h3 small {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+html.phone .ph-ev .avatar-sm {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+
+html.phone .ph-li-time {
+  flex: none;
+  padding-right: 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* 🆘 の流れ（助けを求めた・答えた・解決した）と、完了 */
+html.phone .ph-ev.t-help {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-red) 22%, transparent), transparent 70%);
+}
+
+html.phone .ph-ev.t-answer {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-yellow) 18%, transparent), transparent 70%);
+}
+
+html.phone .ph-ev.t-resolved,
+html.phone .ph-ev.t-done {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-green) 18%, transparent), transparent 70%);
+}
+
+html.phone .av-ms-slot {
+  margin: 6px 10px 6px 14px;
+}
+
+html.phone button.av-ms-body {
+  min-height: var(--phone-hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  opacity: 1;
+}
+
+html.phone .av-ms-kicker,
+html.phone .av-ms-sub,
+html.phone .av-ms .av-when {
+  font-size: 14px;
 }

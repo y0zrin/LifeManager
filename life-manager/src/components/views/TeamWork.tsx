@@ -15,6 +15,8 @@ interface TeamWorkProps {
   motion: boolean;
   /** 小さく出す（スマホのメニューのいちばん上。数と次の節目までの道だけ。#214） */
   compact?: boolean;
+  /** 小さく出す時に、コミット・終えたタスクなどの内訳も出す（スマホのヒストリー） */
+  parts?: boolean;
   /** 押したとき（スマホのメニューでは、ヒストリーを開く） */
   onOpen?: () => void;
 }
@@ -30,7 +32,7 @@ const md = (iso: string) => {
  * 開いたとき、前に見た数から今の数へ静かに数えあがり、「前に見たときから +12」を添える。次の節目までの細い道を、光る点が進む。
  * 節目に届いたときだけ、数字の上を光が 1 回すべり、「✦ 1,000 に届きました」と残す。人ごとの数は出さない（くらべない）
  */
-export function TeamWork({ owner, repo, team, motion, compact = false, onOpen }: TeamWorkProps) {
+export function TeamWork({ owner, repo, team, motion, compact = false, parts = false, onOpen }: TeamWorkProps) {
   const key = `${owner}/${repo}`;
   // 開いたときの「前に見た数」（+12 と、数えあがるはじまり）
   const [seen] = useState<TeamSeen | null>(() => loadTeamSeen(key));
@@ -138,6 +140,11 @@ export function TeamWork({ owner, repo, team, motion, compact = false, onOpen }:
         <span className="tw-bar">
           <i style={{ width: `${pct}%` }} />
         </span>
+        {parts && (
+          <span className="tw-cparts">
+            {TEAM_PARTS.map((p) => <span key={p.key}>{p.label} <b>{totals?.[p.key] === null ? "—" : fmt(totals?.[p.key] ?? 0)}</b></span>)}
+          </span>
+        )}
       </>
     );
     const cls = `tw tw--compact${reached && settled ? " reached" : ""}`;

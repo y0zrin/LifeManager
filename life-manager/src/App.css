@@ -6090,6 +6090,195 @@ button:hover {
   font-size: 12px;
 }
 
+/* 作る欄（PC。タスク・ルーチン。#606）: 左に書くこと、右に選ぶこと。狭いときは縦に並べる */
+.cf {
+  container-type: inline-size;
+}
+
+.cf-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  gap: 0 28px;
+}
+
+.cf-write {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cf-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cf-label > span {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  font-weight: 600;
+}
+
+.cf-body {
+  flex: 1;
+}
+
+.cf .input-full,
+.cf .textarea-full {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.cf .textarea-full {
+  flex: 1;
+  height: auto;
+  min-height: 150px;
+}
+
+.cf .form-add-todo {
+  align-self: flex-start;
+  margin: 0;
+}
+
+.cf-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.cf-row {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr);
+  align-items: center;
+  min-height: 40px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cf-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.cf-row > b {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  font-weight: 600;
+}
+
+.cf-val {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cf-val .select-sm {
+  min-width: 150px;
+  max-width: 100%;
+}
+
+.cf-val .form-date {
+  background: var(--bg-primary);
+}
+
+.cf .seg-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  color: var(--text-secondary);
+}
+
+.cf .seg-row button.on {
+  color: var(--text-primary);
+}
+
+.cf .cf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.cf .cf-chip.on {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+/* 曜日（1 字の札を 1 行に） */
+.cf-days {
+  display: flex;
+  gap: 5px;
+}
+
+.cf .cf-days .cf-chip {
+  justify-content: center;
+  min-width: 30px;
+  padding: 3px 5px;
+}
+
+.cf-more {
+  border-style: dashed;
+}
+
+.cf-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.cf-dot.new {
+  border: 1px dashed var(--text-muted);
+}
+
+.cf-x {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--font-md);
+  cursor: pointer;
+}
+
+.cf-foot {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-default);
+}
+
+@container (max-width: 800px) {
+  .cf-in {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 364px);
+    gap: 0 22px;
+  }
+
+  .cf-row {
+    grid-template-columns: 84px minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 620px) {
+  .cf-in {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px 0;
+  }
+
+  .cf-foot {
+    margin-top: 0;
+  }
+}
+
 /* --- Gantt Tooltip --- */
 
 /* ガントは画面の高さ・幅いっぱいに広げる（切り替えの枠の中では flex: 1 が効かないため、高さを決める） */

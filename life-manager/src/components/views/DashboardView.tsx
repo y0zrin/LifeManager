@@ -17,6 +17,7 @@ import { EstimatePicker, EstimateSumText, estimateTotalText, useEstimateUnit } f
 import { BulkBar, type BulkAction } from "../common/BulkBar";
 import { IssueIndexContext } from "../common/SubIssueMarks";
 import { TemplatePicker } from "../common/TemplatePicker";
+import { CreateForm, FieldRow, LabelRows, PickChip } from "../common/CreateForm";
 import { BUILTIN_TEMPLATES, newIssueLabels, type IssueTemplate } from "../../lib/issueTemplates";
 import { serializeGanttDates, withGanttDates } from "../../lib/ganttParser";
 import { localToday, plansFor, type TentativePlan } from "../../lib/ganttSchedule";
@@ -34,7 +35,7 @@ import {
 import { Avatar } from "../common/Avatar";
 import { groupHeading, inCategory, SECTION_PREFIX } from "../../lib/section";
 import { addedCategories } from "../../lib/labelCategory";
-import { tr, trx } from "../../lib/i18n";
+import { labelText, tr, trx } from "../../lib/i18n";
 import { isLoadError } from "../../lib/statusLine";
 import { followMeAssignees } from "../../lib/project";
 import { followAssignee, rememberAssignee, startAssignee } from "../../lib/assigneeMemory";
@@ -195,6 +196,7 @@ export function DashboardView({
   const [issueAssignees, setIssueAssignees] = useState<string[]>(currentUser ? [currentUser] : []);
   const [issueReminderDatetime, setIssueReminderDatetime] = useState("");
   const [issueReminderChannels, setIssueReminderChannels] = useState<string[]>(["os"]);
+  const [reminderOpen, setReminderOpen] = useState(false);
   const [issueGanttStart, setIssueGanttStart] = useState("");
   const [issueGanttEnd, setIssueGanttEnd] = useState("");
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -360,6 +362,7 @@ export function DashboardView({
     setIssueSelectedLabels(newIssueLabels());
     setIssueAssignees(currentUser ? [currentUser] : []);
     setIssueReminderDatetime("");
+    setReminderOpen(false);
     setIssueGanttStart("");
     setIssueGanttEnd("");
     setAppliedTemplate(null);
@@ -728,8 +731,8 @@ export function DashboardView({
     onQuit: quitPicking,
   };
 
-  // 作る欄の中身（PC は一覧の上、スマホは下から出るパネル）
-  const formBody = (
+  // 作る欄の中身。テンプレート・題・本文は、PC（一覧の上の欄）とスマホ（下から出るパネル）で同じ物を使う
+  const templateBox = (
     <>
       <TemplatePicker
         templates={templates}
@@ -737,14 +740,18 @@ export function DashboardView({
         onSelect={applyTemplate}
         onPlaceBuiltins={placeBuiltinTemplates}
         error={templateError}
+        compact={!phone}
       />
       {templateNote && <p className="issue-templates-note">{templateNote}</p>}
+    </>
+  );
+  const titleBox = (
       <div style={{ position: "relative" }}>
         <input value={issueTitle}
           onChange={(e) => { setIssueTitle(e.target.value); setShowSuggestions(true); }}
           onFocus={() => setShowSuggestions(true)}
           onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
-          placeholder={tr("タイトル")} className="input-full" />
+          placeholder={phone ? tr("タイトル") : undefined} aria-label={tr("タイトル")} className="input-full" />
         {showSuggestions && suggestions.length > 0 && (
           <div className="suggestion-dropdown">
             {suggestions.map((s) => (
@@ -760,10 +767,14 @@ export function DashboardView({
           </div>
         )}
       </div>
+  );
+  const bodyBox = (
       <textarea ref={bodyRef} value={issueBody} onChange={(e) => setIssueBody(e.target.value)}
-        placeholder={tr("本文（タスクリストは - [ ] で記述）")} className="textarea-full"
+        placeholder={phone ? tr("本文（タスクリストは - [ ] で記述）") : undefined} aria-label={tr("本文")} className="textarea-full"
         // テンプレートの本文が見えるよう、選んだら高くする
         style={appliedTemplate ? { height: "180px" } : undefined} />
+  );
+  const todoButton = (
       <button type="button" className="btn-sm form-add-todo"
         onClick={() => {
           const ta = bodyRef.current;
@@ -780,11 +791,18 @@ export function DashboardView({
             ta.setSelectionRange(cursor, cursor);
           });
         }}>{tr("+ タスク項目")}</button>
+  );
+  const formBody = (
+    <>
+      {templateBox}
+      {titleBox}
+      {bodyBox}
+      {todoButton}
       <div className="label-selector">
         {issueSelectedLabels.filter((name) => !labels.some((l) => l.name === name)).map((name) => (
           <span key={name} className="label-chip active label-chip--new" title={tr("まだリポジトリにないラベルです（作るときに GitHub が作ります）")}
             onClick={() => setIssueSelectedLabels(issueSelectedLabels.filter((n) => n !== name))}>
-            {name}
+            {labelText(name)}
           </span>
         ))}
         {labels.filter((l) => !l.name.startsWith(ESTIMATE_PREFIX)).map((l) => {
@@ -802,7 +820,7 @@ export function DashboardView({
                 backgroundColor: `#${l.color}`,
               }}
             >
-              {l.name}
+              {labelText(l.name)}
             </span>
           );
         })}
@@ -1017,8 +1035,68 @@ export function DashboardView({
       )}
       {showIssueForm && !phone && (
         <div className="form-card">
-          {formBody}
-          <button onClick={handleIssueCreate} className="btn-primary">{tr("作成")}</button>
+          <CreateForm
+            write={
+              <>
+                {templateBox}
+                <div className="cf-label"><span>{tr("タイトル")}</span>{titleBox}</div>
+                <div className="cf-label cf-body"><span>{tr("本文")}</span>{bodyBox}</div>
+                {todoButton}
+              </>
+            }
+            pick={
+              <>
+                <LabelRows available={labels} value={issueSelectedLabels} onChange={setIssueSelectedLabels} />
+                {collaborators.length > 0 && (
+                  <FieldRow name={tr("担当")}>
+                    {collaborators.map((c) => {
+                      const on = issueAssignees.includes(c.login);
+                      return (
+                        <PickChip key={c.login} on={on} onClick={() => setIssueAssignees(on ? issueAssignees.filter((a) => a !== c.login) : [...issueAssignees, c.login])}>
+                          <Avatar login={c.login} url={c.avatar_url} className="avatar-sm" />{nick(c.login)}
+                        </PickChip>
+                      );
+                    })}
+                  </FieldRow>
+                )}
+                {milestones.length > 0 && (
+                  <FieldRow name={tr("マイルストーン")}>
+                    <select value={issueMilestone || ""} aria-label={tr("マイルストーン")} onChange={(e) => setIssueMilestone(e.target.value ? parseInt(e.target.value) : undefined)} className="select-sm">
+                      <option value="">{tr("なし")}</option>
+                      {milestones.map((m) => <option key={m.number} value={m.number}>{m.title}</option>)}
+                    </select>
+                  </FieldRow>
+                )}
+                <FieldRow name={tr("日程")}>
+                  <input type="date" value={issueGanttStart} aria-label={tr("開始日")} onChange={(e) => setIssueGanttStart(e.target.value)} className="form-date" />
+                  <span className="form-tilde">〜</span>
+                  <input type="date" value={issueGanttEnd} aria-label={tr("終了日")} onChange={(e) => setIssueGanttEnd(e.target.value)} className="form-date" />
+                </FieldRow>
+                <FieldRow name={tr("リマインダー")}>
+                  {reminderOpen ? (
+                    <>
+                      <input type="datetime-local" value={issueReminderDatetime} aria-label={tr("リマインダー")} autoFocus onChange={(e) => setIssueReminderDatetime(e.target.value)} className="form-date" />
+                      {(["os", "discord"] as const).map((c) => (
+                        <PickChip key={c} on={issueReminderChannels.includes(c)}
+                          onClick={() => setIssueReminderChannels(issueReminderChannels.includes(c) ? issueReminderChannels.filter((x) => x !== c) : [...issueReminderChannels, c])}>
+                          {c === "os" ? "OS" : "Discord"}
+                        </PickChip>
+                      ))}
+                      <button type="button" className="cf-x" aria-label={tr("リマインダーをやめる")} title={tr("リマインダーをやめる")} onClick={() => { setIssueReminderDatetime(""); setReminderOpen(false); }}>×</button>
+                    </>
+                  ) : (
+                    <button type="button" className="nc-chip cf-more" onClick={() => setReminderOpen(true)}>{tr("+ 追加")}</button>
+                  )}
+                </FieldRow>
+              </>
+            }
+            foot={
+              <>
+                <button type="button" className="btn-sm" onClick={() => setShowIssueForm(false)}>{tr("やめる")}</button>
+                <button type="button" className="btn-primary" disabled={!issueTitle.trim()} onClick={handleIssueCreate}>{tr("作成")}</button>
+              </>
+            }
+          />
         </div>
       )}
 

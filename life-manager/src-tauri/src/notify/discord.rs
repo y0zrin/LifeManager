@@ -453,7 +453,12 @@ pub fn send_card(app: &Host, owner: &str, repo: &str, notice: &NoticeCard, numbe
     discord().enqueue(app, owner, repo, url, Body::Card(Card::new(notice, number, link)));
 }
 
-/// 文だけの通知を送る（決まった時刻の通知・リマインダー・前のバージョンで送信待ちに残った物）
+/// カードを今すぐ送って、届いたかを返す
+pub async fn send_card_now(url: &str, notice: &NoticeCard, repo: &str) -> Result<(), String> {
+    return try_now(url, &card::payload(&[&Card::new(notice, 0, None)], repo), Duration::from_secs(20)).await.map_err(|e| e.to_string());
+}
+
+/// 文だけの通知を送る（前のバージョンで送信待ちに残った物）
 pub fn send_text(app: &Host, owner: &str, repo: &str, text: &str) {
     let Some(url) = load_webhook_url_for_project(owner, repo) else { return };
     discord().enqueue(app, owner, repo, url, Body::Text(text.to_string()));

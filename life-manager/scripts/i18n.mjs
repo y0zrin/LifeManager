@@ -165,7 +165,7 @@ if (fs.existsSync(EXTRA)) {
 // 除くもの: テスト・コメント・eprintln!/println!・GitHub やチームに送る文（日誌・ルーチン・Discord）・ローカルのプロジェクトの記録の題・ラベルの定義と見積もりの単位・
 // コマンド（lifemanager。#308）の文（ターミナルに出し、画面には届かない。日本語のまま）
 const RUST_SKIP = new Set([
-  "src-tauri/src/journal/generator.rs", "src-tauri/src/scheduler/routine.rs", "src-tauri/src/notify/card.rs", "src-tauri/src/notify/share_file.rs", "src-tauri/src/git/scenario_tests.rs", "src-tauri/src/local/record.rs",
+  "src-tauri/src/journal/generator.rs", "src-tauri/src/scheduler/routine.rs", "src-tauri/src/notify/card.rs", "src-tauri/src/notify/share_file.rs", "src-tauri/src/notify/timed.rs", "src-tauri/src/git/scenario_tests.rs", "src-tauri/src/local/record.rs",
   "src-tauri/src/marks.rs", "src-tauri/src/journal/notes.rs",
 ]);
 function stripRust(src) {

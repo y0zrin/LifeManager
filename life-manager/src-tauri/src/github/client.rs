@@ -1037,6 +1037,19 @@ impl GitHubClient {
         return self.post(&url, &payload).await;
     }
 
+    /// 参照を作る。同じ名前があると失敗するので、成功と失敗のどちらも、番号と中身を返す（#590）
+    pub async fn create_ref(&self, owner: &str, repo: &str, reference: &str, sha: &str) -> Result<(u16, String), String> {
+        let url = format!("{}/repos/{}/{}/git/refs", BASE_URL, owner, repo);
+        let response = self.send(self.http.post(&url).json(&serde_json::json!({ "ref": reference, "sha": sha }))).await?;
+        let status = response.status().as_u16();
+        return Ok((status, response.text().await.map_err(network_error)?));
+    }
+
+    /// 参照を消す（名前は refs/ から書く）
+    pub async fn delete_ref(&self, owner: &str, repo: &str, reference: &str) -> Result<String, String> {
+        return self.delete(&format!("{}/repos/{}/{}/git/{}", BASE_URL, owner, repo, encode_ref(reference))).await;
+    }
+
     /// GitHub にこのブランチがあるか
     pub async fn branch_exists(&self, owner: &str, repo: &str, branch: &str) -> Result<bool, String> {
         let (status, _, body) = self.get_raw(&format!("/repos/{}/{}/branches/{}", owner, repo, encode_ref(branch))).await?;

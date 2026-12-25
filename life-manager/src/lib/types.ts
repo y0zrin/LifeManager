@@ -225,7 +225,10 @@ export interface NotificationSchedule {
   schedule: RoutineSchedule;
   type: string; // "today_tasks" | "overdue" | "summary" | "custom"
   message?: string;
+  /** 送る先（"os" | "discord"）。空ならオフ */
   channels: string[];
+  /** オフにしている間の、元の送り先 */
+  paused?: string[];
 }
 
 export interface Reminder {

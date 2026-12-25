@@ -5,8 +5,8 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { plainParts, type Part, type Todo } from "./activity";
 import { countOf } from "./count";
 import { helpSummary } from "./help";
-import { tr, weekdayShort } from "./i18n";
-import { nickMentions } from "./nickname";
+import { joinNames, tr, weekdayShort } from "./i18n";
+import { nick, nickMentions } from "./nickname";
 
 export type NoticeKind =
   | "help" | "helped" | "assigned" | "review" | "mention" | "comment" | "changes" | "approved" | "checks" | "due" | "run" | "milestone" | "summary";
@@ -33,6 +33,45 @@ export interface Notice {
   /** どのリポジトリの知らせか（owner/repo） */
   repo: string;
   target?: NoticeTarget;
+  /** 操作した人の GitHub のユーザー名と、その画像（#591。前のバージョンのりれきにはない） */
+  who?: string;
+  avatar?: string;
+  /** どのタスク・プルリクか（「#12 敵の AI を作る」。題に入っている通知にはない） */
+  ref?: string;
+}
+
+/** 通知から開いた時に、初めにすること（書く欄に移る・変更されたファイルを出す）。to は、返事の相手 */
+export interface StartWith {
+  number: number;
+  what: "reply" | "review";
+  to?: string;
+}
+
+/** 通知のボタンで移る先: 🆘 とコメントは書く欄、レビューは変更されたファイル。ほかは null（「開く」だけ） */
+export function noticeAction(n: Notice): string | null {
+  if (n.target?.kind !== "issue" && n.target?.kind !== "pull") return null;
+  if (n.kind === "help") return tr("答える");
+  if (n.kind === "comment" || n.kind === "mention") return tr("返事を書く");
+  return n.kind === "review" ? tr("レビューする") : null;
+}
+
+/** 1 時間後にもう一度出せる通知か（まとめ・達成・ためしの通知は出さない） */
+export const canComeLater = (n: Notice) => !!n.target && n.target.kind !== "view";
+
+/** 人のいる通知の、短い題（どのタスクかは、次の行に出す） */
+function headline(key: string, name: string): string | null {
+  switch (key.split(":")[0]) {
+    case "help": return tr("{name} が助けを求めています", { name });
+    case "helped": return tr("{name} が 🆘 を解決にしました", { name });
+    case "handover": return tr("{name} があなたに引き継ぎました", { name });
+    case "assigned": return tr("{name} があなたを担当にしました", { name });
+    case "mention": return tr("{name} があなたの名前を出しました", { name });
+    case "comment": return tr("{name} がコメントしました", { name });
+    case "review": return tr("{name} のプルリクのレビューを頼まれています", { name });
+    case "changes": return tr("{name} が修正を頼んでいます", { name });
+    case "approved": return tr("{name} が承認しました", { name });
+    default: return null;
+  }
 }
 
 /** 種類ごとの色（通知の窓・りれきの左の線） */
@@ -199,8 +238,8 @@ export function planNotices(todos: Todo[], stored: string[], pullsSettled: boole
   return { fresh, store: changed ? [...known, ...seen] : null };
 }
 
-/** 「あなたがすること」の 1 つを、知らせに */
-export function noticeFromTodo(todo: Todo, repo: string): Notice {
+/** 「あなたがすること」の 1 つを、知らせに。avatarOf は、その人の画像の URL */
+export function noticeFromTodo(todo: Todo, repo: string, avatarOf?: (login: string) => string | undefined): Notice {
   const kind = kindOfTodo(todo.key);
   const raw = todo.detail ?? "";
   const detail = raw.replace(/<!--[\s\S]*?-->/g, "").trim();
@@ -209,20 +248,47 @@ export function noticeFromTodo(todo: Todo, repo: string): Notice {
     ? helpSummary(raw)
     : detail.split("\n").map((l) => l.replace(/^(\s*@[\w-]+[\s,、]*)+/, "").trim()).find(Boolean)?.slice(0, 120);
   const shown = body && nickMentions(body);
+  const title = todo.who?.length ? headline(todo.key, joinNames(todo.who.map(nick))) : null;
+  const ref = todo.parts.find((part) => typeof part !== "string" && (part.kind === "issue" || part.kind === "pull"));
   return {
     id: newNoticeId(),
     key: noticeKeyOf(todo.key),
     kind,
     icon: todo.icon,
     tone: todo.tone,
-    title: partsText(todo.parts),
+    title: title ?? partsText(todo.parts),
     body: shown || undefined,
     // 🆘 は、りれきで整えて出すので、印も含めてそのまま
     detail: kind === "help" ? raw : detail || undefined,
     at: new Date().toISOString(),
     repo,
     target: todo.target,
+    ...(title && todo.who ? { who: todo.who[0], avatar: avatarOf?.(todo.who[0]) } : {}),
+    ...(ref ? { ref: partsText([ref]) } : {}),
   };
+}
+
+/** りれきの 1 行（同じ日の、同じタスク・プルリクの通知。新しい順） */
+export interface NoticeGroup {
+  key: string;
+  items: Notice[];
+}
+
+/** 同じタスク・プルリクの通知をまとめる（いちばん新しい通知の場所に置く） */
+export function groupNotices(items: Notice[]): NoticeGroup[] {
+  const groups = new Map<string, Notice[]>();
+  for (const n of items) {
+    const t = n.target;
+    const key = t && (t.kind === "issue" || t.kind === "pull") ? `${t.kind}:${t.number}` : n.id;
+    groups.set(key, [...(groups.get(key) ?? []), n]);
+  }
+  return [...groups].map(([key, list]) => ({ key, items: list }));
+}
+
+/** 通知を 1 行で（「けん: 索敵の範囲は 5m でどうですか？」。書いた文がなければ題） */
+export function noticeLine(n: Notice): string {
+  const first = n.body?.split("\n")[0];
+  return n.who && first ? tr("{name}: {text}", { name: nick(n.who), text: first }) : n.title;
 }
 
 /**

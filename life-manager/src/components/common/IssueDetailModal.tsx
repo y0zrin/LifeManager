@@ -30,6 +30,7 @@ import { MentionTextarea } from "./MentionTextarea";
 import { CommentActions } from "./CommentActions";
 import { CommentEditor, useCommentEdit } from "./CommentEditor";
 import { canEditComment } from "../../lib/comments";
+import type { StartWith } from "../../lib/notices";
 import { withMention } from "../../lib/mention";
 import { dropLocalComment, pruneLocalComments, putLocalComment, useLocalComments } from "../../lib/sending";
 import { isMobile, keyHint } from "../../lib/platform";
@@ -97,9 +98,12 @@ interface IssueDetailModalProps {
   onPromote: (issueNumber: number) => void;
   /** 外でコメントを足したとき（🆘 を送ったなど）に増える。変わったらコメントを読み直す */
   commentsVersion?: number;
+  /** 通知の「返事を書く」「答える」から開いた時: 書く欄に移る（移ったら onStarted） */
+  start?: StartWith | null;
+  onStarted?: () => void;
 }
 
-export function IssueDetailModal({ inline = false, issue, onClose, listComments, createComment, updateComment, availableLabels, milestones, collaborators, updateIssue, onCloseIssue, onReopenIssue, onToggleTodo, reminders, onAddReminder, onRemoveReminder, allIssues = [], onOpenIssue, subIssueApi, listTimeline, onShowCommit, onSetEstimate, artifacts, me = "", onAskHelp, columns, onStatusChange, onPromote, commentsVersion = 0 }: IssueDetailModalProps) {
+export function IssueDetailModal({ inline = false, issue, onClose, listComments, createComment, updateComment, availableLabels, milestones, collaborators, updateIssue, onCloseIssue, onReopenIssue, onToggleTodo, reminders, onAddReminder, onRemoveReminder, allIssues = [], onOpenIssue, subIssueApi, listTimeline, onShowCommit, onSetEstimate, artifacts, me = "", onAskHelp, columns, onStatusChange, onPromote, commentsVersion = 0, start, onStarted }: IssueDetailModalProps) {
   const estimate = estimateOf(issue);
   // スマホの画面（1.1.1）。重ねて出すと、画面いっぱいになる
   const phone = usePhone() && !inline;
@@ -264,8 +268,8 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
 
   // コメントへの返事（書く欄に相手の @ を入れて移る。自分のコメントなら @ は入れない）と、🆘 の「解決した」（助けを求めた人と、呼ばれた人に知らせる）
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  function reply(c: GitHubComment) {
-    const who = c.user?.login;
+  const reply = (c: GitHubComment) => replyTo(c.user?.login);
+  function replyTo(who: string | undefined) {
     if (who && who.toLowerCase() !== me.toLowerCase()) setNewComment((cur) => withMention(cur, who));
     if (phone) setSheet("comment");
     requestAnimationFrame(() => {
@@ -276,6 +280,13 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
       ta.scrollIntoView({ block: "nearest" });
     });
   }
+  useEffect(() => {
+    if (!start) return;
+    setTab("history");
+    replyTo(start.to);
+    onStarted?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start]);
   // 自分のコメントの編集（#567）。書きかけの新しいコメントとは別に持つ
   const commentEdit = useCommentEdit(async (id, body, base) => {
     const saved = await updateComment(issue.number, id, body, base);

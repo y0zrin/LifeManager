@@ -318,6 +318,8 @@ export interface Todo {
   target: { kind: "pull" | "issue"; number: number } | { kind: "run"; runId: number };
   /** 並べる順（小さいほど上） */
   order: number;
+  /** 操作した人（通知の顔に使う。期限・チェックの失敗など、人のいない物にはない） */
+  who?: string[];
 }
 
 const MENTION_DAYS = 14;
@@ -367,7 +369,7 @@ export function buildTodos(o: {
 
   for (const p of o.pulls ?? []) {
     if (!same(p.user, me) && p.requested_reviewers.some((r) => same(r, me))) {
-      out.push({ key: `review:${p.number}:${p.updated_at}`, icon: "👀", tone: "", parts: sentence("{ref} のレビューを頼まれています", { ref: pr(p) }), at: p.updated_at, target: { kind: "pull", number: p.number }, order: 2 });
+      out.push({ key: `review:${p.number}:${p.updated_at}`, icon: "👀", tone: "", parts: sentence("{ref} のレビューを頼まれています", { ref: pr(p) }), at: p.updated_at, target: { kind: "pull", number: p.number }, order: 2, who: [p.user] });
     }
     if (!same(p.user, me)) continue;
     const ck = o.checks[p.head_sha];
@@ -376,9 +378,9 @@ export function buildTodos(o: {
     }
     const v = o.verdicts[String(p.number)];
     if (v && v.changes_requested.length > 0) {
-      out.push({ key: `changes:${p.number}:${p.updated_at}`, icon: "✏️", tone: "warn", parts: sentence("{ref} で修正を頼まれています（{who}）", { ref: pr(p), who: people(...v.changes_requested) }), at: p.updated_at, target: { kind: "pull", number: p.number }, order: 1 });
+      out.push({ key: `changes:${p.number}:${p.updated_at}`, icon: "✏️", tone: "warn", parts: sentence("{ref} で修正を頼まれています（{who}）", { ref: pr(p), who: people(...v.changes_requested) }), at: p.updated_at, target: { kind: "pull", number: p.number }, order: 1, who: v.changes_requested });
     } else if (v && v.approved.length > 0 && !p.draft && !(ck && ck.failure > 0)) {
-      out.push({ key: `approved:${p.number}:${p.updated_at}`, icon: "✔", tone: "ok", parts: sentence("{ref} が承認されました（{who}）。マージできます", { ref: pr(p), who: people(...v.approved) }), at: p.updated_at, target: { kind: "pull", number: p.number }, order: 4 });
+      out.push({ key: `approved:${p.number}:${p.updated_at}`, icon: "✔", tone: "ok", parts: sentence("{ref} が承認されました（{who}）。マージできます", { ref: pr(p), who: people(...v.approved) }), at: p.updated_at, target: { kind: "pull", number: p.number }, order: 4, who: v.approved });
     }
   }
 
@@ -433,18 +435,18 @@ export function buildTodos(o: {
       // 助けを求める（🆘）と、その解決（✅）は、名前を呼ばれたとは別に、目立つように。あとで解決になった 🆘 は出さない
       if (e.body.includes(HELP_MARK)) {
         if ((doneAt.get(e.number) ?? "") > e.at) continue;
-        out.push({ key: `help:${e.id}`, icon: "🆘", tone: "ng", parts: sentence("{actor} が助けを求めています ・ {ref}", { actor: actorPart(e.actor), ref }), detail: e.body, at: e.at, target, order: -1 });
+        out.push({ key: `help:${e.id}`, icon: "🆘", tone: "ng", parts: sentence("{actor} が助けを求めています ・ {ref}", { actor: actorPart(e.actor), ref }), detail: e.body, at: e.at, target, order: -1, who: [e.actor] });
       } else if (e.body.includes(HELP_DONE_MARK)) {
-        out.push({ key: `helped:${e.id}`, icon: "✅", tone: "ok", parts: sentence("{actor} が 🆘 を解決にしました ・ {ref}", { actor: actorPart(e.actor), ref }), detail: e.body, at: e.at, target, order: 6 });
+        out.push({ key: `helped:${e.id}`, icon: "✅", tone: "ok", parts: sentence("{actor} が 🆘 を解決にしました ・ {ref}", { actor: actorPart(e.actor), ref }), detail: e.body, at: e.at, target, order: 6, who: [e.actor] });
       } else if (handOver(e)) {
         const rest = e.body.trim().slice(handOver(e)![0].length).trim();
-        out.push({ key: `handover:${e.id}`, icon: "🤝", tone: "", parts: sentence("{actor} が {ref} をあなたに引き継ぎました", { actor: actorPart(e.actor), ref }), detail: rest || undefined, at: e.at, target, order: 6 });
+        out.push({ key: `handover:${e.id}`, icon: "🤝", tone: "", parts: sentence("{actor} が {ref} をあなたに引き継ぎました", { actor: actorPart(e.actor), ref }), detail: rest || undefined, at: e.at, target, order: 6, who: [e.actor] });
       } else {
-        out.push({ key: `mention:${e.id}`, icon: "💬", tone: "", parts: sentence("{actor} が {ref} であなたの名前を出しました", { actor: actorPart(e.actor), ref }), detail: e.body, at: e.at, target, order: 6 });
+        out.push({ key: `mention:${e.id}`, icon: "💬", tone: "", parts: sentence("{actor} が {ref} であなたの名前を出しました", { actor: actorPart(e.actor), ref }), detail: e.body, at: e.at, target, order: 6, who: [e.actor] });
       }
     }
     if (e.type === "IssuesEvent" && e.action === "assigned" && same(e.assignee, me) && !handedBy.has(`${e.number}:${e.actor}`)) {
-      out.push({ key: `assigned:${e.id}`, icon: "👤", tone: "", parts: sentence("{actor} が {ref} の担当をあなたにしました", { actor: actorPart(e.actor), ref }), at: e.at, target, order: 7 });
+      out.push({ key: `assigned:${e.id}`, icon: "👤", tone: "", parts: sentence("{actor} が {ref} の担当をあなたにしました", { actor: actorPart(e.actor), ref }), at: e.at, target, order: 7, who: [e.actor] });
     }
   }
 
@@ -475,7 +477,7 @@ export function buildTodos(o: {
     const parts = pull
       ? sentence("{actor} が、あなたのプルリク {ref} にコメントしました", { actor: actorPart(e.actor), ref })
       : sentence("{actor} が、担当の {ref} にコメントしました", { actor: actorPart(e.actor), ref });
-    out.push({ key: `comment:${e.id}`, icon: "💬", tone: "", parts, detail: e.body || undefined, at: e.at, target: { kind, number: n }, order: 6 });
+    out.push({ key: `comment:${e.id}`, icon: "💬", tone: "", parts, detail: e.body || undefined, at: e.at, target: { kind, number: n }, order: 6, who: [e.actor] });
   }
 
   return out.sort((a, b) => a.order - b.order || (b.at ?? "").localeCompare(a.at ?? ""));

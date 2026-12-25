@@ -18,6 +18,7 @@ import { withTransition } from "../../lib/motion";
 import { PULL_PERMISSIONS, commitsChecks, isPermissionError, type CheckSummary } from "../../lib/actions";
 import { PermissionPrompt } from "../actions/PermissionPrompt";
 import { PullDetail } from "../pulls/PullDetail";
+import type { StartWith } from "../../lib/notices";
 import { CreatePullDialog } from "../pulls/CreatePullDialog";
 import { tr, trx, listSep } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
@@ -62,11 +63,14 @@ interface PullsViewProps {
   localBranch: string | null;
   /** Actions のその実行を開く（チェックの「ログを見る」） */
   onOpenRun: (runId: number, jobId?: number | null) => void;
+  /** 通知のボタンから開いた時に、初めにすること（PullDetail が使う） */
+  start?: StartWith | null;
+  onStarted?: () => void;
 }
 
 /** プルリク: 左に一覧（開いている・マージ済み・閉じた）、右に詳細 */
 export function PullsView(props: PullsViewProps) {
-  const { owner, repo, currentUser, collaborators, issues, closedIssues, onOpenIssue, selected, onSelect, createRequest, onCreateRequestHandled, onMerged, onPullCreatedForIssue, onFixLocally, localBranch, onOpenRun } = props;
+  const { owner, repo, currentUser, collaborators, issues, closedIssues, onOpenIssue, selected, onSelect, createRequest, onCreateRequestHandled, onMerged, onPullCreatedForIssue, onFixLocally, localBranch, onOpenRun, start, onStarted } = props;
   const [pulls, setPulls] = useState<PullSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -280,6 +284,8 @@ export function PullsView(props: PullsViewProps) {
             onMerged={onMerged}
             onFixLocally={onFixLocally}
             onOpenRun={onOpenRun}
+            start={start}
+            onStarted={onStarted}
           />
         ) : !isMobile ? null : (
           <div className="pulls-intro">

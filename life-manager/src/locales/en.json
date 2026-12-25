@@ -4069,5 +4069,6 @@
  "修正と承認": "Changes and approvals",
  "決まった時刻の通知": "Scheduled notifications",
  "👥 チームで共有": "👥 Shared with the team",
- "💻 この PC だけ": "💻 This PC only"
+ "💻 この PC だけ": "💻 This PC only",
+ "⚠️ イベントの設定を読めませんでした: {why}": "⚠️ Couldn't read the event settings: {why}"
 }

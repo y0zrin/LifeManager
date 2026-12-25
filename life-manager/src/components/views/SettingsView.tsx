@@ -28,6 +28,7 @@ import { useRepoAdmin } from "../../hooks/useRepoAdmin";
 import { MobileSheet, SheetOption } from "../common/MobileSheet";
 import { PhoneBar, PhoneBtn, PhoneRow } from "../phone/PhoneBar";
 import type { MilestoneBar } from "../../lib/milestoneStage";
+import type { EventConfigRead } from "../../lib/noticeLevels";
 import { tr, trx } from "../../lib/i18n";
 import { LanguageSelect } from "../common/LanguageSelect";
 import { plainText, slotText } from "../../lib/splitNote";
@@ -67,6 +68,7 @@ interface SettingsViewProps {
   /** 作業フォルダを決めるところ（作業をする）を開く */
   onOpenWork: () => void;
   eventNotifConfig: EventNotificationConfig | null;
+  eventNotifRead: EventConfigRead;
   onSaveEventNotifConfig: (config: EventNotificationConfig) => Promise<void>;
   /** GitHub にログインしている人 */
   login: string;
@@ -171,7 +173,7 @@ function ChoiceText({ t }: { t: string }) {
 }
 const choiceTip = (t: string) => (LEAN ? slotText(t, 1) ?? undefined : undefined);
 
-export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabels, onSaveNickname, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
+export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabels, onSaveNickname, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, eventNotifRead, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
   const local = isLocalProject(owner);
   const name = projectName(owner, repo);
   const panes = local ? LOCAL_PANES : PANES;
@@ -419,7 +421,7 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
 
       {/* 自分への通知（PC だけ。#588） */}
       {!isMobile && <MyNotices settings={displaySettings} onChange={onChangeDisplaySettings} onTest={onTestNotice} />}
-      <DiscordCard key={`${owner}/${repo}`} owner={owner} repo={repo} local={local} config={eventNotifConfig} onSaveConfig={onSaveEventNotifConfig}
+      <DiscordCard key={`${owner}/${repo}`} owner={owner} repo={repo} local={local} config={eventNotifConfig} configRead={eventNotifRead} onSaveConfig={onSaveEventNotifConfig}
         onSetWebhook={onSetDiscordWebhook} onLoadWebhook={onLoadDiscordWebhook} onTestWebhook={onTestDiscordWebhook} />
       <TimedNotices schedules={notificationSchedules} local={local} onSave={onSaveNotificationSchedules} />
 

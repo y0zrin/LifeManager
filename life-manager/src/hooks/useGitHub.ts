@@ -178,7 +178,7 @@ export function useGitHub() {
     // 見積もり
     estimateUnit: settings.estimateUnit, saveEstimateUnit: settings.saveEstimateUnit, setEstimate: issueOps.setEstimate, ensureEstimateLabel: issueOps.ensureEstimateLabel,
     // イベント通知
-    eventNotifConfig: settings.eventNotifConfig, saveEventNotifConfig: settings.saveEventNotifConfig, loadEventNotifConfig,
+    eventNotifConfig: settings.eventNotifConfig, eventNotifRead: settings.eventNotifRead, saveEventNotifConfig: settings.saveEventNotifConfig, loadEventNotifConfig,
     // サブイシュー（親子）・変更の履歴
     listSubIssues: issueOps.listSubIssues, addSubIssue: issueOps.addSubIssue, createSubIssue: issueOps.createSubIssue,
     removeSubIssue: issueOps.removeSubIssue, listTimeline: issueOps.listTimeline, listTimelineAt: issueOps.listTimelineAt,

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { tr, translateMessage } from "../../lib/i18n";
 import { invoke } from "../../lib/invoke";
 import { dayHead, hhmm } from "../../lib/notices";
+import type { EventConfigRead } from "../../lib/noticeLevels";
 import type { EventNotificationConfig } from "../../lib/types";
 import { EventLevels } from "./EventLevels";
 import { NoticeCard } from "./NoticeCard";
@@ -22,6 +23,7 @@ interface DiscordCardProps {
   repo: string;
   local: boolean;
   config: EventNotificationConfig | null;
+  configRead: EventConfigRead;
   onSaveConfig: (config: EventNotificationConfig) => Promise<void>;
   /** 空なら解除 */
   onSetWebhook: (url: string) => Promise<void>;
@@ -29,7 +31,7 @@ interface DiscordCardProps {
   onTestWebhook: (url: string) => Promise<void>;
 }
 
-export function DiscordCard({ owner, repo, local, config, onSaveConfig, onSetWebhook, onLoadWebhook, onTestWebhook }: DiscordCardProps) {
+export function DiscordCard({ owner, repo, local, config, configRead, onSaveConfig, onSetWebhook, onLoadWebhook, onTestWebhook }: DiscordCardProps) {
   // null = まだ読んでいない
   const [url, setUrl] = useState<string | null>(null);
   const [input, setInput] = useState<string | null>(null);
@@ -129,7 +131,7 @@ export function DiscordCard({ owner, repo, local, config, onSaveConfig, onSetWeb
           </span>
         </div>
       )}
-      {url && <EventLevels config={config} local={local} onSave={onSaveConfig} />}
+      {url && <EventLevels config={config} read={configRead} local={local} onSave={onSaveConfig} />}
     </NoticeCard>
   );
 }

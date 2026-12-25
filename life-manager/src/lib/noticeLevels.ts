@@ -5,6 +5,9 @@ import type { EventNotificationConfig, EventType } from "./types";
 export type NoticeLevel = "off" | "on" | "everyone";
 export const NOTICE_LEVELS: NoticeLevel[] = ["off", "on", "everyone"];
 
+/** 設定を読めたか（読めていない間は変えられない） */
+export type EventConfigRead = "loading" | "ok" | { error: string };
+
 /** 設定していないイベントの既定。前のバージョンで保存した設定にない、新しいイベントにも使う */
 const DEFAULT_LEVELS: Record<EventType, NoticeLevel> = {
   issue_created: "on",

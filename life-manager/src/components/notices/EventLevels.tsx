@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePhone } from "../../hooks/usePhone";
 import { tr } from "../../lib/i18n";
-import { levelOf, NOTICE_LEVELS, TASK_EVENTS, TEAM_EVENTS, withLevel, type NoticeLevel } from "../../lib/noticeLevels";
+import { levelOf, NOTICE_LEVELS, TASK_EVENTS, TEAM_EVENTS, withLevel, type EventConfigRead, type NoticeLevel } from "../../lib/noticeLevels";
 import { EVENT_TYPE_LABELS, type EventNotificationConfig, type EventType } from "../../lib/types";
 import { MobileSheet, SheetOption } from "../common/MobileSheet";
 
@@ -17,12 +17,13 @@ const SAVE_AFTER = 1200;
 
 interface EventLevelsProps {
   config: EventNotificationConfig | null;
+  read: EventConfigRead;
   /** ローカルのプロジェクト（プルリク・リリースなどがない） */
   local?: boolean;
   onSave: (config: EventNotificationConfig) => Promise<void>;
 }
 
-export function EventLevels({ config, local, onSave }: EventLevelsProps) {
+export function EventLevels({ config, read, local, onSave }: EventLevelsProps) {
   const phone = usePhone();
   const [draft, setDraft] = useState<EventNotificationConfig | null>(null);
   const [picking, setPicking] = useState<EventType | null>(null);
@@ -52,6 +53,10 @@ export function EventLevels({ config, local, onSave }: EventLevelsProps) {
     [tr("タスク"), TASK_EVENTS],
     [tr("チーム"), local ? TEAM_EVENTS.filter((e) => e === "milestone_cleared") : TEAM_EVENTS],
   ];
+
+  // 読めていないのに既定の値を出すと、今の設定に見えるので、出さない
+  if (read === "loading") return <p className="ev-wait">{tr("読み込んでいます…")}</p>;
+  if (read !== "ok") return <p className="ev-wait">{tr("⚠️ イベントの設定を読めませんでした: {why}", { why: read.error })}</p>;
 
   if (phone) {
     return (

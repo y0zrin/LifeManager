@@ -2,6 +2,7 @@
 // タブの中は、名前の頭を外した札を折り返して並べる（1 個 1 行の縦長にしない）。
 // 「＋」で、その区分のラベルを作る（頭はアプリが付ける）。札を押すと、札の下で直す・消す。
 // いちばん右の「＋ 区分」で、区分の名前とはじめのラベルを入れて、区分を足す（#282。区分はラベルの頭から読む）
+import { labelInk } from "../../lib/labelInk";
 import { useMemo, useState, type KeyboardEvent } from "react";
 import type { GitHubLabel } from "../../lib/types";
 import { labelCategories, prefixOf, validateCategoryName, type LabelCategory } from "../../lib/labelCategory";
@@ -20,8 +21,7 @@ function loadTab(): string {
   }
 }
 
-/** 札の字の色（LabelBadge と同じ: 色の値が 0x7fffff より大きければ黒） */
-const inkOf = (color: string) => (parseInt(color, 16) > 0x7fffff ? "#000" : "#fff");
+
 
 type Form = { mode: "new" } | { mode: "edit"; label: GitHubLabel; confirmDelete: boolean } | { mode: "category" };
 
@@ -180,7 +180,7 @@ export function LabelSettings({ labels, canEdit, onCreate, onUpdate, onDelete, o
         <>
         <div className="ls-chips">
           {current.labels.map((l) => {
-            const look = { style: { background: `#${l.color}`, color: inkOf(l.color) }, title: l.description || undefined };
+            const look = { style: { background: `#${l.color}`, color: labelInk(l.color) }, title: l.description || undefined };
             // 足した区分は頭を外してそのまま（データなので訳さない）
             const text = current.builtin ? labelValueText(l.name) : l.name.slice(current.prefix.length);
             return canEdit ? (

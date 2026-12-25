@@ -1,3 +1,4 @@
+import { labelInk } from "../../lib/labelInk";
 import { useState, type ReactNode } from "react";
 import type { GitHubLabel, Routine } from "../../lib/types";
 import { LabelBadge } from "../common/LabelBadge";
@@ -258,7 +259,7 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
                     else setSelectedLabels([...selectedLabels, l.name]);
                   }}
                   style={{
-                    color: parseInt(l.color, 16) > 0x7fffff ? "#000" : "#fff",
+                    color: labelInk(l.color),
                     backgroundColor: `#${l.color}`,
                   }}
                 >

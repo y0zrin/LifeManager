@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { GitHubIssue } from "../../lib/types";
 import { issueRef } from "../../lib/issueRef";
 import { PendingChip } from "./PendingChip";
@@ -61,11 +62,7 @@ export function TicketCard({ issue, onSelect, lean = false }: TicketCardProps) {
       {displayLabels.length > 0 && (
         <div className="ticket-labels">
           {displayLabels.map((l) => (
-            <span key={l.name} className="ticket-label" style={{
-              background: `#${l.color}33`,
-              color: `#${l.color}`,
-              border: `1px solid #${l.color}44`
-            }}>
+            <span key={l.name} className="ticket-label" style={{ "--label": `#${l.color}` } as CSSProperties}>
               {labelShown(l.name)}
             </span>
           ))}

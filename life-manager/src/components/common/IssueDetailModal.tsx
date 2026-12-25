@@ -1,3 +1,4 @@
+import { labelInk } from "../../lib/labelInk";
 import { useState, useEffect, useRef, useContext, type ReactNode } from "react";
 import type { BoardColumn, CloseReason, GitHubIssue, GitHubComment, GitHubLabel, GitHubMilestone, GitHubUser, Reminder, TimelineResult, WriteFailure } from "../../lib/types";
 import type { ProgressMode } from "../../lib/ganttTypes";
@@ -602,7 +603,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
                       className={`label-chip ${active ? "active" : ""}`}
                       onClick={() => toggleLabel(l.name)}
                       style={{
-                        color: parseInt(l.color, 16) > 0x7fffff ? "#000" : "#fff",
+                        color: labelInk(l.color),
                         backgroundColor: `#${l.color}`,
                       }}
                     >

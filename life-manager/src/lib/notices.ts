@@ -9,7 +9,7 @@ import { tr, weekdayShort } from "./i18n";
 import { nickMentions } from "./nickname";
 
 export type NoticeKind =
-  | "help" | "helped" | "assigned" | "review" | "mention" | "changes" | "approved" | "checks" | "due" | "run" | "milestone" | "summary";
+  | "help" | "helped" | "assigned" | "review" | "mention" | "comment" | "changes" | "approved" | "checks" | "due" | "run" | "milestone" | "summary";
 
 export type NoticeTarget =
   | { kind: "issue" | "pull"; number: number }
@@ -42,6 +42,7 @@ export const NOTICE_COLORS: Record<NoticeKind, string> = {
   assigned: "var(--accent-blue)",
   review: "var(--view-pulls)",
   mention: "var(--accent-blue)",
+  comment: "var(--accent-blue)",
   changes: "var(--accent-yellow)",
   approved: "var(--accent-green-hover)",
   checks: "var(--accent-red)",
@@ -57,6 +58,7 @@ export const NOTICE_LABELS: Record<NoticeKind, string> = {
   assigned: tr("担当"),
   review: tr("レビュー"),
   mention: tr("名前を呼ばれた"),
+  comment: tr("コメント"),
   changes: tr("修正の依頼"),
   approved: tr("承認"),
   checks: tr("チェックの失敗"),
@@ -70,7 +72,7 @@ export const NOTICE_LABELS: Record<NoticeKind, string> = {
 export const NOTICE_GROUPS: { key: string; label: string; kinds: NoticeKind[] | null }[] = [
   { key: "all", label: tr("すべて"), kinds: null },
   { key: "help", label: tr("🆘 助けて"), kinds: ["help", "helped"] },
-  { key: "mine", label: tr("自分の番"), kinds: ["assigned", "due", "changes", "mention"] },
+  { key: "mine", label: tr("自分の番"), kinds: ["assigned", "due", "changes", "mention", "comment"] },
   { key: "review", label: tr("レビュー"), kinds: ["review", "approved"] },
   { key: "fail", label: tr("失敗"), kinds: ["checks", "run"] },
   { key: "done", label: tr("達成"), kinds: ["milestone"] },
@@ -125,14 +127,14 @@ export function partsText(parts: Part[]): string {
 
 function kindOfTodo(key: string): NoticeKind {
   const head = key.split(":")[0];
-  const known: NoticeKind[] = ["help", "helped", "assigned", "review", "mention", "changes", "approved", "checks", "due", "run"];
+  const known: NoticeKind[] = ["help", "helped", "assigned", "review", "mention", "comment", "changes", "approved", "checks", "due", "run"];
   return (known as string[]).includes(head) ? (head as NoticeKind) : "mention";
 }
 
 /**
  * 知らせたかを覚える鍵。「あなたがすること」の鍵には、プルリクが動くたびに変わる時刻が入るもの（レビュー・修正の依頼・承認）があるので、
  * それはプルリクごとに 1 回だけ知らせる（「あなたがすること」から消えたら覚えを外すので、また頼まれたら、また知らせる）。
- * チェックの失敗（コミットごと）・Actions（実行ごと）・名前を呼ばれた（コメントごと）・期限（段階ごと）は、そのまま
+ * チェックの失敗（コミットごと）・Actions（実行ごと）・名前を呼ばれた・コメントが付いた（コメントごと）・期限（段階ごと）は、そのまま
  */
 export function noticeKeyOf(todoKey: string): string {
   const [head, number] = todoKey.split(":");

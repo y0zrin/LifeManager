@@ -156,6 +156,19 @@ export type ConflictChoice = "remote" | "local" | "custom";
 export interface EventNotice {
   message: string;
   channels: string[];
+  /** Discord に送るカード（Rust の notify/card.rs の NoticeCard） */
+  card: {
+    event: EventType;
+    icon: string;
+    title: string;
+    text: string;
+    who: string;
+    login: string;
+    avatar: string;
+    /** リンク先（空なら、番号のタスク） */
+    url: string;
+    everyone: boolean;
+  };
 }
 
 /** 日誌を作る・ノートを保存したときの結果 */

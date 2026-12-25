@@ -1,5 +1,6 @@
 // リポジトリに置く設定（ルーチン・通知・リマインダー・ボード・保存した見方・見積もりの単位・イベント通知）と、Discord への知らせ
 import { useState, useCallback, useEffect, useRef } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { invoke } from "../../lib/invoke";
 import { normalizeViews, type SavedView } from "../../lib/savedViews";
 import { DEFAULT_UNIT, isEstimateUnit, type EstimateUnit } from "../../lib/estimate";
@@ -8,9 +9,11 @@ import { keepSame } from "../../lib/keepSame";
 import { cachedNicknames, cacheNicknames, rememberNickname, setNicknames, type Nicknames } from "../../lib/nickname";
 import type { BoardConfig, EventNotificationConfig, EventType, NotificationSchedule, Reminder, Routine } from "../../lib/types";
 import { DEFAULT_EVENT_NOTIF_CONFIG, pendingNote, type MakeEventNotice, type RepoScope } from "./shared";
-import { tr } from "../../lib/i18n";
+import { tr, translateMessage } from "../../lib/i18n";
+import { buildNotice, type NoticeWho } from "../../lib/noticeText";
 
-export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
+/** me は、Discord の通知に出す、操作した人 */
+export function useRepoSettings({ owner, repo, setStatus }: RepoScope, me: NoticeWho) {
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [notificationSchedules, setNotificationSchedules] = useState<NotificationSchedule[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
@@ -157,7 +160,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
 
   // --- イベント通知ヘルパー ---
 
-  const eventNotice: MakeEventNotice = (eventType: EventType, message: string) => {
+  const eventNotice: MakeEventNotice = (eventType: EventType, title: string, text: string) => {
     const config = eventNotifConfig ?? DEFAULT_EVENT_NOTIF_CONFIG;
     if (!config.enabled) return null;
     // 保存済み設定に未登録のイベントタイプはデフォルトにフォールバック
@@ -165,7 +168,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
     if (!event?.enabled || !event.channels?.length) return null;
     // 自分の操作時はOS通知をスキップ（os_for_own_actionsがfalseの場合）
     const channels = event.channels.filter(ch => ch !== "os" || config.os_for_own_actions);
-    return channels.length > 0 ? { message, channels } : null;
+    return channels.length > 0 ? buildNotice(eventType, { title, text }, me, channels) : null;
   };
 
   // --- ルーチン操作 ---
@@ -318,6 +321,15 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   }
 
   // --- Discord Webhook ---
+
+  // 送れなかったら、理由と直し方を画面に出す（送るのは操作の後なので、操作の結果とは別に届く）
+  useEffect(() => {
+    const off = listen<{ owner: string; repo: string; message: string }>("discord-failed", ({ payload }) => {
+      if (`${payload.owner}/${payload.repo}` !== scopeNow.current) return;
+      setStatus(tr("Discord への通知エラー: {why}", { why: translateMessage(payload.message) }));
+    });
+    return () => void off.then((stop) => stop()).catch(() => {});
+  }, [setStatus]);
 
   async function setDiscordWebhook(webhookUrl: string) {
     try {

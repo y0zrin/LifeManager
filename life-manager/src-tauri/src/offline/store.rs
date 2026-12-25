@@ -45,6 +45,9 @@ impl Changes {
 pub struct Notice {
     pub message: String,
     pub channels: Vec<String>,
+    /// Discord に送るカードの中身（#586）。1.2 までに並べた通知にはないので、message を文のまま送る
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<crate::notify::card::NoticeCard>,
 }
 
 /// 送信待ちの 1 件。Issue の番号は、まだ GitHub に作っていない Issue なら仮の番号（-1, -2, …）
@@ -1657,7 +1660,18 @@ mod tests {
             { "number": 6, "title": "卵", "state": "open", "labels": [], "comments": 0 }
         ]));
         let me = json!({ "login": "y0zrin" });
-        let notice = Some(Notice { message: "{issue} を作りました".into(), channels: vec!["os".into(), "discord".into()] });
+        let card = crate::notify::card::NoticeCard {
+            event: "issue_created".into(),
+            icon: "📝".into(),
+            title: "牛乳".into(),
+            text: "作成しました\n担当: はな".into(),
+            who: "はな".into(),
+            login: "suzuki-hana".into(),
+            avatar: "https://avatars.githubusercontent.com/u/1".into(),
+            url: "https://github.com/o/r/pull/1".into(),
+            everyone: true,
+        };
+        let notice = Some(Notice { message: "{issue} を作りました".into(), channels: vec!["os".into(), "discord".into()], card: Some(card) });
         let at = "2026-12-25T00:00:00Z".to_string();
         enqueue_comment(&mut store, 5, "買った".into(), &me, notice.clone());
         enqueue_config(&mut store, "routines", "[1]".into(), Some("[]".into()));
@@ -1690,6 +1704,16 @@ mod tests {
             assert!(take_sent(&mut now, op), "{:?}", op);
         }
         assert!(now.outbox.is_empty());
+    }
+
+    // #586: 1.2 までに送信待ちに並べた通知（カードなし）も読める。知らない項目があっても読める
+    #[test]
+    fn notices_left_by_older_versions_are_read() {
+        let old: Notice = serde_json::from_value(json!({ "message": "✅ {issue} 牛乳 を完了", "channels": ["discord"] })).unwrap();
+        assert_eq!(old.card, None);
+        assert_eq!(serde_json::to_value(&old).unwrap(), json!({ "message": "✅ {issue} 牛乳 を完了", "channels": ["discord"] }));
+        let newer: Notice = serde_json::from_value(json!({ "message": "", "channels": [], "card": { "title": "牛乳", "later": 1 } })).unwrap();
+        assert_eq!(newer.card.unwrap().title, "牛乳");
     }
 
     // #567: 題名を知らずに送ったもの（コメント）の知らせには、手元の写しの題名を付ける

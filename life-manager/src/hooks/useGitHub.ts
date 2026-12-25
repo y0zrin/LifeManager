@@ -24,7 +24,7 @@ export function useGitHub() {
   // ラベル・マイルストーン・コラボレーター
   const meta = useRepoMeta(scope);
   // リポジトリに置く設定（ルーチン・通知・リマインダー・ボード・保存した見方・見積もりの単位・イベント通知）と Discord
-  const settings = useRepoSettings(scope);
+  const settings = useRepoSettings(scope, { login: session.currentUser, avatar: session.currentAvatar });
   // 日誌
   const journal = useJournal(scope);
   // Issue とその操作（コメント・サブイシュー・テンプレート・変更の履歴・見積もり）

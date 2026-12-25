@@ -1633,9 +1633,12 @@ fn set_discord_webhook(owner: String, repo: String, webhook_url: String) -> Resu
     if webhook_url.trim().is_empty() {
         // 空文字で保存 → Webhook解除
         let _ = entry.delete_credential();
+        notify::discord::forget_error(&owner, &repo);
         return Ok("Discord Webhook URLを解除しました".to_string());
     }
-    entry.set_password(&webhook_url).map_err(|e| e.to_string())?;
+    let url = notify::discord::clean_webhook(&webhook_url).ok_or_else(|| notify::discord::SendError::BadUrl.to_string())?;
+    entry.set_password(&url).map_err(|e| e.to_string())?;
+    notify::discord::forget_error(&owner, &repo);
     return Ok("Discord Webhook URLを保存しました".to_string());
 }
 
@@ -1654,16 +1657,25 @@ fn load_discord_webhook(owner: String, repo: String) -> Result<String, String> {
 
 #[tauri::command]
 async fn test_discord_webhook(webhook_url: String) -> Result<String, String> {
-    return notify::discord::send_discord(
-        &webhook_url,
-        "Life Manager: テスト通知です。Webhook接続に成功しました。",
-    )
-    .await;
+    notify::discord::send_now(&webhook_url, notify::card::TEST_TEXT).await?;
+    return Ok("Discord にテスト通知を送りました".to_string());
+}
+
+/// 送れなかった理由と、送れなかった通知の数（{ kind, message, unsent }。失敗がなければ kind は null）
+#[tauri::command]
+fn discord_state(owner: String, repo: String) -> String {
+    return notify::discord::state(&owner, &repo).to_string();
+}
+
+/// 送れなかった通知を、もう一度送る。送る数を返す
+#[tauri::command]
+fn discord_resend(owner: String, repo: String) -> Result<usize, String> {
+    return notify::discord::resend(&owner, &repo);
 }
 
 // --- 日報（4-6 #154。ローカルのプロジェクトの日誌から） ---
 
-/// Discord の 1 つのメッセージに入る長さ（2000 字。送るときに「@everyone」を足すので、その分を空ける）
+/// 日報の長さの上限（Discord の 1 つのメッセージは 2000 字まで）
 const REPORT_MAX_CHARS: usize = 1900;
 
 /// 長い日報を切って「…」
@@ -1681,7 +1693,7 @@ async fn send_daily_report(owner: String, repo: String, text: String) -> Result<
     let Some(url) = notify::discord::load_webhook_url_for_project(&owner, &repo) else {
         return Err("Discord の Webhook URL が入っていません。設定 → 通知 の Discord で入れてください".to_string());
     };
-    notify::discord::send_discord(&url, &fit_report(&text)).await?;
+    notify::discord::send_now(&url, &fit_report(&text)).await?;
     return Ok("日報を Discord に送りました".to_string());
 }
 
@@ -1847,6 +1859,8 @@ pub fn run() {
             set_discord_webhook,
             load_discord_webhook,
             test_discord_webhook,
+            discord_state,
+            discord_resend,
             send_daily_report,
             export_journal_markdown,
             github::releases::list_releases,
@@ -1962,8 +1976,14 @@ pub fn run() {
             git::commands::git_open_file,
             git::commands::git_continue,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_, event| {
+            // まとめるために待っている Discord の通知を、終える前に送る
+            if let tauri::RunEvent::Exit = event {
+                notify::discord::finish_before_exit();
+            }
+        });
 }
 
 #[cfg(test)]

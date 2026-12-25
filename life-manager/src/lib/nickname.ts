@@ -38,6 +38,12 @@ export function nick(login: string): string {
   return unclear.has(login.toLowerCase()) ? nickFull(login) : nicknameOf(login) || login;
 }
 
+/** チームに送る文（Discord）に書く名前。画面の言語に関係なく、日本語の形にする */
+export function plainName(login: string): string {
+  const name = nicknameOf(login) || login;
+  return unclear.has(login.toLowerCase()) && name !== login ? `${name}（${login}）` : name;
+}
+
 /** 今のニックネームの表（中身が変わると別のものになるので、useMemo の依存に使う） */
 export const nicknameTable = () => names;
 

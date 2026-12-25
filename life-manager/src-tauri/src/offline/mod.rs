@@ -51,11 +51,15 @@ pub fn issue_ref(number: i64) -> String {
 /// 通知の文。「{issue}」を番号にし、GitHub に作られた Issue ならリンクを付ける（ローカルのプロジェクトは付けない）
 pub fn notice_text(notice: &Notice, owner: &str, repo: &str, number: i64) -> String {
     let text = notice.message.replace("{issue}", &issue_ref(number));
-    if notice.message.contains("{issue}") && number > 0 && !crate::local::is_local(owner) {
-        format!("{}\nhttps://github.com/{}/{}/issues/{}", text, owner, repo, number)
-    } else {
-        text
+    match issue_link(owner, repo, number) {
+        Some(link) if notice.message.contains("{issue}") => format!("{}\n{}", text, link),
+        _ => text,
     }
+}
+
+/// GitHub に作られた Issue へのリンク（仮の番号と、ローカルのプロジェクトにはない）
+fn issue_link(owner: &str, repo: &str, number: i64) -> Option<String> {
+    return (number > 0 && !crate::local::is_local(owner)).then(|| format!("https://github.com/{}/{}/issues/{}", owner, repo, number));
 }
 
 /// 通知を出す（Discord・OS）
@@ -65,7 +69,10 @@ pub async fn deliver_notice(app: &Host, owner: &str, repo: &str, notice: &Notice
         crate::scheduler::routine::send_os_notification_public(app, "Life Manager", &text);
     }
     if notice.channels.iter().any(|c| c == "discord") {
-        crate::scheduler::routine::send_discord_if_configured_public(owner, repo, &text).await;
+        match &notice.card {
+            Some(card) => crate::notify::discord::send_card(app, owner, repo, card, number, issue_link(owner, repo, number)),
+            None => crate::notify::discord::send_text(app, owner, repo, &text),
+        }
     }
 }
 
@@ -1073,10 +1080,10 @@ mod tests {
 
     #[test]
     fn notices_use_the_number_given_by_github() {
-        let notice = Notice { message: "✅ {issue} 牛乳 を完了".into(), channels: vec!["discord".into()] };
+        let notice = Notice { message: "✅ {issue} 牛乳 を完了".into(), channels: vec!["discord".into()], card: None };
         assert_eq!(notice_text(&notice, "o", "r", 66), "✅ #66 牛乳 を完了\nhttps://github.com/o/r/issues/66");
         assert_eq!(notice_text(&notice, "o", "r", -1), "✅ 仮1 牛乳 を完了");
-        let plain = Notice { message: "📋 ルーチンIssue作成: 日報".into(), channels: vec![] };
+        let plain = Notice { message: "📋 ルーチンIssue作成: 日報".into(), channels: vec![], card: None };
         assert_eq!(notice_text(&plain, "o", "r", 66), "📋 ルーチンIssue作成: 日報");
         // ローカルのプロジェクトは GitHub にないので、リンクを付けない（#335）
         assert_eq!(notice_text(&notice, crate::local::LOCAL_OWNER, "r", 66), "✅ #66 牛乳 を完了");

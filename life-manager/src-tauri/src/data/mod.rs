@@ -379,11 +379,11 @@ pub async fn save_config(app: &Host, b: &Backend, owner: &str, repo: &str, key: 
     };
 }
 
-/// 自分のニックネームを登録する（空なら外す。#267）
-pub async fn save_nickname(app: &Host, b: &Backend, owner: &str, repo: &str, nickname: &str) -> Result<String, String> {
+/// 自分のニックネーム（key = nicknames。#267）か Discord のユーザー ID（discord_ids。#589）を登録する。空なら外す
+pub async fn save_mine(app: &Host, b: &Backend, owner: &str, repo: &str, key: &str, value: &str) -> Result<String, String> {
     return match b {
-        Backend::GitHub(c) => offline::save_nickname(app, c, owner, repo, nickname).await,
-        Backend::Local(_) => Err("ローカルのみのプロジェクトでは、ニックネームは登録できません".to_string()),
+        Backend::GitHub(c) => offline::save_mine(app, c, owner, repo, key, value).await,
+        Backend::Local(_) => Err("ローカルのみのプロジェクトでは、メンバーの設定は登録できません".to_string()),
     };
 }
 

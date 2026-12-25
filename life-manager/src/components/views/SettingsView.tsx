@@ -29,6 +29,7 @@ import { MobileSheet, SheetOption } from "../common/MobileSheet";
 import { PhoneBar, PhoneBtn, PhoneRow } from "../phone/PhoneBar";
 import type { MilestoneBar } from "../../lib/milestoneStage";
 import type { EventConfigRead } from "../../lib/noticeLevels";
+import type { DiscordIds } from "../../lib/discordIds";
 import { tr, trx } from "../../lib/i18n";
 import { LanguageSelect } from "../common/LanguageSelect";
 import { plainText, slotText } from "../../lib/splitNote";
@@ -73,6 +74,10 @@ interface SettingsViewProps {
   login: string;
   /** 自分のニックネームを登録する（接続 の「メンバー」） */
   onSaveNickname: (name: string) => Promise<void>;
+  /** Discord で @ で呼ぶための ID（GitHub のユーザー名 → ID） */
+  discordIds: DiscordIds;
+  onSaveDiscordId: (id: string) => Promise<void>;
+  members: { login: string }[];
   /** ボードの区画（config/board.yaml。チームで一つ） */
   boardConfig: BoardConfig | null;
   onSaveBoardConfig: (config: BoardConfig) => Promise<void>;
@@ -172,7 +177,7 @@ function ChoiceText({ t }: { t: string }) {
 }
 const choiceTip = (t: string) => (LEAN ? slotText(t, 1) ?? undefined : undefined);
 
-export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabels, onSaveNickname, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onStatus, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, eventNotifRead, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
+export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabels, onSaveNickname, discordIds, onSaveDiscordId, members, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onStatus, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, eventNotifRead, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
   const local = isLocalProject(owner);
   const name = projectName(owner, repo);
   const panes = local ? LOCAL_PANES : PANES;
@@ -182,11 +187,14 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
   // スマホは「区分の一覧 → 区分」の 2 段（#210）。区分を開いているときは、戻るボタンで一覧へ
   const [mobileList, setMobileList] = useState(isMobile && !initialPane);
   useBackLayer(isMobile && !mobileList, () => setMobileList(true));
+  // メンバーの自分の行を、入力できるようにして開く
+  const [editMe, setEditMe] = useState<"nickname" | "discord" | null>(initialSection === "settings-nickname" ? "nickname" : null);
   const phone = usePhone();
   const [choosing, setChoosing] = useState(false);
   // 区分を切り替える（横に並んだタブなので、右の区分へは右から・左へは左から入れ替わる）
   function changePane(next: SettingsPane) {
     if (next === activePane) return;
+    if (activePane === "connection") setEditMe(null);
     const dir = stepDirection(panes.map((p) => p.key), activePane, next, "horizontal");
     withTransition(() => setActivePane(next), ["vt-tab", dir]);
   }
@@ -374,7 +382,7 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
           {tr("＋ リポジトリを追加…")}
         </button>
       </div>
-      {!local && <TeamPane owner={owner} repo={repo} login={login} lean={LEAN} onSaveNickname={onSaveNickname} editNickname={initialSection === "settings-nickname"} />}
+      {!local && <TeamPane owner={owner} repo={repo} login={login} lean={LEAN} onSaveNickname={onSaveNickname} discordIds={discordIds} onSaveDiscordId={onSaveDiscordId} editMe={editMe} />}
       </>}
 
       {/* === トークンペイン（いつものトークン・プロジェクトごとのトークン・ログアウト） === */}
@@ -420,7 +428,8 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
 
       {/* 自分への通知（PC だけ。#588） */}
       {!isMobile && <MyNotices settings={displaySettings} onChange={onChangeDisplaySettings} onTest={onTestNotice} />}
-      <DiscordCard key={`${owner}/${repo}`} owner={owner} repo={repo} local={local} config={eventNotifConfig} configRead={eventNotifRead} onSaveConfig={onSaveEventNotifConfig} onStatus={onStatus} />
+      <DiscordCard key={`${owner}/${repo}`} owner={owner} repo={repo} local={local} config={eventNotifConfig} configRead={eventNotifRead} onSaveConfig={onSaveEventNotifConfig} onStatus={onStatus}
+        members={members} discordIds={discordIds} me={login} onRegister={() => { setEditMe("discord"); changePane("connection"); }} />
       <TimedNotices schedules={notificationSchedules} local={local} onSave={onSaveNotificationSchedules} />
 
       </>}

@@ -6,7 +6,7 @@ use crate::cli::spec::{flag, one, required, usage, Args, Danger, Fail, Reply, Sp
 use crate::cli::view;
 use crate::github::{actions, artifacts, pulls, releases, teamwork};
 use crate::data;
-use crate::offline::config::clean_nickname;
+use crate::offline::config::{clean_discord_id, clean_nickname};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use tauri::ipc::{InvokeResponseBody, IpcResponse, Response};
@@ -29,6 +29,15 @@ pub const TABLE: &[Spec] = &[
         danger: Danger::Write,
         covers: &["get_nicknames", "save_nickname"],
         run: |a| Box::pin(nickname(a)),
+    },
+    Spec {
+        name: "team discord-id",
+        words: &["[ID]"],
+        about: "自分の Discord のユーザー ID（17〜20 桁の数字）を登録する。担当・返事・レビューの通知で、@ で呼ばれる（リポジトリに保存するので、公開リポジトリでは誰でも読める）。何も付けなければ、登録している人を表示する",
+        opts: &[REPO, flag("--clear", "自分の ID を外す")],
+        danger: Danger::Write,
+        covers: &["get_discord_ids", "save_discord_id"],
+        run: |a| Box::pin(discord_id(a)),
     },
     Spec {
         name: "team totals",
@@ -174,8 +183,12 @@ async fn overview(p: &Project) -> Result<Value, Fail> {
 
 /// 登録されているニックネーム（{"ログイン名":"ニックネーム"}）
 async fn nicknames(p: &Project) -> Result<Map<String, Value>, Fail> {
+    per_person(p, "nicknames").await
+}
+
+async fn per_person(p: &Project, key: &str) -> Result<Map<String, Value>, Fail> {
     let b = p.backend().await.map_err(explain)?;
-    let got = parse(&data::read_config_strict(&b, &p.owner, &p.repo, "nicknames").await.map_err(explain)?)?;
+    let got = parse(&data::read_config_strict(&b, &p.owner, &p.repo, key).await.map_err(explain)?)?;
     Ok(got.as_object().cloned().unwrap_or_default())
 }
 
@@ -205,6 +218,29 @@ async fn nickname(args: Args) -> Result<Reply, Fail> {
     let (h, s, o, r) = p.parts();
     let message = crate::save_nickname(h, s, o, r, name.clone().unwrap_or_default()).await.map_err(explain)?;
     Ok(Reply::json(json!({ "repo": p.full(), "nickname": name })).text(name.unwrap_or_default()).note(format!("{}: {}", p.full(), message)))
+}
+
+async fn discord_id(args: Args) -> Result<Reply, Fail> {
+    let (id, clear) = (args.words.first().cloned(), args.has("--clear"));
+    if id.is_some() && clear {
+        return usage("ID と --clear は、どちらかだけを指定してください");
+    }
+    let id = id.map(|i| clean_discord_id(&i));
+    if id.as_deref() == Some("") {
+        return usage("Discord のユーザー ID は、17〜20 桁の数字です（外すときは --clear）");
+    }
+    let p = Project::open(&args)?;
+    if id.is_none() && !clear {
+        let ids = per_person(&p, "discord_ids").await?;
+        let mut lines: Vec<String> = ids.iter().map(|(login, id)| format!("{}: {}", login, id.as_str().unwrap_or(""))).collect();
+        if lines.is_empty() {
+            lines.push("登録している人はいません".into());
+        }
+        return Ok(Reply::json(json!({ "discord_ids": ids })).text(lines.join("\n")));
+    }
+    let (h, s, o, r) = p.parts();
+    let message = crate::save_discord_id(h, s, o, r, id.clone().unwrap_or_default()).await.map_err(explain)?;
+    Ok(Reply::json(json!({ "repo": p.full(), "discord_id": id })).text(id.unwrap_or_default()).note(format!("{}: {}", p.full(), message)))
 }
 
 async fn team(args: Args) -> Result<Reply, Fail> {

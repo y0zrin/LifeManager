@@ -22,6 +22,8 @@ pub struct NoticeCard {
     pub url: String,
     /// チャンネルの全員を呼ぶ（@everyone）
     pub everyone: bool,
+    /// @ で呼ぶ人の、Discord のユーザー ID（担当・返事・レビューの相手。#589）
+    pub calls: Vec<String>,
 }
 
 /// 送る前の 1 枚。同じ人が同じタスクを続けて操作すると、lines が増える
@@ -35,6 +37,7 @@ pub struct Card {
     title: String,
     url: Option<String>,
     everyone: bool,
+    calls: Vec<String>,
     lines: Vec<Line>,
 }
 
@@ -51,6 +54,8 @@ const TITLE_MAX: usize = 256;
 const TEXT_MAX: usize = 1500;
 const CONTENT_MAX: usize = 2000;
 const EMBEDS_MAX: usize = 10;
+/// 1 通で呼ぶ人の数
+const CALLS_MAX: usize = 40;
 /// 1 通の中の、カードの文字の合計（上限は 6000）
 const TOTAL_MAX: usize = 5500;
 /// 同じ操作がこの数を超えたら、カードを並べずに 1 枚の一覧にする
@@ -111,6 +116,7 @@ impl Card {
             title,
             url: if card.url.starts_with("https://") { Some(card.url.clone()) } else { url },
             everyone: card.everyone,
+            calls: card.calls.iter().map(|id| crate::offline::config::clean_discord_id(id)).filter(|id| !id.is_empty()).collect(),
             lines: vec![Line { event: card.event.clone(), icon: card.icon.clone(), text: card.text.clone() }],
         };
     }
@@ -133,8 +139,9 @@ impl Card {
     pub fn add(&mut self, later: Card) -> bool {
         self.title = later.title;
         for line in later.lines {
-            add_line(&mut self.lines, line);
+            add_line(&mut self.lines, line, !later.calls.is_empty());
         }
+        self.calls.extend(later.calls);
         return !self.lines.is_empty();
     }
 
@@ -162,7 +169,8 @@ impl Card {
     }
 }
 
-fn add_line(lines: &mut Vec<Line>, line: Line) {
+/// calls = この操作で、誰かを呼ぶ
+fn add_line(lines: &mut Vec<Line>, line: Line, calls: bool) {
     let undoes: &[&str] = match line.event.as_str() {
         "issue_reopened" => &["issue_closed", "milestone_cleared"],
         "issue_closed" => &["issue_reopened"],
@@ -173,8 +181,8 @@ fn add_line(lines: &mut Vec<Line>, line: Line) {
         lines.remove(i);
         return;
     }
-    // 作った直後の編集は、作った物の一部として扱う
-    if line.event == "issue_updated" && lines.iter().any(|l| l.event == "issue_created") {
+    // 作った直後の編集は、作った物の一部として扱う（担当を付けて呼ぶ時は、なぜ呼んだかが分かるように残す）
+    if !calls && line.event == "issue_updated" && lines.iter().any(|l| l.event == "issue_created") {
         return;
     }
     let same = lines.iter().position(|l| l.event == line.event);
@@ -245,9 +253,17 @@ pub fn payload(cards: &[&Card], repo: &str) -> Value {
         cards.iter().map(|c| c.embed(repo)).collect()
     };
     let everyone = cards.iter().any(|c| c.everyone);
-    let mut body = json!({ "embeds": embeds, "allowed_mentions": mentions(everyone) });
-    if everyone {
-        body["content"] = json!("@everyone");
+    let mut calls: Vec<&str> = Vec::new();
+    for id in cards.iter().flat_map(|c| &c.calls) {
+        if calls.len() < CALLS_MAX && !calls.contains(&id.as_str()) {
+            calls.push(id);
+        }
+    }
+    let mut body = json!({ "embeds": embeds, "allowed_mentions": mentions(everyone, &calls) });
+    // 埋め込みの中の @ では通知が届かないので、本文に書く
+    let called: Vec<String> = everyone.then(|| "@everyone".to_string()).into_iter().chain(calls.iter().map(|id| format!("<@{}>", id))).collect();
+    if !called.is_empty() {
+        body["content"] = json!(called.join(" "));
     }
     if let Some(name) = usable_name(&first.who) {
         body["username"] = json!(name);
@@ -259,8 +275,12 @@ pub fn payload(cards: &[&Card], repo: &str) -> Value {
 }
 
 /// 呼んでよい相手。書いておかないと、コメントの中の @everyone でも全員が呼ばれる
-fn mentions(everyone: bool) -> Value {
-    return if everyone { json!({ "parse": ["everyone"] }) } else { json!({ "parse": [] }) };
+fn mentions(everyone: bool, calls: &[&str]) -> Value {
+    let mut allowed = if everyone { json!({ "parse": ["everyone"] }) } else { json!({ "parse": [] }) };
+    if !calls.is_empty() {
+        allowed["users"] = json!(calls);
+    }
+    return allowed;
 }
 
 /// テスト送信の文
@@ -268,7 +288,7 @@ pub const TEST_TEXT: &str = "Life Manager のテスト通知です。このチ�
 
 /// 文だけの 1 通（テスト送信・日報・決まった時刻の通知・前のバージョンで送信待ちに残った物）
 pub fn text_payload(text: &str) -> Value {
-    return json!({ "content": cut(text, CONTENT_MAX), "allowed_mentions": mentions(false) });
+    return json!({ "content": cut(text, CONTENT_MAX), "allowed_mentions": mentions(false, &[]) });
 }
 
 #[cfg(test)]
@@ -356,6 +376,30 @@ pub mod tests {
         let pull = NoticeCard { event: "pull_opened".into(), title: "背景".into(), url: "https://github.com/o/r/pull/21".into(), ..NoticeCard::default() };
         let c = Card::new(&pull, 21, Some("https://github.com/o/r/issues/21".into()));
         assert_eq!(payload(&[&c], "r")["embeds"][0]["url"], "https://github.com/o/r/pull/21");
+    }
+
+    #[test]
+    fn only_the_named_people_are_called() {
+        let (hana, ken) = ("223456789012345678", "323456789012345678");
+        let call = |n: i64, event: &str, text: &str, ids: &[&str]| {
+            let notice = NoticeCard { event: event.into(), title: "t".into(), text: text.into(), who: "sato".into(), calls: ids.iter().map(|s| s.to_string()).collect(), ..NoticeCard::default() };
+            return Card::new(&notice, n, None);
+        };
+        let a = call(1, "issue_updated", "担当: はな", &[hana, "@everyone", "12"]);
+        let b = call(2, "issue_updated", "担当: はな、けん", &[hana, ken]);
+        let body = payload(&[&a, &b], "r");
+        assert_eq!(body["content"], format!("<@{}> <@{}>", hana, ken));
+        assert_eq!(body["allowed_mentions"], json!({ "parse": [], "users": [hana, ken] }));
+        // 作った直後に担当を付けた: 呼ぶ時は、担当の行も残す
+        let mut made = call(3, "issue_created", "作成しました", &[]);
+        assert!(made.add(call(3, "issue_updated", "担当: はな", &[hana])));
+        assert_eq!(texts(&made), ["作成しました", "担当: はな"]);
+        assert_eq!(payload(&[&made], "r")["content"], format!("<@{}>", hana));
+        // 全員と一緒に
+        made.everyone = true;
+        assert_eq!(payload(&[&made], "r")["allowed_mentions"], json!({ "parse": ["everyone"], "users": [hana] }));
+        // 前のバージョンが残した通知（calls がない）も読める
+        assert!(serde_json::from_str::<NoticeCard>(r#"{"event":"issue_closed"}"#).unwrap().calls.is_empty());
     }
 
     #[test]

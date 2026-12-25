@@ -5,6 +5,7 @@ import {
 } from "../../lib/team";
 import { InvitesForMe } from "./InvitesForMe";
 import { MyNickname } from "./MyNickname";
+import { discordIdOf, type DiscordIds } from "../../lib/discordIds";
 import { nickFull } from "../../lib/nickname";
 import { PersonName } from "./PersonName";
 import { tr, trx } from "../../lib/i18n";
@@ -24,8 +25,11 @@ interface TeamPaneProps {
   lean?: boolean;
   /** 自分のニックネームを登録する */
   onSaveNickname: (name: string) => Promise<void>;
-  /** 自分の行の入力欄を、開いてすぐ使えるようにする */
-  editNickname?: boolean;
+  /** Discord で @ で呼ぶための ID（#589） */
+  discordIds: DiscordIds;
+  onSaveDiscordId: (id: string) => Promise<void>;
+  /** 自分の行のこの入力欄を、開いてすぐ使えるようにする */
+  editMe: "nickname" | "discord" | null;
 }
 
 type Result = { name: string; outcome: InviteOutcome };
@@ -53,7 +57,7 @@ function resultText({ name, outcome }: Result): { mark: string; tone: string; te
  * 設定 → 接続。自分宛ての招待（参加する）、今のリポジトリへの招待（管理者だけ。名前をまとめて貼って送る）、
  * 送った招待（取り消す・送り直す）、メンバーの一覧（管理者は、その行で確かめてから外せる）
  */
-export function TeamPane({ owner, repo, login, lean = false, onSaveNickname, editNickname = false }: TeamPaneProps) {
+export function TeamPane({ owner, repo, login, lean = false, onSaveNickname, discordIds, onSaveDiscordId, editMe }: TeamPaneProps) {
   const [overview, setOverview] = useState<TeamOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -323,11 +327,12 @@ export function TeamPane({ owner, repo, login, lean = false, onSaveNickname, edi
                   const face = m.avatar_url && <img src={m.avatar_url} alt="" />;
                   const role = m.role_name && <span className="team-role">{ROLE_LABELS[m.role_name] ?? m.role_name}</span>;
                   if (m.login.toLowerCase() === login.toLowerCase())
-                    return <MyNickname key={m.login} login={m.login} isPublic={!overview.private} start={editNickname} onSave={onSaveNickname} face={face} role={role} />;
+                    return <MyNickname key={m.login} login={m.login} isPublic={!overview.private} start={editMe} onSave={onSaveNickname} discordId={discordIdOf(discordIds, m.login)} onSaveDiscordId={onSaveDiscordId} face={face} role={role} />;
                   return (
                     <div key={m.login} className="team-row">
                       {face}
                       <span className="team-row-main"><PersonName login={m.login} /></span>
+                      {discordIdOf(discordIds, m.login) && <span className="team-discord" title={tr("Discord で呼ばれます")}>🎮 Discord</span>}
                       {role}
                       {canRemove && removing !== m.login && (
                         <button type="button" className="btn-sm team-remove" disabled={removeBusy}

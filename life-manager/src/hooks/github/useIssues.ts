@@ -10,8 +10,9 @@ import { isSending, issueRef, nextSendingNumber } from "../../lib/issueRef";
 import { adjustSummary, isSameRepo, issueApiUrl, parseIssueApiUrl } from "../../lib/subIssues";
 import type { IssueTemplate } from "../../lib/issueTemplates";
 import { notifyEvent, type MakeEventNotice } from "../../lib/eventNotice";
-import { isHelp, isHelpDone } from "../../lib/help";
-import { createdText, excerpt, helpText, statusText, todoText, updatedText } from "../../lib/noticeText";
+import { isHelp, isHelpDone, parseHelp } from "../../lib/help";
+import { mentioned } from "../../lib/nickname";
+import { createdText, excerpt, helpText, newAssignees, statusText, todoText, updatedText } from "../../lib/noticeText";
 import { isPending, PENDING_NOTE, type RepoScope } from "./shared";
 import { isSectionLabel } from "../../lib/section";
 import { hasUnlistedLabel, labelsApplied, labelsOnClose, labelsOnReopen, writeDenied } from "../../lib/labels";
@@ -408,7 +409,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
         labels: one.labels,
         milestone: one.milestone,
         assignees: one.assignees,
-        notice: eventNotice("issue_created", one.title, createdText(one.notice, one.assignees, currentUser)),
+        notice: eventNotice("issue_created", one.title, createdText(one.notice, one.assignees, currentUser), { calls: one.assignees ?? [] }),
       });
       const pending = isPending(result);
       setStatus(`${one.done}${pending ? PENDING_NOTE : ""}`);
@@ -520,7 +521,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
         labels: updates.labels ?? null,
         milestone: updates.milestone !== undefined ? (updates.milestone ?? 0) : null,
         assignees: updates.assignees ?? null,
-        notice: changed ? eventNotice("issue_updated", title, changed) : null,
+        notice: changed ? eventNotice("issue_updated", title, changed, { calls: newAssignees(current, updates.assignees) }) : null,
       });
       const pending = isPending(result);
       setStatus(tr("{issueRef} を更新しました{v}", { issueRef: issueRef(n), v: pending ? PENDING_NOTE : "" }));
@@ -590,10 +591,10 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       const result = await invokeWrite("create_comment", {
         owner, repo, issueNumber, body,
         notice: isHelp(body)
-          ? eventNotice("help_asked", issueTitle, helpText(body))
+          ? eventNotice("help_asked", issueTitle, helpText(body), { calls: parseHelp(body).to })
           : isHelpDone(body)
-            ? eventNotice("help_done", issueTitle, "解決しました")
-            : eventNotice("comment_added", issueTitle, excerpt(body)),
+            ? eventNotice("help_done", issueTitle, "解決しました", { calls: mentioned(body) })
+            : eventNotice("comment_added", issueTitle, excerpt(body), { calls: mentioned(body) }),
       });
       noteReplied(owner, repo, issueNumber);
       setStatus(tr("{issueRef} にコメントを追加{v}", { issueRef: issueRef(issueNumber), v: isPending(result) ? PENDING_NOTE : "" }));

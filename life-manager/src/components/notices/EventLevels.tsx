@@ -5,9 +5,10 @@
 import { useEffect, useRef, useState } from "react";
 import { usePhone } from "../../hooks/usePhone";
 import { tr } from "../../lib/i18n";
-import { levelOf, NOTICE_LEVELS, TASK_EVENTS, TEAM_EVENTS, withLevel, type EventConfigRead, type NoticeLevel } from "../../lib/noticeLevels";
+import { callsPeople, levelOf, NOTICE_LEVELS, TASK_EVENTS, TEAM_EVENTS, withCalls, withLevel, type EventConfigRead, type NoticeLevel } from "../../lib/noticeLevels";
 import { EVENT_TYPE_LABELS, type EventNotificationConfig, type EventType } from "../../lib/types";
 import { MobileSheet, SheetOption } from "../common/MobileSheet";
+import { Switch } from "../common/Seg";
 
 const LABEL: Record<NoticeLevel, string> = { off: tr("送らない"), on: tr("送る"), everyone: "@everyone" };
 const ICON: Record<NoticeLevel, string> = { off: "🚫", on: "💬", everyone: "📣" };
@@ -21,9 +22,11 @@ interface EventLevelsProps {
   /** ローカルのプロジェクト（プルリク・リリースなどがない） */
   local?: boolean;
   onSave: (config: EventNotificationConfig) => Promise<void>;
+  /** 担当・返事・レビューの相手を @ で呼ぶ設定に出す、ID を登録した人の数（ローカルのプロジェクトでは渡さない。#589） */
+  calls?: { registered: number; members: number; onRegister?: () => void };
 }
 
-export function EventLevels({ config, read, local, onSave }: EventLevelsProps) {
+export function EventLevels({ config, read, local, onSave, calls }: EventLevelsProps) {
   const phone = usePhone();
   const [draft, setDraft] = useState<EventNotificationConfig | null>(null);
   const [picking, setPicking] = useState<EventType | null>(null);
@@ -39,8 +42,9 @@ export function EventLevels({ config, read, local, onSave }: EventLevelsProps) {
   };
   useEffect(() => flush, []);
 
-  function choose(event: EventType, level: NoticeLevel) {
-    const next = withLevel(draft ?? config, event, level);
+  const choose = (event: EventType, level: NoticeLevel) => change(withLevel(draft ?? config, event, level));
+
+  function change(next: EventNotificationConfig) {
     setDraft(next);
     if (waiting.current) window.clearTimeout(waiting.current.timer);
     // 保存できなかったら、保存してある設定の表示に戻す（理由は onSave が出す）
@@ -58,9 +62,18 @@ export function EventLevels({ config, read, local, onSave }: EventLevelsProps) {
   if (read === "loading") return <p className="ev-wait">{tr("読み込んでいます…")}</p>;
   if (read !== "ok") return <p className="ev-wait">{tr("⚠️ イベントの設定を読めませんでした: {why}", { why: read.error })}</p>;
 
+  const callRow = calls && (
+    <div className="ev-calls">
+      <Switch on={callsPeople(shown)} label={tr("担当、返事、レビューの相手を @ で呼ぶ")} onChange={(on) => change(withCalls(draft ?? config, on))} />
+      <span className="ev-calls-main">{tr("担当、返事、レビューの相手を @ で呼ぶ")}</span>
+      <span className="ev-calls-count">{tr("Discord で呼べる人 {n} / {all}", { n: calls.registered, all: calls.members })}</span>
+      {calls.onRegister && <button type="button" className="btn-sm" onClick={calls.onRegister}>{tr("自分を登録")}</button>}
+    </div>
+  );
+
   if (phone) {
     return (
-      <div className="ev-groups">
+      <>{callRow}<div className="ev-groups">
         {groups.map(([name, events]) => (
           <section key={name}>
             <h4>{name}</h4>
@@ -83,12 +96,12 @@ export function EventLevels({ config, read, local, onSave }: EventLevelsProps) {
               </SheetOption>
             ))}
         </MobileSheet>
-      </div>
+      </div></>
     );
   }
 
   return (
-    <div className="ev-groups">
+    <>{callRow}<div className="ev-groups">
       {groups.map(([name, events]) => (
         <section key={name}>
           <div className="ev-row ev-head">
@@ -112,6 +125,6 @@ export function EventLevels({ config, read, local, onSave }: EventLevelsProps) {
           })}
         </section>
       ))}
-    </div>
+    </div></>
   );
 }

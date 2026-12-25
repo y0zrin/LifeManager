@@ -15,7 +15,7 @@ pub struct Kind {
     pub commit: &'static str,
 }
 
-pub const KINDS: [Kind; 8] = [
+pub const KINDS: [Kind; 9] = [
     Kind { key: "routines", path: "config/routines.yaml", label: "ルーチン設定", empty: "[]", commit: "ルーチン設定を更新" },
     Kind {
         key: "notifications",
@@ -39,6 +39,8 @@ pub const KINDS: [Kind; 8] = [
     Kind { key: "estimate", path: "config/estimate.yaml", label: "見積もりの単位", empty: "null", commit: "見積もりの単位を更新" },
     // メンバーのニックネーム（{"ログイン名":"ニックネーム"}）。自分の分だけを自分で登録し、チームの全員に表示する（#267）
     Kind { key: "nicknames", path: "config/members.yaml", label: "ニックネーム", empty: "{}", commit: "ニックネームを更新" },
+    // Discord で @ で呼ぶための ID（{"ログイン名":"ID"}）。ニックネームと同じファイルに、自分の分だけを登録する（#589）
+    Kind { key: "discord_ids", path: "config/members.yaml", label: "Discord のユーザー ID", empty: "{}", commit: "Discord のユーザー ID を更新" },
 ];
 
 /// ニックネームの長さの上限（画面の入力欄と同じ。src/lib/nickname.ts）
@@ -80,13 +82,36 @@ pub fn clean_nickname(text: &str) -> String {
     line.trim_start_matches(['@', '＠']).trim().chars().take(NICKNAME_MAX).collect::<String>().trim_end().to_string()
 }
 
-/// ニックネームの一覧（JSON・YAML のどちらから読んでもよい）を、画面に出せる形にそろえる
-fn clean_nicknames(names: impl Iterator<Item = (String, String)>) -> BTreeMap<String, String> {
-    names.map(|(login, name)| (login, clean_nickname(&name))).filter(|(login, name)| !login.is_empty() && !name.is_empty()).collect()
+/// Discord のユーザー ID（17〜20 桁の数字）。「<@123…>」の形で貼られた時は、中の数字を取り出す。ほかの形なら空
+pub fn clean_discord_id(text: &str) -> String {
+    let id = text.trim().trim_start_matches("<@").trim_end_matches('>').trim();
+    let ok = (17..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit());
+    if ok { id.to_string() } else { String::new() }
 }
 
-/// members.yaml の nicknames（数字だけの名前を、人が引用符なしで書いていても読む）
-fn nicknames_in(content: &str) -> Result<BTreeMap<String, String>, String> {
+/// members.yaml に、人ごとに 1 つ持つ値（ニックネーム・Discord のユーザー ID）
+struct PerPerson {
+    /// ファイルの中の名前
+    field: &'static str,
+    /// 保存できる形にする。空なら、その人の分は持たない
+    clean: fn(&str) -> String,
+}
+
+fn per_person(key: &str) -> Option<PerPerson> {
+    match key {
+        "nicknames" => Some(PerPerson { field: "nicknames", clean: clean_nickname }),
+        "discord_ids" => Some(PerPerson { field: "discord", clean: clean_discord_id }),
+        _ => None,
+    }
+}
+
+/// 一覧（JSON・YAML のどちらから読んでもよい）を、使える形にそろえる
+fn clean_people(of: &PerPerson, values: impl Iterator<Item = (String, String)>) -> BTreeMap<String, String> {
+    values.map(|(login, value)| (login, (of.clean)(&value))).filter(|(login, value)| !login.is_empty() && !value.is_empty()).collect()
+}
+
+/// members.yaml の、人ごとの値（数字だけの値を、人が引用符なしで書いていても読む）
+fn people_in(of: &PerPerson, content: &str) -> Result<BTreeMap<String, String>, String> {
     let word = |v: &serde_yaml::Value| match v {
         serde_yaml::Value::String(s) => Some(s.clone()),
         serde_yaml::Value::Number(n) => Some(n.to_string()),
@@ -94,16 +119,17 @@ fn nicknames_in(content: &str) -> Result<BTreeMap<String, String>, String> {
         _ => None,
     };
     let file: serde_yaml::Value = serde_yaml::from_str(content).map_err(yaml_error)?;
-    let names = file.get("nicknames").and_then(|n| n.as_mapping()).cloned().unwrap_or_default();
-    Ok(clean_nicknames(names.iter().filter_map(|(k, v)| Some((word(k)?, word(v)?)))))
+    let values = file.get(of.field).and_then(|n| n.as_mapping()).cloned().unwrap_or_default();
+    Ok(clean_people(of, values.iter().filter_map(|(k, v)| Some((word(k)?, word(v)?)))))
 }
 
-/// 一覧（JSON）の、自分のニックネームだけを変えたもの。空なら外す
-pub fn with_nickname(names: &str, login: &str, nickname: &str) -> Result<String, String> {
-    let mut names: BTreeMap<String, String> = serde_json::from_str(names).map_err(json_error)?;
-    names.retain(|k, _| !k.eq_ignore_ascii_case(login));
-    names.insert(login.to_string(), nickname.to_string());
-    to_json(&clean_nicknames(names.into_iter()))
+/// 一覧（JSON）の、自分の値だけを変えたもの。空なら外す
+pub fn with_mine(key: &str, all: &str, login: &str, value: &str) -> Result<String, String> {
+    let of = per_person(key).ok_or_else(|| format!("知らない設定です: {}", key))?;
+    let mut all: BTreeMap<String, String> = serde_json::from_str(all).map_err(json_error)?;
+    all.retain(|k, _| !k.eq_ignore_ascii_case(login));
+    all.insert(login.to_string(), value.to_string());
+    to_json(&clean_people(&of, all.into_iter()))
 }
 
 fn notification_config(content: Option<&str>) -> NotificationConfig {
@@ -115,6 +141,9 @@ fn notification_config(content: Option<&str>) -> NotificationConfig {
 /// ファイルの中身（ないときは None）から、画面に渡す JSON を作る
 pub fn read_part(kind: &Kind, content: Option<&str>) -> Result<String, String> {
     let Some(content) = content else { return Ok(kind.empty.to_string()) };
+    if let Some(of) = per_person(kind.key) {
+        return to_json(&people_in(&of, content)?);
+    }
     match kind.key {
         "routines" => to_json(&serde_yaml::from_str::<RoutineConfig>(content).map_err(yaml_error)?.routines),
         "notifications" => to_json(&serde_yaml::from_str::<NotificationConfig>(content).map_err(yaml_error)?.notifications),
@@ -125,7 +154,6 @@ pub fn read_part(kind: &Kind, content: Option<&str>) -> Result<String, String> {
             }
         }
         "reminders" => to_json(&serde_yaml::from_str::<ReminderConfig>(content).map_err(yaml_error)?.reminders),
-        "nicknames" => to_json(&nicknames_in(content)?),
         "views" => to_json(&serde_yaml::from_str::<Option<Vec<SavedView>>>(content).map_err(yaml_error)?.unwrap_or_default()),
         _ => to_json(&serde_yaml::from_str::<Value>(content).map_err(yaml_error)?),
     }
@@ -133,6 +161,12 @@ pub fn read_part(kind: &Kind, content: Option<&str>) -> Result<String, String> {
 
 /// 今のファイルの中身（ないときは None）の一部を json で置き換えた、新しいファイルの中身
 pub fn write_part(kind: &Kind, content: Option<&str>, json: &str) -> Result<String, String> {
+    if let Some(of) = per_person(kind.key) {
+        let all: BTreeMap<String, String> = serde_json::from_str(json).map_err(json_error)?;
+        let mut file = content.and_then(|c| serde_yaml::from_str::<serde_yaml::Mapping>(c).ok()).unwrap_or_default();
+        file.insert(of.field.into(), serde_yaml::to_value(clean_people(&of, all.into_iter())).map_err(yaml_error)?);
+        return to_yaml(&file);
+    }
     match kind.key {
         "routines" => {
             let routines: Vec<Routine> = serde_json::from_str(json).map_err(json_error)?;
@@ -155,12 +189,6 @@ pub fn write_part(kind: &Kind, content: Option<&str>, json: &str) -> Result<Stri
             to_yaml(&ReminderConfig { reminders })
         }
         "views" => to_yaml(&serde_json::from_str::<Vec<SavedView>>(json).map_err(json_error)?),
-        "nicknames" => {
-            let names: BTreeMap<String, String> = serde_json::from_str(json).map_err(json_error)?;
-            let mut file = content.and_then(|c| serde_yaml::from_str::<serde_yaml::Mapping>(c).ok()).unwrap_or_default();
-            file.insert("nicknames".into(), serde_yaml::to_value(clean_nicknames(names.into_iter())).map_err(yaml_error)?);
-            to_yaml(&file)
-        }
         _ => to_yaml(&serde_json::from_str::<Value>(json).map_err(json_error)?),
     }
 }
@@ -180,9 +208,9 @@ pub fn same_json(a: &str, b: &str) -> bool {
     }
 }
 
-/// ほかの人が同じころに変えた分と合わせる（ニックネームは人ごと、ほかは一覧の項目ごと）。base は変える前の内容
+/// ほかの人が同じころに変えた分と合わせる（ニックネームと Discord の ID は人ごと、ほかは一覧の項目ごと）。base は変える前の内容
 pub fn merge(key: &str, base: &str, local: &str, remote: &str) -> Option<String> {
-    if key == "nicknames" {
+    if per_person(key).is_some() {
         return merge_maps(base, local, remote);
     }
     merge_lists(base, local, remote)
@@ -271,12 +299,36 @@ mod tests {
         assert_eq!(names(&keep_others(routines, Some("routines: ["), Some("[]"), &list(&[&a])).unwrap()), ["a"]);
     }
 
+    // Discord の ID は、ニックネームと同じファイルの別の所に入り、お互いを消さない（#589）
+    #[test]
+    fn discord_ids_live_beside_the_nicknames() {
+        let (names, ids) = (kind("nicknames").unwrap(), kind("discord_ids").unwrap());
+        let mine = with_mine("discord_ids", "{}", "sato-taro", " <@123456789012345678> ").unwrap();
+        assert_eq!(mine, r#"{"sato-taro":"123456789012345678"}"#);
+        let yaml = write_part(ids, Some("nicknames:\n  sato-taro: さとう\n"), &mine).unwrap();
+        assert_eq!(read_part(names, Some(&yaml)).unwrap(), r#"{"sato-taro":"さとう"}"#);
+        assert_eq!(read_part(ids, Some(&yaml)).unwrap(), mine);
+        let yaml = write_part(names, Some(&yaml), r#"{"sato-taro":"たろう"}"#).unwrap();
+        assert_eq!(read_part(ids, Some(&yaml)).unwrap(), mine);
+        // 人が引用符なしで書いた数字も読む。ID の形でない物は使わない
+        assert_eq!(read_part(ids, Some("discord:\n  a: 123456789012345678\n  b: '@everyone'\n  c: 12\n")).unwrap(), r#"{"a":"123456789012345678"}"#);
+        assert_eq!(read_part(ids, Some("nicknames: {}\n")).unwrap(), "{}");
+        // 同じころにほかの人が登録した分は残る。空なら外す
+        let other = r#"{"suzuki-hana":"223456789012345678"}"#;
+        let merged = merge("discord_ids", "{}", &mine, other).unwrap();
+        assert!(merged.contains("sato-taro") && merged.contains("suzuki-hana"));
+        assert_eq!(with_mine("discord_ids", &merged, "Sato-Taro", "").unwrap(), other);
+        for bad in ["", "1234567890123456", "123456789012345678901", "sato", "１２３４５６７８９０１２３４５６７８"] {
+            assert_eq!(clean_discord_id(bad), "");
+        }
+    }
+
     // 自分のニックネームを登録しても、同じころにほかの人が登録した分は消えない（#267）
     #[test]
     fn nicknames_are_merged_per_person() {
         let k = kind("nicknames").unwrap();
         assert_eq!(read_part(k, None).unwrap(), "{}");
-        let mine = with_nickname("{}", "sato-taro", "さとう").unwrap();
+        let mine = with_mine("nicknames", "{}", "sato-taro", "さとう").unwrap();
         let yaml = write_part(k, None, &mine).unwrap();
         assert_eq!(yaml, "nicknames:\n  sato-taro: さとう\n");
         // 画面が読んだあとで hana が登録した・自分は別の端末で変えた
@@ -284,7 +336,7 @@ mod tests {
         assert_eq!(keep_others(k, Some(now), Some("{}"), &mine).unwrap(), r#"{"sato-taro":"さとう","suzuki-hana":"はな"}"#);
         // 外す（大文字と小文字の違いは同じ人）
         let both = read_part(k, Some(now)).unwrap();
-        assert_eq!(with_nickname(&both, "Sato-Taro", "").unwrap(), r#"{"suzuki-hana":"はな"}"#);
+        assert_eq!(with_mine("nicknames", &both, "Sato-Taro", "").unwrap(), r#"{"suzuki-hana":"はな"}"#);
         assert_eq!(merge("nicknames", &both, r#"{"suzuki-hana":"はな"}"#, r#"{"sato-taro":"たろう","suzuki-hana":"ハナ"}"#).unwrap(), r#"{"suzuki-hana":"ハナ"}"#);
         // 人が書いたファイル: 数字だけの名前・余分な項目（残す）・空のファイル
         let by_hand = "note: メモ\nnicknames:\n  123: 456\n  a: [x]\n  b: ''\n";

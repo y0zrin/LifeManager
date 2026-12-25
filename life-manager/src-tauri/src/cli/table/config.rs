@@ -144,7 +144,7 @@ pub const TABLE: &[Spec] = &[
 ];
 
 /// 設定の名前と、ないときの内容
-const KEYS: [&str; 8] = ["routines", "reminders", "notifications", "event_notifications", "board", "views", "estimate", "nicknames"];
+const KEYS: [&str; 9] = ["routines", "reminders", "notifications", "event_notifications", "board", "views", "estimate", "nicknames", "discord_ids"];
 
 fn explain(e: String) -> String {
     payload::describe_error(&e)
@@ -212,7 +212,7 @@ fn default_of(key: &str) -> Value {
             let one = |e: &str| json!({ "enabled": true, "channels": if e == "routine_created" { json!(["os", "discord"]) } else { json!(["discord"]) } });
             json!({ "enabled": true, "os_for_own_actions": false, "events": events.iter().map(|e| (e.to_string(), one(e))).collect::<Map<_, _>>() })
         }
-        "nicknames" => json!({}),
+        "nicknames" | "discord_ids" => json!({}),
         _ => json!([]),
     }
 }
@@ -221,6 +221,9 @@ async fn config_save(args: Args) -> Result<Reply, Fail> {
     let key = key_of(&args)?;
     if key == "nicknames" {
         return usage("ニックネームは、自分の分だけを team nickname で登録します");
+    }
+    if key == "discord_ids" {
+        return usage("Discord のユーザー ID は、自分の分だけを team discord-id で登録します");
     }
     let Some(text) = text_of(&args, "--json-text", "--file")? else {
         return usage("--file か --json-text で、設定の中身を指定してください");

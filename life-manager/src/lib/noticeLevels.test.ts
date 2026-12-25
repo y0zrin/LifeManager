@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { levelOf, TASK_EVENTS, TEAM_EVENTS, withLevel } from "./noticeLevels";
+import { callsPeople, levelOf, TASK_EVENTS, TEAM_EVENTS, withCalls, withLevel } from "./noticeLevels";
 import type { EventNotificationConfig } from "./types";
 
 const saved = (events: EventNotificationConfig["events"], enabled = true): EventNotificationConfig => ({ enabled, os_for_own_actions: false, events });
@@ -34,6 +34,18 @@ describe("Discord に送るイベントの設定（#587）", () => {
     expect(next.events.help_asked).toEqual({ enabled: true, channels: ["discord", "everyone"] });
     expect([...TASK_EVENTS, ...TEAM_EVENTS].filter((e) => levelOf(next, e) !== "off")).toEqual(["help_asked"]);
     expect(withLevel(null, "issue_closed", "off").events.issue_closed).toEqual({ enabled: false, channels: ["discord"] });
+  });
+
+  it("相手を @ で呼ぶかを変えても、イベントの設定は変わらない（#589）", () => {
+    expect(callsPeople(null)).toBe(true);
+    const off = withCalls(saved({ issue_closed: { enabled: false, channels: ["discord"] } }), false);
+    expect([callsPeople(off), levelOf(off, "issue_closed"), levelOf(off, "issue_created")]).toEqual([false, "off", "on"]);
+    expect(callsPeople(withLevel(off, "release", "off"))).toBe(false);
+    expect(callsPeople(withCalls(off, true))).toBe(true);
+    // 全部を止めている間は呼ばない。イベントを 1 つ変えただけでは、呼び始めない
+    const stopped = saved({}, false);
+    expect(callsPeople(stopped)).toBe(false);
+    expect(callsPeople(withLevel(stopped, "release", "on"))).toBe(false);
   });
 
   it("知らないイベントの設定は残す", () => {

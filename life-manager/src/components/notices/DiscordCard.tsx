@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { copyText } from "../../lib/clipboard";
+import { discordIdOf, type DiscordIds } from "../../lib/discordIds";
 import { tr, translateMessage } from "../../lib/i18n";
 import { invoke } from "../../lib/invoke";
 import { nick } from "../../lib/nickname";
@@ -52,12 +53,17 @@ interface DiscordCardProps {
   onSaveConfig: (config: EventNotificationConfig) => Promise<void>;
   /** 操作の結果を上のバーに出す */
   onStatus: (message: string) => void;
+  members: { login: string }[];
+  discordIds: DiscordIds;
+  me: string;
+  /** 自分の Discord のユーザー ID を登録する画面へ */
+  onRegister: () => void;
 }
 
 /** 前に読んだつなぎ先。開き直した時は、これを出してから読み直す */
 const known = new Map<string, Connection>();
 
-export function DiscordCard({ owner, repo, local, config, configRead, onSaveConfig, onStatus }: DiscordCardProps) {
+export function DiscordCard({ owner, repo, local, config, configRead, onSaveConfig, onStatus, members, discordIds, me, onRegister }: DiscordCardProps) {
   const place = `${owner}/${repo}`;
   const [conn, setConn] = useState<Connection | null>(known.get(place) ?? null);
   const [readError, setReadError] = useState("");
@@ -172,6 +178,12 @@ export function DiscordCard({ owner, repo, local, config, configRead, onSaveConf
     </form>
   );
 
+  const calls = local ? undefined : {
+    registered: members.filter((m) => discordIdOf(discordIds, m.login)).length,
+    members: members.length,
+    onRegister: discordIdOf(discordIds, me) ? undefined : onRegister,
+  };
+
   const more: MoreItem[] = [];
   if (connected && canChange) {
     if (!gone) more.push({ icon: "🔗", label: tr("つなぎ直す"), onClick: () => setMode("form") });
@@ -236,7 +248,7 @@ export function DiscordCard({ owner, repo, local, config, configRead, onSaveConf
       {conn && (!connected || mode === "form") && form}
       {/* つなぎ先はこの端末だけでも、送るイベントの設定はチームで共有している */}
       {connected && !shared && !local && <div className="nc-sub">{tr("送るイベント")} <Scope shared /></div>}
-      {connected && <EventLevels config={config} read={configRead} local={local} onSave={onSaveConfig} />}
+      {connected && <EventLevels config={config} read={configRead} local={local} onSave={onSaveConfig} calls={calls} />}
     </NoticeCard>
   );
 }

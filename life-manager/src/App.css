@@ -17428,6 +17428,68 @@ button.lh:hover {
   background: var(--bg-tertiary);
 }
 
+/* 担当・返事・レビューの相手を呼ぶ設定（#589） */
+.ev-calls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: var(--space-md);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--font-sm);
+}
+
+.ev-calls-main {
+  flex: 1 1 200px;
+  color: var(--text-primary);
+}
+
+.ev-calls-count {
+  color: var(--text-muted);
+}
+
+/* メンバーの、Discord のユーザー ID */
+.team-id-row {
+  display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-id-label {
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+  white-space: nowrap;
+}
+
+.team-id-row .team-nick {
+  flex: 0 1 200px;
+  min-width: 0;
+}
+
+.dc-how.team-nick-note {
+  padding-left: 46px;
+}
+
+/* Discord で @ で呼べる人の印 */
+.team-discord {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--discord);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+
+.team-id-row .dc-q {
+  min-width: 28px;
+  min-height: 0;
+  padding: 2px 8px;
+}
+
 /* Discord に送るイベント（#587）: PC は 送らない・送る・@everyone の表、スマホは行を押して選ぶ */
 .ev-groups {
   display: grid;

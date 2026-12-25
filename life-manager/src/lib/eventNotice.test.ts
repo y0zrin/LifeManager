@@ -7,7 +7,7 @@ import { notifyPullMerged, notifyPullOpened, notifyRelease, notifyReviewed, setE
 import { buildNotice } from "./noticeText";
 import type { EventNotice } from "./types";
 
-const pull = { number: 21, title: "ステージ 1 の背景", html_url: "https://github.com/o/r/pull/21", draft: false };
+const pull = { number: 21, title: "ステージ 1 の背景", html_url: "https://github.com/o/r/pull/21", draft: false, user: { login: "sota", avatar_url: "" } };
 const cards = () => sent.mock.calls.map(([, args]) => (args.notice as EventNotice).card);
 
 beforeEach(() => {
@@ -28,6 +28,15 @@ describe("プルリクとリリースの通知（#587）", () => {
   it("マージには、一緒に終わったタスクを書く", () => {
     notifyPullMerged("o", "r", pull, [12, 13]);
     expect(cards()[0].text).toBe("マージしました（#12、#13 も完了）");
+  });
+
+  it("レビューの相手と、文の中で呼んだ人を渡す（#589）", () => {
+    const calls: (string[] | undefined)[] = [];
+    setEventNotifier("o", "r", (_event, _title, _text, more) => (calls.push(more?.calls), null));
+    notifyPullOpened("o", "r", pull, ["hana", "ken"]);
+    notifyReviewed("o", "r", pull, "COMMENT", "@hana もみてください `@ken`\n> @taro 前の文");
+    notifyPullMerged("o", "r", pull, []);
+    expect(calls).toEqual([undefined, ["hana", "ken"], ["sota", "hana"], undefined]);
   });
 
   it("レビューの結果と、書いた文", () => {

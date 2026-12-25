@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setNicknames } from "./nickname";
-import { buildNotice, createdText, excerpt, statusText, todoText, updatedText } from "./noticeText";
+import { buildNotice, createdText, excerpt, newAssignees, statusText, todoText, updatedText } from "./noticeText";
 import type { GitHubIssue } from "./types";
 
 afterEach(() => setNicknames({}));
@@ -12,7 +12,7 @@ describe("Discord に送る通知の中身（#586）", () => {
     setNicknames({ "tanaka-ken": "けん" });
     const n = buildNotice("issue_closed", { title: "敵の AI", text: "完了しました" }, me);
     expect(n.message).toBe("✅ {issue} 敵の AI: 完了しました");
-    expect(n.card).toEqual({ event: "issue_closed", icon: "✅", title: "敵の AI", text: "完了しました", who: "けん", login: "tanaka-ken", avatar: me.avatar, url: "", everyone: false });
+    expect(n.card).toEqual({ event: "issue_closed", icon: "✅", title: "敵の AI", text: "完了しました", who: "けん", login: "tanaka-ken", avatar: me.avatar, url: "", everyone: false, calls: [] });
   });
 
   it("まぎらわしい名前には、画面の言語に関係なく日本語の形でユーザー名を付ける", () => {
@@ -25,6 +25,18 @@ describe("Discord に送る通知の中身（#586）", () => {
     expect(excerpt("🆘 助けて\n<!-- lm:help -->\n\n\n\nプッシュできません")).toBe("🆘 助けて\n\nプッシュできません");
     expect(excerpt("![画面](https://x/y.png)\n![](a.png)\n<img src=\"a\" width=3>")).toBe("🖼 画面\n🖼 画像\n🖼 画像");
     expect(excerpt("- [ ] まだ\r\n- [x] 済み")).toBe("☐ まだ\n☑ 済み");
+  });
+
+  it("コメントの @ は、ニックネームにする", () => {
+    setNicknames({ "suzuki-hana": "はな" });
+    expect(excerpt("@suzuki-hana 見ました。@sato-taro も a@suzuki-hana.jp も")).toBe("@はな 見ました。@sato-taro も a@suzuki-hana.jp も");
+  });
+
+  it("新しく担当になった人だけを選ぶ", () => {
+    const before = { assignees: [{ login: "Sato-Taro", avatar_url: "" }] } as Pick<GitHubIssue, "assignees">;
+    expect(newAssignees(before, ["sato-taro", "suzuki-hana"])).toEqual(["suzuki-hana"]);
+    expect(newAssignees(before, undefined)).toEqual([]);
+    expect(newAssignees(undefined, ["suzuki-hana"])).toEqual(["suzuki-hana"]);
   });
 
   it("長いコメントは切り、コードの途中なら閉じる", () => {

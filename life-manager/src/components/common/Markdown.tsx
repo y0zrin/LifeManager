@@ -2,6 +2,7 @@ import { Fragment, useMemo, type KeyboardEvent, type MouseEvent, type ReactNode 
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { parseMarkdown, type Block, type Inline, type ListItem } from "../../lib/markdown";
 import { tr } from "../../lib/i18n";
+import { nick, nickFull } from "../../lib/nickname";
 
 // Issue の本文とコメントの Markdown を整えて出す（#339）。HTML としては読まず、React の要素に組み立てる。
 // リンクと画像はブラウザで開く。押しても、まわりの onClick（本文を直す欄にする）には伝えない。
@@ -91,8 +92,8 @@ export function Markdown({ text, onOpenIssue, onToggleTask, busy = false, classN
           );
         case "mention":
           return (
-            <span key={i} className="gfm-mention">
-              @{n.login}
+            <span key={i} className="gfm-mention" title={nickFull(n.login)}>
+              @{nick(n.login)}
             </span>
           );
       }

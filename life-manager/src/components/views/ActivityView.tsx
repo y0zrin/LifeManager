@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { KIND_LABELS, dayLabel, describe, helpRoles, kindOf, milestoneEvents, timeOf, type ActivityKind, type Described, type Part, type RefPart } from "../../lib/activity";
+import { KIND_LABELS, dayLabel, describe, helpRoles, isRef, kindOf, milestoneEvents, personText, timeOf, type ActivityKind, type Described, type Part, type RefPart } from "../../lib/activity";
 import { ago } from "../../lib/pulls";
 import { commentPreview } from "../../lib/help";
 import type { ActivityState } from "../../hooks/useActivity";
@@ -18,6 +18,7 @@ import { TodayCard, type TodayProps } from "../common/TodayCard";
 import { PhoneBar, PhoneBtn, PhoneRow, PhoneSeg } from "../phone/PhoneBar";
 import { PhoneMine } from "../phone/PhoneMine";
 import { PartsText } from "../phone/PhoneTodos";
+import { nick } from "../../lib/nickname";
 
 interface ActivityViewProps {
   owner: string;
@@ -92,7 +93,7 @@ function MilestoneBanner({ id, children }: { id: string; children: ReactNode }) 
 
 /** スマホの達成の帯: 帯ごと押すと、最後に終えたタスクを開く */
 function PhoneBanner({ id, d, time, onOpen }: { id: string; d: Described; time: string; onOpen: (p: RefPart) => void }) {
-  const last = d.sub?.find((p): p is RefPart => typeof p === "object" && p.kind !== "actor");
+  const last = d.sub?.find(isRef);
   return (
     <MilestoneBanner id={id}>
       <span className="av-ms-trophy" aria-hidden="true">{d.icon}</span>
@@ -126,13 +127,15 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
     parts.map((p, i) =>
       typeof p === "string" ? (
         <span key={i}>{p}</span>
-      ) : p.kind === "actor" ? (
-        <b key={i}>{p.name}</b>
-      ) : (
+      ) : isRef(p) ? (
         <button key={i} type="button" className="pr-ref" title={p.title ?? undefined} onClick={() => open(p)}>
           #{p.number}
           {p.title ? ` ${p.title}` : ""}
         </button>
+      ) : p.kind === "actor" ? (
+        <b key={i}>{personText(p)}</b>
+      ) : (
+        <span key={i}>{personText(p)}</span>
       ),
     );
 
@@ -237,7 +240,7 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
                       ) : (
                         <div key={group[0].e.id} className="ph-panel">
                           {group.map(({ e, d }) => {
-                            const target = d!.parts.find((p): p is RefPart => typeof p === "object" && p.kind !== "actor");
+                            const target = d!.parts.find(isRef);
                             const commits = (d!.commits ?? []).map((c) => ({ hash: c.sha, subject: c.message, author: e.actor, date: e.at }));
                             const sub = d!.detail ? `「${commentPreview(d!.detail).slice(0, 100)}」` : commits.map((c) => c.subject).join(tr("・"));
                             const act = target ? () => open(target) : commits.length === 1 ? () => setCommit(commits[0]) : commits.length > 1 ? () => setPushed(commits) : undefined;
@@ -265,7 +268,7 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
             <PhoneBar>
               <PhoneRow>
                 <PhoneBtn size="wide" on={!!who || !!kind} onClick={() => setFiltering(true)}>
-                  <span className="phone-btn-text">{tr("だれ: {who}・種類: {kind}", { who: who || tr("すべて"), kind: kind ? KIND_LABELS[kind] : tr("すべて") })}</span> <span aria-hidden="true">▴</span>
+                  <span className="phone-btn-text">{tr("だれ: {who}・種類: {kind}", { who: who ? nick(who) : tr("すべて"), kind: kind ? KIND_LABELS[kind] : tr("すべて") })}</span> <span aria-hidden="true">▴</span>
                 </PhoneBtn>
                 {reloadBtn}
               </PhoneRow>
@@ -286,7 +289,7 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
         >
           <div className="m-form">
             <span>{tr("だれ")}</span>
-            <div className="m-chips">{["", ...actors].map((a) => chip(who === a, a || tr("すべて"), whoCount(a), () => setWho(a)))}</div>
+            <div className="m-chips">{["", ...actors].map((a) => chip(who === a, a ? nick(a) : tr("すべて"), whoCount(a), () => setWho(a)))}</div>
             <span>{tr("種類")}</span>
             <div className="m-chips">{(["", ...kinds] as const).map((k) => chip(kind === k, k ? KIND_LABELS[k] : tr("すべて"), kindCount(k), () => setKind(k)))}</div>
           </div>
@@ -338,13 +341,15 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
                       {t.parts.map((p, i) =>
                         typeof p === "string" ? (
                           <span key={i}>{p}</span>
-                        ) : p.kind === "actor" ? (
-                          <b key={i}>{p.name}</b>
-                        ) : (
+                        ) : isRef(p) ? (
                           <b key={i} className="av-ref">
                             #{p.number}
                             {p.title ? ` ${p.title}` : ""}
                           </b>
+                        ) : p.kind === "actor" ? (
+                          <b key={i}>{personText(p)}</b>
+                        ) : (
+                          <span key={i}>{personText(p)}</span>
                         ),
                       )}
                     </span>
@@ -366,7 +371,7 @@ export function ActivityView({ owner, repo, activity, onOpenIssue, onOpenPull, o
               <option value="">{trx("だれ: すべて（{whoCount}）", { whoCount: whoCount("") })}</option>
               {actors.map((a) => (
                 <option key={a} value={a}>
-                  {a}（{whoCount(a)}）
+                  {nick(a)}（{whoCount(a)}）
                 </option>
               ))}
             </select>

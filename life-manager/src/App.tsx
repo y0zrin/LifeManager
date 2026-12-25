@@ -108,6 +108,7 @@ import type { Todo } from "./lib/activity";
 import { manualSection, openManual } from "./lib/manual";
 import { motionOn, setMotionEnabled, stepDirection, withTransition } from "./lib/motion";
 import { tr, trx, jaOf } from "./lib/i18n";
+import { nick, nicknameOf } from "./lib/nickname";
 
 /** phone: スマホの下の帯での名前（長いものは \n で 2 行に。となりとくっつかないように） */
 type NavItem = { key: ViewType; icon: string; label: string; phone?: string };
@@ -378,6 +379,7 @@ function App() {
     onFocus: () => {
       void gh.loadLabels();
       void gh.loadMilestones();
+      void gh.loadSettingsFor("names");
     },
   });
   // コマンド（lifemanager）が変えることのある、この PC のプロジェクトの一覧と作業フォルダ・開いた画面の設定（7-40）
@@ -1653,6 +1655,7 @@ function App() {
           {view === "insights" && gh.connected && (
             <InsightsView
               events={activity.feed?.events ?? null}
+              onAddNickname={gh.nicknamesRead && !nicknameOf(gh.currentUser) ? () => openSettings("connection", "settings-nickname") : undefined}
               me={gh.currentUser}
               today={gh.isLocal ? {
                 closedIssues: gh.closedIssues,
@@ -1832,6 +1835,7 @@ function App() {
               owner={gh.owner}
               repo={gh.repo}
               onSetupLabels={gh.setupLabels}
+              onSaveNickname={gh.saveNickname}
               onUpdateLabel={gh.updateLabel}
               onDeleteLabel={gh.deleteLabel}
               onCreateLabel={gh.createLabel}
@@ -2044,7 +2048,7 @@ function App() {
           onSend={async (body, to) => {
             const sent = await gh.createComment(helpFor.number, body);
             setCommentsVersion((v) => v + 1);
-            const who = to.map((l) => `@${l}`).join(" ");
+            const who = to.map((l) => `@${nick(l)}`).join(" ");
             // つながらないときは送信待ち（まだ呼べていない）。つながったら送る
             gh.setStatus(sent?._pending
               ? tr("🆘 {issueRef} で {who} に助けを求めるコメントは、まだ送れていません（つながったら送ります）", { issueRef: issueRef(helpFor.number), who })

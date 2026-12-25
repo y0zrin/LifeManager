@@ -31,6 +31,8 @@ import { isMobile, keyHint } from "../../lib/platform";
 import { labelCategories } from "../../lib/labelCategory";
 import { labelText, tr, trx, localeTag } from "../../lib/i18n";
 import { searchKey } from "../../lib/searchKey";
+import { PersonName } from "./PersonName";
+import { nick, nickFull } from "../../lib/nickname";
 
 /** 詳細のタブ: 履歴（コメントと変更。はじめはこれ）・設定（ラベル・担当・ガントなど）・つながり（サブイシュー・関連）。内容（本文）はタブの上にいつも出す。スマホ（1.1.1）では、本文もタブ（はじめはこれ） */
 type DetailTab = "body" | "history" | "settings" | "links" | "artifacts";
@@ -601,9 +603,9 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
           tr("担当"),
           issue.assignees && issue.assignees.length > 0
             ? issue.assignees.map((a) => (
-                <span key={a.login} className="idm-person">
+                <span key={a.login} className="idm-person" title={nickFull(a.login)}>
                   <Avatar login={a.login} url={a.avatar_url} className="avatar-sm" />
-                  {a.login}
+                  {nick(a.login)}
                 </span>
               ))
             : none(tr("だれもいない")),
@@ -612,9 +614,9 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
               {collaborators.map((c) => {
                 const active = editAssignees.includes(c.login);
                 return (
-                  <span key={c.login} onClick={() => toggleAssignee(c.login)} className={`idm-pick${active ? " on" : ""}`}>
+                  <span key={c.login} onClick={() => toggleAssignee(c.login)} className={`idm-pick${active ? " on" : ""}`} title={nickFull(c.login)}>
                     <Avatar login={c.login} url={c.avatar_url} className="avatar-sm" />
-                    {c.login}
+                    {nick(c.login)}
                   </span>
                 );
               })}
@@ -909,7 +911,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
               <div key={c.id} style={{ padding: "10px", background: "var(--bg-secondary)", borderRadius: "6px", border: "1px solid var(--border-default)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
                   <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--accent-blue)" }}>
-                    {c.user?.login ?? "unknown"}
+                    {c.user ? <PersonName login={c.user.login} /> : "unknown"}
                     {c._pending && <PendingChip />}
                   </span>
                   {c._sending ? (
@@ -1073,9 +1075,9 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
             ))}
             {shownLabels.length === 0 && <span className="idm-none">{tr("ラベルなし")}</span>}
             {(issue.assignees ?? []).map((a) => (
-              <span key={a.login} className="idm-person">
+              <span key={a.login} className="idm-person" title={nickFull(a.login)}>
                 <Avatar login={a.login} url={a.avatar_url} className="avatar-sm" />
-                {a.login}
+                {nick(a.login)}
               </span>
             ))}
           </button>

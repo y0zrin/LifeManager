@@ -660,6 +660,21 @@ pub async fn save_config(app: &Host, client: &GitHubClient, owner: &str, repo: &
     Ok(format!("{}を保存しました{}", kind.label, PENDING_NOTE))
 }
 
+/// 自分のニックネームを登録する（空なら外す。#267）。ログインしている人の分だけを変え、ほかの人の分は今のものを残す
+pub async fn save_nickname(app: &Host, client: &GitHubClient, owner: &str, repo: &str, nickname: &str) -> Result<String, String> {
+    let login = login_of(app, client, owner, repo).await?;
+    let now = match store::pending_config(&store::read_store(app, owner, repo), "nicknames") {
+        Some(json) => json,
+        None => match read_config_strict(client, owner, repo, "nicknames").await {
+            Ok(json) => json,
+            Err(e) if is_network_error(&e) => read_config(app, client, owner, repo, "nicknames").await?,
+            Err(e) => return Err(e),
+        },
+    };
+    let json = config::with_nickname(&now, &login, nickname)?;
+    save_config(app, client, owner, repo, "nicknames", json, Some(now)).await
+}
+
 // --- 日誌 ---
 
 #[derive(Debug, Serialize)]
@@ -762,7 +777,7 @@ async fn login_of(app: &Host, client: &GitHubClient, owner: &str, repo: &str) ->
     let json = get_current_user(app, client, Some(owner), Some(repo)).await?;
     let fetched = login(&serde_json::from_str(&json).unwrap_or(Value::Null));
     if fetched.is_empty() {
-        return Err("ログインしている人が分からないため、ノートを保存できません".into());
+        return Err("ログインしている人が分からないため、保存できません".into());
     }
     Ok(fetched)
 }

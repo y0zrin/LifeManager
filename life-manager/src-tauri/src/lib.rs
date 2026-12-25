@@ -814,6 +814,7 @@ async fn team_overview(state: Session, owner: String, repo: String) -> Result<St
     Ok(serde_json::json!({
         "admin": admin,
         "push": push,
+        "private": info["private"].as_bool().unwrap_or(false),
         "organization": organization,
         "members": members,
         "members_error": members_error,
@@ -1549,6 +1550,32 @@ async fn save_estimate_config(
     return save_config(&app, &state, &owner, &repo, "estimate", config, None).await;
 }
 
+// --- メンバーのニックネーム（#267） ---
+
+/// リポジトリに登録されているニックネーム（{"ログイン名":"ニックネーム"}）
+#[tauri::command]
+async fn get_nicknames(
+    app: Host,
+    state: Session,
+    owner: String,
+    repo: String,
+) -> Result<String, String> {
+    return read_config(&app, &state, &owner, &repo, "nicknames").await;
+}
+
+/// 自分のニックネームを登録する（空なら外す）
+#[tauri::command]
+async fn save_nickname(
+    app: Host,
+    state: Session,
+    owner: String,
+    repo: String,
+    nickname: String,
+) -> Result<String, String> {
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::save_nickname(&app, &b, &owner, &repo, &nickname).await;
+}
+
 // --- 保存した見方（タスク一覧） ---
 
 #[tauri::command]
@@ -1790,6 +1817,8 @@ pub fn run() {
             save_saved_views,
             get_estimate_config,
             save_estimate_config,
+            get_nicknames,
+            save_nickname,
             set_discord_webhook,
             load_discord_webhook,
             test_discord_webhook,

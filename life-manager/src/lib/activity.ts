@@ -6,6 +6,7 @@ import type { Verdicts } from "./pulls";
 import type { CheckSummary, Stack } from "./actions";
 import { daysUntil, dueOf } from "./due";
 import { joinNames, tr, weekdayShort } from "./i18n";
+import { nick } from "./nickname";
 
 export interface ActivityEvent {
   id: string;
@@ -60,8 +61,20 @@ export const activityFeed = (owner: string, repo: string) => invoke<ActivityFeed
 
 /** 押せる Issue・プルリクの番号 */
 export type RefPart = { kind: "issue" | "pull"; number: number; title?: string | null };
-/** 文の一部: 文字か、押せる番号か、した人の名前（太字） */
-export type Part = string | RefPart | { kind: "actor"; name: string };
+/** 文の中の人の名前。GitHub のユーザー名で持ち、出すとき（personText）にニックネームにする */
+export type PersonPart = { kind: "actor" | "people"; names: string[] };
+/** 文の一部: 文字か、押せる番号か、した人の名前（actor。太字）・ほかの人の名前（people） */
+export type Part = string | RefPart | PersonPart;
+
+export const isRef = (p: Part): p is RefPart => typeof p === "object" && p.kind !== "actor" && p.kind !== "people";
+export const personText = (p: PersonPart): string => joinNames(p.names.map(nick));
+const people = (...names: string[]): Part => ({ kind: "people", names });
+const actorPart = (name: string): Part => ({ kind: "actor", names: [name] });
+
+/** 文を、文字だけにする（Issue・プルリクは「#11 題名」。pullMark はプルリクの前に付ける印） */
+export function plainParts(parts: Part[], pullMark = ""): string {
+  return parts.map((p) => (typeof p === "string" ? p : isRef(p) ? `${p.kind === "pull" ? pullMark : ""}#${p.number}${p.title ? ` ${p.title}` : ""}` : personText(p))).join("");
+}
 
 /**
  * 文の形（日本語の鍵）を今の言語にして、{ref}・{actor} などの場所に Part を入れる（#256。語順が言語で変わっても崩れない）。
@@ -123,7 +136,7 @@ const ref = (e: ActivityEvent, pull = !!e.pull): RefPart => ({ kind: pull ? "pul
 
 /** 起きたこと 1 つを、今の言語の文にする（出さないものは null）。help は 🆘 の流れの中での役（helpRoles）。した人は {actor}（太字） */
 export function describe(e: ActivityEvent, help?: HelpRole): Described | null {
-  const actor: Part = { kind: "actor", name: e.actor };
+  const actor = actorPart(e.actor);
   switch (e.type) {
     case MILESTONE_EVENT: {
       const left = e.due_on ? daysUntil(e.due_on.slice(0, 10), new Date(e.at)) : null;
@@ -167,13 +180,13 @@ export function describe(e: ActivityEvent, help?: HelpRole): Described | null {
         return { icon: "✅", tone: "done", parts: sentence("{actor} が {ref} を完了にしました", { actor, ref: r }) };
       }
       if (e.action === "reopened") return { icon: "↺", parts: sentence("{actor} が {ref} を開き直しました", { actor, ref: r }) };
-      if (e.action === "assigned" && e.assignee) return { icon: "👤", parts: sentence("{actor} が {ref} の担当を {assignee} にしました", { actor, ref: r, assignee: e.assignee }) };
+      if (e.action === "assigned" && e.assignee) return { icon: "👤", parts: sentence("{actor} が {ref} の担当を {assignee} にしました", { actor, ref: r, assignee: people(e.assignee) }) };
       return null;
     }
     case "IssueCommentEvent":
       if (e.action !== "created") return null;
       if (help?.role === "ask") return { icon: "🆘", tone: "help", parts: sentence("{actor} が {ref} で助けを求めました", { actor, ref: ref(e) }), detail: e.body ?? undefined };
-      if (help?.role === "answer") return { icon: "🤝", tone: "answer", parts: sentence("{actor} が {ref} で {asker} の 🆘 に答えました", { actor, ref: ref(e), asker: help.asker }), detail: e.body ?? undefined };
+      if (help?.role === "answer") return { icon: "🤝", tone: "answer", parts: sentence("{actor} が {ref} で {asker} の 🆘 に答えました", { actor, ref: ref(e), asker: people(help.asker) }), detail: e.body ?? undefined };
       if (help?.role === "resolved") return { icon: "🎉", tone: "resolved", parts: sentence("{actor} が {ref} の 🆘 を解決しました", { actor, ref: ref(e) }) };
       return { icon: "💬", parts: sentence("{actor} が {ref} にコメントしました", { actor, ref: ref(e) }), detail: e.body ?? undefined };
     case "CreateEvent":
@@ -187,7 +200,7 @@ export function describe(e: ActivityEvent, help?: HelpRole): Described | null {
       if (e.action !== "published") return null;
       return { icon: "🏷️", parts: e.prerelease ? sentence("{actor} が試用版 {ref} を出しました", { actor, ref: e.title ?? e.ref ?? "" }) : sentence("{actor} がリリース {ref} を出しました", { actor, ref: e.title ?? e.ref ?? "" }) };
     case "MemberEvent":
-      return e.action === "added" ? { icon: "👥", parts: sentence("{actor} が {member} をメンバーに入れました", { actor, member: e.member ?? "" }) } : null;
+      return e.action === "added" ? { icon: "👥", parts: sentence("{actor} が {member} をメンバーに入れました", { actor, member: people(e.member ?? "") }) } : null;
     case "ForkEvent":
       return { icon: "🍴", parts: sentence("{actor} がフォークしました", { actor }) };
     case "WatchEvent":
@@ -342,9 +355,9 @@ export function buildTodos(o: {
     }
     const v = o.verdicts[String(p.number)];
     if (v && v.changes_requested.length > 0) {
-      out.push({ key: `changes:${p.number}:${p.updated_at}`, icon: "✏️", tone: "warn", parts: sentence("{ref} で修正を頼まれています（{who}）", { ref: pr(p), who: joinNames(v.changes_requested) }), at: p.updated_at, target: { kind: "pull", number: p.number }, order: 1 });
+      out.push({ key: `changes:${p.number}:${p.updated_at}`, icon: "✏️", tone: "warn", parts: sentence("{ref} で修正を頼まれています（{who}）", { ref: pr(p), who: people(...v.changes_requested) }), at: p.updated_at, target: { kind: "pull", number: p.number }, order: 1 });
     } else if (v && v.approved.length > 0 && !p.draft && !(ck && ck.failure > 0)) {
-      out.push({ key: `approved:${p.number}:${p.updated_at}`, icon: "✔", tone: "ok", parts: sentence("{ref} が承認されました（{who}）。マージできます", { ref: pr(p), who: joinNames(v.approved) }), at: p.updated_at, target: { kind: "pull", number: p.number }, order: 4 });
+      out.push({ key: `approved:${p.number}:${p.updated_at}`, icon: "✔", tone: "ok", parts: sentence("{ref} が承認されました（{who}）。マージできます", { ref: pr(p), who: people(...v.approved) }), at: p.updated_at, target: { kind: "pull", number: p.number }, order: 4 });
     }
   }
 
@@ -400,18 +413,18 @@ export function buildTodos(o: {
       // 助けを求める（🆘）と、その解決（✅）は、名前を呼ばれたとは別に、目立つように。あとで解決になった 🆘 は出さない
       if (e.body.includes(HELP_MARK)) {
         if ((doneAt.get(e.number) ?? "") > e.at) continue;
-        out.push({ key: `help:${e.id}`, icon: "🆘", tone: "ng", parts: sentence("{actor} が助けを求めています ・ {ref}", { actor: e.actor, ref }), detail: e.body, at: e.at, target, order: -1 });
+        out.push({ key: `help:${e.id}`, icon: "🆘", tone: "ng", parts: sentence("{actor} が助けを求めています ・ {ref}", { actor: actorPart(e.actor), ref }), detail: e.body, at: e.at, target, order: -1 });
       } else if (e.body.includes(HELP_DONE_MARK)) {
-        out.push({ key: `helped:${e.id}`, icon: "✅", tone: "ok", parts: sentence("{actor} が 🆘 を解決にしました ・ {ref}", { actor: e.actor, ref }), detail: e.body, at: e.at, target, order: 6 });
+        out.push({ key: `helped:${e.id}`, icon: "✅", tone: "ok", parts: sentence("{actor} が 🆘 を解決にしました ・ {ref}", { actor: actorPart(e.actor), ref }), detail: e.body, at: e.at, target, order: 6 });
       } else if (handOver(e)) {
         const rest = e.body.trim().slice(handOver(e)![0].length).trim();
-        out.push({ key: `handover:${e.id}`, icon: "🤝", tone: "", parts: sentence("{actor} が {ref} をあなたに引き継ぎました", { actor: e.actor, ref }), detail: rest || undefined, at: e.at, target, order: 6 });
+        out.push({ key: `handover:${e.id}`, icon: "🤝", tone: "", parts: sentence("{actor} が {ref} をあなたに引き継ぎました", { actor: actorPart(e.actor), ref }), detail: rest || undefined, at: e.at, target, order: 6 });
       } else {
-        out.push({ key: `mention:${e.id}`, icon: "💬", tone: "", parts: sentence("{actor} が {ref} であなたの名前を出しました", { actor: e.actor, ref }), detail: e.body, at: e.at, target, order: 6 });
+        out.push({ key: `mention:${e.id}`, icon: "💬", tone: "", parts: sentence("{actor} が {ref} であなたの名前を出しました", { actor: actorPart(e.actor), ref }), detail: e.body, at: e.at, target, order: 6 });
       }
     }
     if (e.type === "IssuesEvent" && e.action === "assigned" && same(e.assignee, me) && !handedBy.has(`${e.number}:${e.actor}`)) {
-      out.push({ key: `assigned:${e.id}`, icon: "👤", tone: "", parts: sentence("{actor} が {ref} の担当をあなたにしました", { actor: e.actor, ref }), at: e.at, target, order: 7 });
+      out.push({ key: `assigned:${e.id}`, icon: "👤", tone: "", parts: sentence("{actor} が {ref} の担当をあなたにしました", { actor: actorPart(e.actor), ref }), at: e.at, target, order: 7 });
     }
   }
 

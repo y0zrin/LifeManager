@@ -10,6 +10,7 @@ import { SubIssueBadge } from "./SubIssueMarks";
 import { Avatar } from "./Avatar";
 import { tr, trx, listSep } from "../../lib/i18n";
 import { groupHeading } from "../../lib/section";
+import { nick, nickFull } from "../../lib/nickname";
 
 interface IssueTableProps {
   groups: TaskGroup[];
@@ -103,9 +104,9 @@ export function IssueTable({ groups, onSelect, picking, pickable = false, picked
                   <td><EstimateChip issue={issue} plain /></td>
                   <td>
                     {assignee ? (
-                      <span className="tt-who" title={issue.assignees?.map((a) => a.login).join(listSep())}>
+                      <span className="tt-who" title={issue.assignees?.map((a) => nickFull(a.login)).join(listSep())}>
                         <Avatar login={assignee.login} url={assignee.avatar_url} alt="" className="avatar-sm" />
-                        {assignee.login}
+                        {nick(assignee.login)}
                         {more > 0 && <span className="tt-muted">＋{more}</span>}
                       </span>
                     ) : (

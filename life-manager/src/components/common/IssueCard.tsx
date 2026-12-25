@@ -13,6 +13,7 @@ import { cardLabels, statusChoices } from "../../lib/labels";
 import { Avatar } from "./Avatar";
 import { isMobile } from "../../lib/platform";
 import { tr, localeTag, labelValueText } from "../../lib/i18n";
+import { nickFull } from "../../lib/nickname";
 
 export function IssueCard({
   issue,
@@ -189,7 +190,7 @@ export function IssueCard({
         {issue.assignees && issue.assignees.length > 0 && (
           <span style={{ display: "inline-flex", alignItems: "center", gap: "2px", marginLeft: "4px" }}>
             {issue.assignees.map((a) => (
-              <Avatar key={a.login} login={a.login} url={a.avatar_url} title={a.login} className="avatar-md" />
+              <Avatar key={a.login} login={a.login} url={a.avatar_url} title={nickFull(a.login)} className="avatar-md" />
             ))}
           </span>
         )}

@@ -22,6 +22,7 @@ import { GanttMobileChart, type MobileScale } from "./GanttMobileChart";
 import { joinNames, tr, trx } from "../../lib/i18n";
 import { newReveal, revealBusy, revealSeen, type RevealState } from "../../lib/ganttReveal";
 import { afterTransition, oneShotMotionOn } from "../../lib/motion";
+import { nick } from "../../lib/nickname";
 
 interface GanttViewProps {
   issues: GitHubIssue[];
@@ -848,7 +849,7 @@ export function GanttView({
             }
           >
             <div className="m-form">
-              {chips(tr("担当"), filterAssignee, assignees.map((a) => ({ key: a, name: a })), setFilterAssignee)}
+              {chips(tr("担当"), filterAssignee, assignees.map((a) => ({ key: a, name: nick(a) })), setFilterAssignee)}
               {chips(tr("状態"), filterStatus, statusLabels.map((l) => ({ key: l.name, name: statusName(l.name) })), setFilterStatus)}
               {chips(tr("セクション"), filterDomain, domainLabels.map((l) => ({ key: l.name, name: sectionOf(l.name) ?? l.name })), setFilterDomain)}
             </div>
@@ -914,7 +915,7 @@ export function GanttView({
           <SheetRow label={tr("担当")}>
             <select className="select-sm" value={filterAssignee} onChange={(e) => setFilterAssignee(e.target.value)}>
               <option value="">{tr("全員")}</option>
-              {assignees.map((a) => <option key={a} value={a}>{a}</option>)}
+              {assignees.map((a) => <option key={a} value={a}>{nick(a)}</option>)}
             </select>
           </SheetRow>
           <SheetRow label={tr("状態")}>
@@ -964,7 +965,7 @@ export function GanttView({
           <>
             <select className="select-sm" value={filterAssignee} onChange={(e) => setFilterAssignee(e.target.value)}>
               <option value="">{tr("全担当者")}</option>
-              {assignees.map((a) => <option key={a} value={a}>{a}</option>)}
+              {assignees.map((a) => <option key={a} value={a}>{nick(a)}</option>)}
             </select>
 
             <select className="select-sm" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
@@ -1228,7 +1229,7 @@ export function GanttView({
                       : tr("日程なし"),
                     links.self.estimate ? tr("見積 {estimate}", { estimate: links.self.estimate }) : null,
                     tr("進み {v}%", { v: links.self.progressValue }),
-                    links.self.assignees.length > 0 ? tr("担当 {join}", { join: links.self.assignees.map((a) => a.login).join(", ") }) : tr("担当なし"),
+                    links.self.assignees.length > 0 ? tr("担当 {join}", { join: links.self.assignees.map((a) => nick(a.login)).join(", ") }) : tr("担当なし"),
                   ]
                     .filter(Boolean)
                     .join(tr(" ・ "))}

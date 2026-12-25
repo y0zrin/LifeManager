@@ -926,7 +926,7 @@ pub fn enqueue_config(store: &mut RepoStore, key: &str, json: String, base: Opti
         Op::SaveConfig { kind, base: earlier, json: waiting, .. } if kind == key => {
             // 並んでいる変更を知らずに変えたとき（コマンドとアプリの両方で変えた）は、その分も残す（7-40）
             if let Some(seen) = seen.as_deref().filter(|s| !config::same_json(s, waiting)) {
-                json = config::merge_lists(seen, &json, waiting).unwrap_or_else(|| json.clone());
+                json = config::merge(key, seen, &json, waiting).unwrap_or_else(|| json.clone());
             }
             base = earlier.clone();
             false
@@ -1415,6 +1415,24 @@ mod tests {
             }
             other => panic!("{:?}", other),
         }
+    }
+
+    // つながらない間に登録したニックネーム（#267）: 最後の 1 つだけを送り、その間にほかの人が登録した分は残る
+    #[test]
+    fn a_waiting_nickname_is_sent_last_and_keeps_the_others() {
+        let mut store = store_with(json!([]));
+        let empty = "{}".to_string();
+        store.reads.insert("config:nicknames".into(), empty.clone());
+        let first = config::with_nickname(&empty, "sato-taro", "たろう").unwrap();
+        enqueue_config(&mut store, "nicknames", first.clone(), Some(empty.clone()));
+        let second = config::with_nickname(&first, "sato-taro", "さとう").unwrap();
+        enqueue_config(&mut store, "nicknames", second, Some(first));
+        assert_eq!(pending_config(&store, "nicknames").unwrap(), r#"{"sato-taro":"さとう"}"#);
+        assert_eq!(store.outbox.len(), 1);
+        let Some(Op::SaveConfig { json, base, .. }) = store.outbox.pop() else { panic!() };
+        assert_eq!(base.as_deref(), Some("{}"));
+        let remote = r#"{"suzuki-hana":"はな"}"#;
+        assert_eq!(config::merge("nicknames", &base.unwrap(), &json, remote).unwrap(), r#"{"sato-taro":"さとう","suzuki-hana":"はな"}"#);
     }
 
     // UT-162: 送信待ちに並んだ変更を知らずに、もう一方が変えても、どちらの分も残る（7-40）

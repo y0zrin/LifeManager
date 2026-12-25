@@ -2,10 +2,11 @@
 // 未読・既読は持たない（片付ける受信箱にしない）。新しい知らせが来たことだけ、🔔 に小さな点で出す
 import { emitTo } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { Part, Todo } from "./activity";
+import { plainParts, type Part, type Todo } from "./activity";
 import { countOf } from "./count";
 import { helpSummary } from "./help";
 import { tr, weekdayShort } from "./i18n";
+import { nickMentions } from "./nickname";
 
 export type NoticeKind =
   | "help" | "helped" | "assigned" | "review" | "mention" | "changes" | "approved" | "checks" | "due" | "run" | "milestone" | "summary";
@@ -119,7 +120,7 @@ export function newNoticeId(): string {
 
 /** 「あなたがすること」の文（Issue・プルリクは「#11 題名」） */
 export function partsText(parts: Part[]): string {
-  return parts.map((p) => (typeof p === "string" ? p : p.kind === "actor" ? p.name : `${p.kind === "pull" ? "🔃 " : ""}#${p.number}${p.title ? ` ${p.title}` : ""}`)).join("");
+  return plainParts(parts, "🔃 ");
 }
 
 function kindOfTodo(key: string): NoticeKind {
@@ -172,6 +173,7 @@ export function noticeFromTodo(todo: Todo, repo: string): Notice {
   const body = kind === "help"
     ? helpSummary(raw)
     : detail.split("\n").map((l) => l.replace(/^(\s*@[\w-]+[\s,、]*)+/, "").trim()).find(Boolean)?.slice(0, 120);
+  const shown = body && nickMentions(body);
   return {
     id: newNoticeId(),
     key: noticeKeyOf(todo.key),
@@ -179,7 +181,7 @@ export function noticeFromTodo(todo: Todo, repo: string): Notice {
     icon: todo.icon,
     tone: todo.tone,
     title: partsText(todo.parts),
-    body: body || undefined,
+    body: shown || undefined,
     // 🆘 は、りれきで整えて出すので、印も含めてそのまま
     detail: kind === "help" ? raw : detail || undefined,
     at: new Date().toISOString(),

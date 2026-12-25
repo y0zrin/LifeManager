@@ -17,6 +17,7 @@ import { issueForBranch } from "../../lib/branchName";
 import { PullFiles } from "./PullFiles";
 import { countOf } from "../../lib/count";
 import { tr, trx } from "../../lib/i18n";
+import { nick } from "../../lib/nickname";
 
 interface CreatePullDialogProps {
   owner: string;
@@ -288,7 +289,7 @@ export function CreatePullDialog(props: CreatePullDialogProps) {
                   checked={reviewers.includes(c.login)}
                   onChange={(e) => setReviewers(e.target.checked ? [...reviewers, c.login] : reviewers.filter((r) => r !== c.login))}
                 />
-                {c.login}
+                {nick(c.login)}
               </label>
             ))}
           </div>

@@ -19,6 +19,7 @@ import { isMobile, keyHint } from "../../lib/platform";
 import { isLocalProject } from "../../lib/project";
 import { defaultBranchOf, myWork, opensFree, parseIssueChoice, syncStep, workStashMessage, type IssueChoice } from "../../lib/workChoice";
 import { searchKey } from "../../lib/searchKey";
+import { nick } from "../../lib/nickname";
 
 /** コミット欄の書きかけ（画面を切り替えても消えないよう、App で持つ） */
 export interface CommitDraft {
@@ -726,7 +727,7 @@ function Workspace({
             {tr("引き継ぐ相手")}{" "}
             <select className="select-sm" value={handTo || others[0].login} onChange={(e) => setHandTo(e.target.value)}>
               {others.map((m) => (
-                <option key={m.login} value={m.login}>{m.login}</option>
+                <option key={m.login} value={m.login}>{nick(m.login)}</option>
               ))}
             </select>
           </label>
@@ -1662,7 +1663,7 @@ function IssueStep({ issues, milestones, owner, repo, issue, closedIssue, choice
     .filter((i) => !q || String(i.number).startsWith(q) || searchKey(i.title).includes(q));
   const missing = typeof choice === "number" && !issue && !closedIssue;
   const now = issue ?? closedIssue;
-  const others = (i: GitHubIssue) => (i.assignees ?? []).map((a) => a.login).filter((l) => l !== currentUser);
+  const others = (i: GitHubIssue) => (i.assignees ?? []).map((a) => a.login).filter((l) => l !== currentUser).map(nick);
   const openMs = milestones.filter((m) => m.state !== "closed");
   const closedMs = milestones.filter((m) => m.state === "closed");
 
@@ -1961,7 +1962,7 @@ function PastComments({ comments }: { comments: GitHubComment[] | null }) {
       ) : (
         past.map((c) => (
           <div key={c.id} className="w-report-item">
-            <span className="w-report-who">{c.user.login}</span>
+            <span className="w-report-who">{nick(c.user.login)}</span>
             <span className="w-report-when">{formatWhen(c.created_at)}</span>
             <p>{commentPreview(c.body).slice(0, 240)}</p>
           </div>

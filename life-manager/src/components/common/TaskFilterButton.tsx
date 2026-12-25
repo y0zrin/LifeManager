@@ -6,6 +6,7 @@ import { useDismiss } from "../../hooks/useDismiss";
 import { sectionOf } from "../../lib/section";
 import { labelValueText, tr } from "../../lib/i18n";
 import { popoverShift } from "../../lib/popoverShift";
+import { nick } from "../../lib/nickname";
 
 /** ラベルの種類（"状態:" など）と、その見出し・ラベル */
 export interface FilterCategory {
@@ -61,7 +62,7 @@ export function TaskFilterGroups(props: TaskFilterProps) {
   const people = [
     { login: "", name: tr("全員") },
     ...(currentUser ? [{ login: currentUser, name: tr("自分") }] : []),
-    ...collaborators.filter((c) => c.login !== currentUser).map((c) => ({ login: c.login, name: c.login })),
+    ...collaborators.filter((c) => c.login !== currentUser).map((c) => ({ login: c.login, name: nick(c.login) })),
   ];
 
   return (
@@ -202,7 +203,7 @@ function activeFilters(props: TaskFilterProps): { key: string; text: string; cle
       clear: () => onFiltersChange({ ...filters, [c.prefix]: { values: [], mode: f.mode } }),
     });
   }
-  if (assignee) chips.push({ key: "assignee", text: tr("担当者: {v}", { v: assignee === currentUser ? tr("自分") : assignee }), clear: () => onAssigneeChange("") });
+  if (assignee) chips.push({ key: "assignee", text: tr("担当者: {v}", { v: assignee === currentUser ? tr("自分") : nick(assignee) }), clear: () => onAssigneeChange("") });
   if (milestone !== null)
     chips.push({ key: "milestone", text: tr("マイルストーン: {v}", { v: milestone === "none" ? tr("なし") : milestoneTitle(milestone) ?? `#${milestone}` }), clear: () => onMilestoneChange(null) });
   if (state !== "open") chips.push({ key: "state", text: tr("表示: {STATE_LABELS}", { STATE_LABELS: STATE_LABELS[state] }), clear: () => onStateChange("open") });

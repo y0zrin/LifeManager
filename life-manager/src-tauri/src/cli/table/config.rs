@@ -126,7 +126,7 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "config show",
         words: &["名前"],
-        about: "設定を JSON で表示する（名前は routines・reminders・notifications・event_notifications・board・views・estimate）",
+        about: "設定を JSON で表示する（名前は routines・reminders・notifications・event_notifications・board・views・estimate・nicknames）",
         opts: &[REPO],
         danger: Danger::Read,
         covers: &["get_event_notification_config", "get_board_config", "get_saved_views", "get_estimate_config"],
@@ -135,7 +135,7 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "config save",
         words: &["名前"],
-        about: "設定を JSON で書き直す（config show の形。全部が入れ替わるので、先に config show で今の内容を読む）",
+        about: "設定を JSON で書き直す（config show の形。全部が入れ替わるので、先に config show で今の内容を読む。nicknames は team nickname で登録する）",
         opts: &[REPO, one("--json-text", "JSON", "設定の中身"), one("--file", "ファイル", "設定の中身を JSON のファイルから読む（- なら標準入力）")],
         danger: Danger::Write,
         covers: &["save_event_notification_config", "save_board_config", "save_saved_views", "save_estimate_config"],
@@ -144,7 +144,7 @@ pub const TABLE: &[Spec] = &[
 ];
 
 /// 設定の名前と、ないときの内容
-const KEYS: [&str; 7] = ["routines", "reminders", "notifications", "event_notifications", "board", "views", "estimate"];
+const KEYS: [&str; 8] = ["routines", "reminders", "notifications", "event_notifications", "board", "views", "estimate", "nicknames"];
 
 fn explain(e: String) -> String {
     payload::describe_error(&e)
@@ -212,12 +212,16 @@ fn default_of(key: &str) -> Value {
             let one = |e: &str| json!({ "enabled": true, "channels": if e == "routine_created" { json!(["os", "discord"]) } else { json!(["discord"]) } });
             json!({ "enabled": true, "os_for_own_actions": false, "events": events.iter().map(|e| (e.to_string(), one(e))).collect::<Map<_, _>>() })
         }
+        "nicknames" => json!({}),
         _ => json!([]),
     }
 }
 
 async fn config_save(args: Args) -> Result<Reply, Fail> {
     let key = key_of(&args)?;
+    if key == "nicknames" {
+        return usage("ニックネームは、自分の分だけを team nickname で登録します");
+    }
     let Some(text) = text_of(&args, "--json-text", "--file")? else {
         return usage("--file か --json-text で、設定の中身を指定してください");
     };

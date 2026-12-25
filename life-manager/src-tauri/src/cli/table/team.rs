@@ -2,10 +2,12 @@
 use super::issue::explain;
 use super::project::folder_for;
 use crate::cli::project::{account_session, list, parse, Project};
-use crate::cli::spec::{one, required, usage, Args, Danger, Fail, Reply, Spec, REPO};
+use crate::cli::spec::{flag, one, required, usage, Args, Danger, Fail, Reply, Spec, REPO};
 use crate::cli::view;
 use crate::github::{actions, artifacts, pulls, releases, teamwork};
-use serde_json::{json, Value};
+use crate::data;
+use crate::offline::config::clean_nickname;
+use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use tauri::ipc::{InvokeResponseBody, IpcResponse, Response};
 
@@ -13,11 +15,20 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "team show",
         words: &[],
-        about: "自分の権限・メンバーの権限・送った招待を表示する",
+        about: "自分の権限・メンバーの権限とニックネーム・送った招待を表示する",
         opts: &[REPO],
         danger: Danger::Read,
         covers: &["team_overview"],
         run: |a| Box::pin(team(a)),
+    },
+    Spec {
+        name: "team nickname",
+        words: &["[ニックネーム]"],
+        about: "自分のニックネームを登録する（チームの全員に表示される。リポジトリに保存するので、公開リポジトリでは誰でも読める）。何も付けなければ、登録されているニックネームを表示する",
+        opts: &[REPO, flag("--clear", "自分のニックネームを外す")],
+        danger: Danger::Write,
+        covers: &["get_nicknames", "save_nickname"],
+        run: |a| Box::pin(nickname(a)),
     },
     Spec {
         name: "team totals",
@@ -161,19 +172,64 @@ async fn overview(p: &Project) -> Result<Value, Fail> {
     Ok(parse(&crate::team_overview(s, o, r).await.map_err(explain)?)?)
 }
 
+/// 登録されているニックネーム（{"ログイン名":"ニックネーム"}）
+async fn nicknames(p: &Project) -> Result<Map<String, Value>, Fail> {
+    let b = p.backend().await.map_err(explain)?;
+    let got = parse(&data::read_config_strict(&b, &p.owner, &p.repo, "nicknames").await.map_err(explain)?)?;
+    Ok(got.as_object().cloned().unwrap_or_default())
+}
+
+/// その人のニックネーム（GitHub のユーザー名は、大文字と小文字を区別しない）
+fn nickname_of<'a>(names: &'a Map<String, Value>, login: &str) -> Option<&'a str> {
+    names.iter().find(|(k, _)| k.eq_ignore_ascii_case(login)).and_then(|(_, v)| v.as_str())
+}
+
+async fn nickname(args: Args) -> Result<Reply, Fail> {
+    let (name, clear) = (args.words.first().cloned(), args.has("--clear"));
+    if name.is_some() && clear {
+        return usage("ニックネームと --clear は、どちらかだけを指定してください");
+    }
+    let name = name.map(|n| clean_nickname(&n));
+    if name.as_deref() == Some("") {
+        return usage("ニックネームが空です（外すときは --clear）");
+    }
+    let p = Project::open(&args)?;
+    if name.is_none() && !clear {
+        let names = nicknames(&p).await?;
+        let mut lines: Vec<String> = names.iter().map(|(login, name)| format!("{}: {}", login, name.as_str().unwrap_or(""))).collect();
+        if lines.is_empty() {
+            lines.push("登録されているニックネームはありません".into());
+        }
+        return Ok(Reply::json(json!({ "nicknames": names })).text(lines.join("\n")));
+    }
+    let (h, s, o, r) = p.parts();
+    let message = crate::save_nickname(h, s, o, r, name.clone().unwrap_or_default()).await.map_err(explain)?;
+    Ok(Reply::json(json!({ "repo": p.full(), "nickname": name })).text(name.unwrap_or_default()).note(format!("{}: {}", p.full(), message)))
+}
+
 async fn team(args: Args) -> Result<Reply, Fail> {
     let p = Project::open(&args)?;
     let got = overview(&p).await?;
+    let (names, names_error) = match nicknames(&p).await {
+        Ok(names) => (names, None),
+        Err(_) => (Map::new(), Some("ニックネームを読めませんでした")),
+    };
     let mine = if got["admin"] == true { "admin" } else if got["push"] == true { "push" } else { "pull" };
-    let members: Vec<Value> = got["members"].as_array().into_iter().flatten().map(|m| json!({ "login": m["login"], "permission": role(m) })).collect();
+    let members: Vec<Value> = got["members"].as_array().into_iter().flatten().map(|m| json!({ "login": m["login"], "nickname": nickname_of(&names, m["login"].as_str().unwrap_or("")), "permission": role(m) })).collect();
     let invited: Vec<Value> = got["invitations"].as_array().into_iter().flatten().map(invitation).collect();
     let word = |v: &Value, key: &str| v[key].as_str().unwrap_or("").to_string();
     let mut lines = vec![format!("自分の権限: {}{}", role_name(mine), if got["organization"] == true { "（組織のリポジトリ）" } else { "" })];
-    lines.extend(members.iter().map(|m| format!("メンバー: {}（{}）", word(m, "login"), role_name(&word(m, "permission")))));
+    lines.extend(members.iter().map(|m| {
+        let name = m["nickname"].as_str().map(|n| format!("{}・", n)).unwrap_or_default();
+        format!("メンバー: {}（{}{}）", word(m, "login"), name, role_name(&word(m, "permission")))
+    }));
     lines.extend(invited.iter().map(|i| format!("招待中: {}（{}{}）", word(i, "login"), view::time(&i["created_at"]), if i["expired"] == true { "・期限切れ" } else { "" })));
     let mut reply = Reply::json(json!({ "my_permission": mine, "organization": got["organization"], "members": members, "invitations": invited })).text(lines.join("\n"));
     if mine == "pull" {
         reply = reply.note("メンバーと招待は、書き込めるメンバーにだけ表示されます");
+    }
+    if let Some(why) = names_error {
+        reply = reply.note(why);
     }
     for key in ["members_error", "invitations_error"] {
         if let Some(why) = got[key].as_str() {

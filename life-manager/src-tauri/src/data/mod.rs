@@ -369,6 +369,14 @@ pub async fn save_config(app: &Host, b: &Backend, owner: &str, repo: &str, key: 
     };
 }
 
+/// 自分のニックネームを登録する（空なら外す。#267）
+pub async fn save_nickname(app: &Host, b: &Backend, owner: &str, repo: &str, nickname: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::save_nickname(app, c, owner, repo, nickname).await,
+        Backend::Local(_) => Err("ローカルのみのプロジェクトでは、ニックネームは登録できません".to_string()),
+    };
+}
+
 // --- 日誌（4-5 #160。ローカルは local::journal。日誌は人ごとのノートのファイルだけ。4-45 #345） ---
 
 /// 日誌を書いた日と人（日誌のカレンダーの 📓。4-45 #345）

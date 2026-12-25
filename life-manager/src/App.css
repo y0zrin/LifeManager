@@ -10051,6 +10051,68 @@ html.stage-still .desk-buncho::after {
   color: var(--accent-red);
 }
 
+/* 自分の行: ニックネームの入力欄（#267） */
+.team-me {
+  flex-wrap: wrap;
+}
+
+form.team-me .team-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.team-nick {
+  width: 160px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.team-nick:focus {
+  border-color: var(--accent-blue);
+  outline: none;
+}
+
+.team-nick-note {
+  flex-basis: 100%;
+  padding-left: 28px;
+}
+
+/* ニックネームの横に小さく出す、GitHub のユーザー名 */
+.person-login {
+  margin-left: 6px;
+  color: var(--text-muted);
+  font-size: var(--font-xs);
+  font-weight: 400;
+}
+
+.team-nick + .person-login {
+  margin-left: 0;
+}
+
+.nick-add {
+  min-height: 0;
+  padding: 1px 10px;
+  border: 1px dashed var(--accent-blue);
+  border-radius: 999px;
+  background: none;
+  color: var(--accent-blue);
+  font: inherit;
+  font-size: var(--font-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nick-add:hover {
+  background: var(--accent-blue-bg);
+}
+
 .team-role {
   padding: 0 8px;
   border-radius: 10px;

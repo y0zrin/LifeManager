@@ -21,6 +21,7 @@ import { PermissionPrompt } from "../actions/PermissionPrompt";
 import { CreateReleaseDialog } from "../releases/CreateReleaseDialog";
 import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
+import { nick } from "../../lib/nickname";
 
 interface ReleasesViewProps {
   owner: string;
@@ -174,7 +175,7 @@ export function ReleasesView({ owner, repo, currentUser, issueTitle, onOpenIssue
                 <div className="pr-item-meta">
                   <code>{r.tag_name}</code>
                   <span className="muted">
-                    {r.author?.login ?? ""}{trx("・{ago}", { ago: ago(r.published_at ?? r.created_at) })}
+                    {nick(r.author?.login ?? "")}{trx("・{ago}", { ago: ago(r.published_at ?? r.created_at) })}
                   </span>
                   {r.assets.length > 0 && <span className="muted">↓ {downloads(r)}</span>}
                 </div>
@@ -237,7 +238,7 @@ export function ReleasesView({ owner, repo, currentUser, issueTitle, onOpenIssue
               </button>
             </div>
             <div className="pr-flow">
-              {trx("<0>{tag_name}</0> → <1>{target_commitish}</1>・", { tag_name: selected.tag_name, target_commitish: selected.target_commitish }, [<code />, <code className="pr-branch" />])}{selected.author?.login ?? ""}{tr("・")}
+              {trx("<0>{tag_name}</0> → <1>{target_commitish}</1>・", { tag_name: selected.tag_name, target_commitish: selected.target_commitish }, [<code />, <code className="pr-branch" />])}{nick(selected.author?.login ?? "")}{tr("・")}
               {selected.draft ? tr("下書き（書き込める人にだけ見えます）") : ago(selected.published_at ?? selected.created_at)}
             </div>
             {editing ? (

@@ -3852,7 +3852,6 @@
  "メモ <0>{n}</0>": "Memos <0>{n}</0>",
  "だれの日誌か": "Whose journal",
  "{login} の日誌": "Journal for {login}",
- "ログインしている人が分からないため、ノートを保存できません": "Can't save the notes because the signed-in user is unknown",
  "{0} の日誌のノート": "Notes in the journal for {0}",
  "タスクを検索": "Search tasks",
  "ほかのタスク": "Other tasks",
@@ -4026,5 +4025,13 @@
  "{target} に切り替えました（{from} には、設定 → アカウント から戻れます）": "Switched to {target} (you can switch back to {from} from Settings → Accounts)",
  "切り替え・追加": "Switch or add",
  "使えるリポジトリが増えました（{join}）。メニューの リポジトリ →「リポジトリを追加」で登録できます": "More repositories are now available ({join}). You can register them from Menu → Repositories → \"Add repository\"",
- "<0>新しく作る</0><1>作る → Life Manager に許可、の順に進めます</1>": "<0>Create a new one</0><1>Create it → allow Life Manager, in that order</1>"
+ "<0>新しく作る</0><1>作る → Life Manager に許可、の順に進めます</1>": "<0>Create a new one</0><1>Create it → allow Life Manager, in that order</1>",
+ "＋ ニックネーム": "＋ Nickname",
+ "ニックネーム": "Nickname",
+ "自分のニックネーム": "My nickname",
+ "公開リポジトリなので、誰でも読めます。消しても変更の履歴に残ります": "This is a public repository, so anyone can read it. It stays in the change history even after you remove it",
+ "{name}（{login}）": "{name} ({login})",
+ "ローカルのみのプロジェクトでは、ニックネームは登録できません": "You can't set a nickname in a local-only project",
+ "ニックネームを更新": "Update nickname",
+ "ログインしている人が分からないため、保存できません": "Can't save because the signed-in user is unknown"
 }

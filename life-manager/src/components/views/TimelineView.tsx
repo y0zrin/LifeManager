@@ -16,6 +16,7 @@ import { MobileSheet, SheetOption } from "../common/MobileSheet";
 import { PhoneBar, PhoneBtn, PhoneRow, PhoneSeg } from "../phone/PhoneBar";
 import { PhoneWeek } from "../phone/PhoneWeek";
 import { PhoneWriteBar } from "../phone/PhoneWriteBar";
+import { nick, nickFull } from "../../lib/nickname";
 
 interface TimelineViewProps {
   issues: GitHubIssue[];
@@ -481,9 +482,9 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, lo
       {chipPeople.length > 1 && (
         <div className="jv-whos" role="tablist" aria-label={tr("だれの日誌か")}>
           {chipPeople.map((login) => (
-            <button key={login} type="button" role="tab" aria-selected={view === login} className={`jv-who${view === login ? " on" : ""}`} onClick={() => setWho(login)} title={tr("{login} の日誌", { login })}>
+            <button key={login} type="button" role="tab" aria-selected={view === login} className={`jv-who${view === login ? " on" : ""}`} onClick={() => setWho(login)} title={tr("{login} の日誌", { login: nickFull(login) })}>
               {face(login)}
-              {login}
+              {nick(login)}
             </button>
           ))}
         </div>
@@ -626,7 +627,7 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, lo
                   <PhoneBtn size="wide" aria-label={tr("月のカレンダー")} onClick={() => setSheet("month")}>{monthLong(sel.getMonth() + 1)} <span aria-hidden="true">▴</span></PhoneBtn>
                   <PhoneBtn size="icon" aria-label={tr("次の週")} onClick={() => moveDay(7)}>›</PhoneBtn>
                   {chipPeople.length > 1 && (chipPeople.length <= FACES && facesFit ? (
-                    <PhoneSeg label={tr("だれの日誌か")} value={view} onChange={setWho} items={chipPeople.map((login) => ({ key: login, label: face(login), name: login }))} />
+                    <PhoneSeg label={tr("だれの日誌か")} value={view} onChange={setWho} items={chipPeople.map((login) => ({ key: login, label: face(login), name: nick(login) }))} />
                   ) : (
                     <PhoneBtn size="icon" aria-label={tr("だれの日誌か")} onClick={() => setSheet("who")}>{face(view)}</PhoneBtn>
                   ))}
@@ -640,7 +641,7 @@ export function TimelineView({ issues, closedIssues, milestones, me, members, lo
           {monthGrid(pickDay)}
         </MobileSheet>
         <MobileSheet open={sheet === "who"} title={tr("だれの日誌か")} onClose={() => setSheet(null)}>
-          {chipPeople.map((login) => <SheetOption key={login} icon={face(login)} on={login === view} onClick={() => { setSheet(null); setWho(login); }}>{login}</SheetOption>)}
+          {chipPeople.map((login) => <SheetOption key={login} icon={face(login)} on={login === view} onClick={() => { setSheet(null); setWho(login); }}>{nick(login)}</SheetOption>)}
         </MobileSheet>
         <MobileSheet open={sheet === "plan"} title={tr("明日の予定")} onClose={() => setSheet(null)} footer={<button type="button" className="m-go" onClick={() => setSheet(null)}>{tr("決める")}</button>}>
           <PlanPicker issues={issues} me={me} members={members} plan={myPlan} onToggle={togglePlan} autoFocus={false} />

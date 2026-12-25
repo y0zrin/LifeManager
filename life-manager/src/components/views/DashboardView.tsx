@@ -38,6 +38,7 @@ import { isLoadError } from "../../lib/statusLine";
 import { followMeAssignees } from "../../lib/project";
 import { followAssignee, rememberAssignee, startAssignee } from "../../lib/assigneeMemory";
 import { searchKey } from "../../lib/searchKey";
+import { nick } from "../../lib/nickname";
 
 /** 並び・まとめ方・カード／表は、次に開いたときも同じにする */
 const SORT_STORE = "task-list-sort";
@@ -97,7 +98,7 @@ function bulkMessage(action: BulkAction, n: number): string {
     case "milestone":
       return action.number === null ? tr("{n} 件のマイルストーンを外しました", { n }) : tr("{n} 件のマイルストーンを「{title}」にしました", { n, title: action.title });
     case "assignee":
-      return action.login === null ? tr("{n} 件の担当を外しました", { n }) : tr("{n} 件の担当を「{login}」にしました", { n, login: action.login });
+      return action.login === null ? tr("{n} 件の担当を外しました", { n }) : tr("{n} 件の担当を「{login}」にしました", { n, login: nick(action.login) });
     case "estimate":
       return action.value === null ? tr("{n} 件の見積もりを外しました", { n }) : tr("{n} 件の見積もりを「{value}」にしました", { n, value: action.value });
     case "schedule":
@@ -836,7 +837,7 @@ export function DashboardView({
                   }}
                 >
                   <Avatar login={c.login} url={c.avatar_url} className="avatar-sm" />
-                  {c.login}
+                  {nick(c.login)}
                 </span>
               );
             })}
@@ -887,7 +888,7 @@ export function DashboardView({
       {/* 検索・絞り込み（メモの投入は、画面の下の角の 📝 か Ctrl+M から）。スマホは検索・絞り込み・＋ だけにして、ほかは下から出る板へ */}
       {phone ? (
         <PhoneListTop issues={filteredIssues} state={stateFilter} conditions={filterTexts({ ...filterProps, assignee: "" })}
-          person={searchQuery || !assigneeFilter ? tr("全員") : assigneeFilter === currentUser ? tr("自分") : assigneeFilter} />
+          person={searchQuery || !assigneeFilter ? tr("全員") : assigneeFilter === currentUser ? tr("自分") : nick(assigneeFilter)} />
       ) : (
       <div className={`toolbar task-toolbar${isMobile ? " m-compact" : ""}`}>
         <div className="search-bar">

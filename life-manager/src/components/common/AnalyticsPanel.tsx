@@ -8,6 +8,7 @@ import { EstimateSumText, useEstimateUnit } from "./EstimateChip";
 import { tr, trx, listSep } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
 import { splitNote } from "../../lib/splitNote";
+import { nick, nickFull } from "../../lib/nickname";
 
 /** たたんだかどうか（次に開いたときも同じ） */
 const FOLD_STORE = "task-analytics";
@@ -208,7 +209,7 @@ export function AnalyticsPanel({ scope, scopeText, stateOrder, onSelectIssue, ti
               {a.people.length === 0 && <p className="analytics-muted">{tr("開いている Issue はありません")}</p>}
               {named.slice(0, MAX_PEOPLE).map((p) => (
                 <div key={p.login} className="analytics-person">
-                  <span className="analytics-name" title={p.login ?? ""}>{p.login}</span>
+                  <span className="analytics-name" title={nickFull(p.login ?? "")}>{nick(p.login ?? "")}</span>
                   <div className="analytics-bar"><i style={{ width: `${(p.count / maxCount) * 100}%` }} /></div>
                   <span className="analytics-num">{trx("{count} 件 {estimateOf}", { count: p.count, estimateOf: estimateOf(p.estimate) })}</span>
                 </div>

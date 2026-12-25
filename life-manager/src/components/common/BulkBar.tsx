@@ -2,6 +2,7 @@ import type { GitHubLabel, GitHubMilestone, GitHubUser } from "../../lib/types";
 import { ESTIMATE_PREFIX, UNITS, formatEstimate } from "../../lib/estimate";
 import { useEstimateUnit } from "./EstimateChip";
 import { labelText, tr, trx } from "../../lib/i18n";
+import { nick } from "../../lib/nickname";
 
 /** まとめて変える操作 */
 export type BulkAction =
@@ -118,7 +119,7 @@ export function BulkBar({ count, hasOpen, hasClosed, labels, milestones, collabo
           <option value="">{tr("担当…")}</option>
           {people.map((login) => (
             <option key={login} value={login}>
-              {login === currentUser ? tr("自分（{login}）", { login }) : login}
+              {login === currentUser ? tr("自分（{login}）", { login: nick(login) }) : nick(login)}
             </option>
           ))}
           <option value="none">{tr("（外す）")}</option>

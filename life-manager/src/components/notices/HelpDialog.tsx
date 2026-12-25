@@ -7,6 +7,7 @@ import { Avatar } from "../common/Avatar";
 import { keyHint } from "../../lib/platform";
 import { tr, trx } from "../../lib/i18n";
 import { usePhone } from "../../hooks/usePhone";
+import { nick } from "../../lib/nickname";
 
 interface HelpDialogProps {
   issue: { number: number; title: string };
@@ -94,7 +95,7 @@ export function HelpDialog({ issue, me, collaborators, context, onSend, onClose 
             {people.map((p) => (
               <button key={p.login} type="button" className={`help-person${to.includes(p.login) ? " on" : ""}`} aria-pressed={to.includes(p.login)} onClick={() => toggle(p.login)} disabled={busy}>
                 <Avatar login={p.login} url={p.avatar_url} className="avatar-sm" />
-                {p.login}
+                {nick(p.login)}
               </button>
             ))}
           </div>

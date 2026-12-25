@@ -11,6 +11,7 @@ import { issueRef } from "../../lib/issueRef";
 import { Avatar } from "../common/Avatar";
 import { tr, trx, monthShort } from "../../lib/i18n";
 import { REVEAL_GROW_MS, revealDelays } from "../../lib/ganttReveal";
+import { nick } from "../../lib/nickname";
 
 export type MobileScale = "all" | "week" | "day";
 
@@ -382,7 +383,7 @@ export function GanttMobileChart({
                       {r === "succ" && <span className="gantt-rel succ">{tr("後続")}</span>}
                       {!hasBar(t) && t.state !== "closed" && <span className="gantt-none">{tr("日程なし")}</span>}
                       {t.assignees[0] && (
-                        <Avatar login={t.assignees[0].login} url={t.assignees[0].avatar_url} title={t.assignees.map((a) => a.login).join(", ")} className="avatar-sm mg-who" />
+                        <Avatar login={t.assignees[0].login} url={t.assignees[0].avatar_url} title={t.assignees.map((a) => nick(a.login)).join(", ")} className="avatar-sm mg-who" />
                       )}
                     </div>
                     {hasBar(t) && (
@@ -444,7 +445,7 @@ export function GanttMobileChart({
                 : tr("日程なし"),
               links.self.estimate ? tr("見積 {estimate}", { estimate: links.self.estimate }) : null,
               tr("進み {v}%", { v: links.self.progressValue }),
-              links.self.assignees.length > 0 ? tr("担当 {join}", { join: links.self.assignees.map((a) => a.login).join(", ") }) : tr("担当なし"),
+              links.self.assignees.length > 0 ? tr("担当 {join}", { join: links.self.assignees.map((a) => nick(a.login)).join(", ") }) : tr("担当なし"),
             ]
               .filter(Boolean)
               .join(tr(" ・ "))}

@@ -1,3 +1,5 @@
+import { PersonName } from "../common/PersonName";
+import { nickMentions } from "../../lib/nickname";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   ago,
@@ -315,8 +317,8 @@ function FileDiff({ file, layout, comments, onComment }: FileDiffProps) {
       <div className="pf-thread">
         {list.map((c) => (
           <div key={c.id} className="pf-comment">
-            <b>{c.user?.login ?? tr("（不明）")}</b> <span className="muted">{ago(c.at)}</span>
-            <div className="pf-comment-body">{c.body}</div>
+            <b>{c.user ? <PersonName login={c.user.login} /> : tr("（不明）")}</b> <span className="muted">{ago(c.at)}</span>
+            <div className="pf-comment-body">{nickMentions(c.body)}</div>
           </div>
         ))}
         {composing && composer && onComment && (

@@ -2,6 +2,7 @@
 // （GitHub の画面でも読める形。アプリは、見えない印で見分けて、赤い 🆘 で出す）
 import { HELP_DONE_MARK, HELP_MARK } from "./activity";
 import { tr } from "./i18n";
+import { nickMentions } from "./nickname";
 
 /** いっしょに送るもの */
 export interface HelpContext {
@@ -93,7 +94,7 @@ export function commentPreview(body: string): string {
     return tr("🆘 助けてください{v}", { v: first ? tr(" ・ {first}", { first }) : "" });
   }
   if (isHelpDone(body)) return tr("✅ 解決しました");
-  return body.replace(/<!--[\s\S]*?-->/g, "").trim();
+  return nickMentions(body.replace(/<!--[\s\S]*?-->/g, "").trim());
 }
 
 /** 知らせに出す短い文（困っていることの 1 行目と、ブランチ・失敗した git） */

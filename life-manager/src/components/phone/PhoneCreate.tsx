@@ -7,6 +7,7 @@ import { newIssueLabels } from "../../lib/issueTemplates";
 import { isEnter } from "../../lib/keys";
 import { joinNames, labelText, labelValueText, tr } from "../../lib/i18n";
 import { MobileSheet } from "../common/MobileSheet";
+import { nick } from "../../lib/nickname";
 
 const KIND = "種別:";
 const STATUS = "状態:";
@@ -87,10 +88,10 @@ export function PhoneCreate({ labels, milestones, collaborators, currentUser, on
           </label>
           {people.length > 0 && (
             <label className={`m-chip m-pick${assignee ? " on" : ""}`}>
-              {assignee ? tr("担当: {name}", { name: assignee === currentUser ? tr("自分") : assignee }) : tr("担当なし")}
+              {assignee ? tr("担当: {name}", { name: assignee === currentUser ? tr("自分") : nick(assignee) }) : tr("担当なし")}
               <select value={assignee} aria-label={tr("担当")} onChange={(e) => setAssignee(e.target.value)}>
                 <option value="">{tr("担当なし")}</option>
-                {people.map((p) => <option key={p} value={p}>{p === currentUser ? tr("自分（{login}）", { login: p }) : p}</option>)}
+                {people.map((p) => <option key={p} value={p}>{p === currentUser ? tr("自分（{login}）", { login: nick(p) }) : nick(p)}</option>)}
               </select>
             </label>
           )}

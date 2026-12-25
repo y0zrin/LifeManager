@@ -1,5 +1,6 @@
 // Actions（実行・ジョブ・ログ・もう一度実行・手で実行）と、セキュリティのお知らせ。
 // 「解決する順の山」の積み方（どれを先に直すか）は、このファイルの buildStack にまとめる
+import { nick } from "./nickname";
 import { invoke } from "./invoke";
 import { tr, jaOf } from "./i18n";
 
@@ -447,7 +448,7 @@ export function buildStack(ov: ActionsOverview, now = Date.now()): Stack {
             : tr("{branch} は保護されたブランチです。最初に直します", { branch })
           : level === 2
             ? tr("直してからマージします")
-            : tr("まだプルリクのないブランチです。作業している人が直します（{v}）", { v: last.actor?.login ?? "?" });
+            : tr("まだプルリクのないブランチです。作業している人が直します（{v}）", { v: last.actor ? nick(last.actor.login) : "?" });
       cards.push({
         key,
         level,

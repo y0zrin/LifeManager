@@ -35,6 +35,7 @@ import { WorkflowStarter } from "../actions/WorkflowStarter";
 import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
 import { splitNote } from "../../lib/splitNote";
+import { nick } from "../../lib/nickname";
 
 type Tab = "stack" | "runs" | "workflows";
 const TABS: Tab[] = ["stack", "runs", "workflows"];
@@ -635,7 +636,7 @@ export function ActionsView({ owner, repo, actions, onOpenPull, focus, onFocusHa
                           <span className="ac-card-meta">
                             <code className="pr-branch">{r.branch}</code>
                             <span>{eventLabel(r.event)}</span>
-                            <span>{r.actor?.login ?? ""}</span>
+                            <span>{nick(r.actor?.login ?? "")}</span>
                             {r.started_at && <span>{duration(r.started_at, r.status === "completed" ? r.updated_at : null)}</span>}
                             <span className="muted">{ago(r.created_at)}</span>
                           </span>

@@ -10,6 +10,7 @@ import { playDing, playFanfare, playHanabi, playTick } from "../../lib/celebrate
 import { HanabiNight, OPEN_AT } from "./HanabiNight";
 import { CelebrationFx, IMPACT } from "./CelebrationFx";
 import { tr, trx } from "../../lib/i18n";
+import { initialOf, nickFull } from "../../lib/nickname";
 
 interface MilestoneCelebrationProps {
   /** 画面の動きが「ふつう」か（少なめなら、動かさずに出す） */
@@ -296,10 +297,10 @@ export function MilestoneCelebration({ motion, onCloseMilestone, sound }: Milest
     <div className="ms-cel-team">
       {d.team.map((u, i) =>
         u.avatar_url ? (
-          <img key={u.login} src={u.avatar_url} alt="" title={u.login} style={{ "--i": i } as CSSProperties} />
+          <img key={u.login} src={u.avatar_url} alt="" title={nickFull(u.login)} style={{ "--i": i } as CSSProperties} />
         ) : (
-          <span key={u.login} title={u.login} style={{ "--i": i } as CSSProperties}>
-            {u.login.slice(0, 1).toUpperCase()}
+          <span key={u.login} title={nickFull(u.login)} style={{ "--i": i } as CSSProperties}>
+            {initialOf(u.login)}
           </span>
         ),
       )}

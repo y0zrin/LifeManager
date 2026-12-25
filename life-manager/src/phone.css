@@ -3266,6 +3266,37 @@ html.phone .ph-doing {
   padding: 0 14px 8px 52px;
 }
 
+/* ニックネーム（設定 → 接続「メンバー」の自分の行と、「＋ ニックネーム」） */
+html.phone .team-row.team-me {
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+html.phone .person-login {
+  font-size: 14px;
+}
+
+html.phone .nick-add {
+  flex: none;
+  padding: 4px 12px;
+  font-size: 14px;
+}
+
+html.phone button.nick-add {
+  min-height: 36px;
+}
+
+html.phone .m-form .team-nick-note {
+  padding: 0 2px;
+  font-size: 14px;
+}
+
 /* ルーチンの追加と編集 */
 html.phone .ph-weekdays {
   display: grid;

@@ -22,6 +22,7 @@ import { CreatePullDialog } from "../pulls/CreatePullDialog";
 import { tr, trx, listSep } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
 import { searchKey } from "../../lib/searchKey";
+import { nick, nicknameOf, nicknameTable } from "../../lib/nickname";
 
 type Filter = "open" | "merged" | "closed";
 const FILTERS: Filter[] = ["open", "merged", "closed"];
@@ -123,14 +124,15 @@ export function PullsView(props: PullsViewProps) {
     return c;
   }, [pulls]);
 
+  const names = nicknameTable();
   const shown = useMemo(() => {
     const q = searchKey(query).trim().replace(/^#/, "");
     return (pulls ?? []).filter((p) => {
       if (!inFilter(pullStatus(p), filter)) return false;
       if (!q) return true;
-      return [String(p.number), p.title, p.head, p.base, p.user?.login ?? ""].some((s) => searchKey(s).includes(q));
+      return [String(p.number), p.title, p.head, p.base, p.user?.login ?? "", nicknameOf(p.user?.login ?? "")].some((s) => searchKey(s).includes(q));
     });
-  }, [pulls, filter, query]);
+  }, [pulls, filter, query, names]);
 
   // 選んだプルリクが別の区分なら、その区分を見せる（作業タブから開いたとき）
   useEffect(() => {
@@ -246,11 +248,11 @@ export function PullsView(props: PullsViewProps) {
                     {ck && ck.failure === 0 && ck.pending > 0 && <span className="t-wait">{tr("● チェック中")}</span>}
                     {ck && ck.failure === 0 && ck.pending === 0 && ck.success > 0 && <span className="ok">{tr("✔ チェック")}</span>}
                     {s === "open" && v && v.approved.length === 0 && v.changes_requested.length === 0 && (
-                      <span className="muted">{p.requested_reviewers.length > 0 ? tr("レビュー待ち（{join}）", { join: p.requested_reviewers.map((r) => r.login).join(listSep()) }) : tr("レビューまだ")}</span>
+                      <span className="muted">{p.requested_reviewers.length > 0 ? tr("レビュー待ち（{join}）", { join: p.requested_reviewers.map((r) => nick(r.login)).join(listSep()) }) : tr("レビューまだ")}</span>
                     )}
                     <span className="grow" />
                     <span className="muted">
-                      {p.user?.login ?? ""}{trx("・{ago}", { ago: ago(s === "merged" ? p.merged_at : p.updated_at) })}
+                      {nick(p.user?.login ?? "")}{trx("・{ago}", { ago: ago(s === "merged" ? p.merged_at : p.updated_at) })}
                     </span>
                   </div>
                 </button>

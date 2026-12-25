@@ -1,4 +1,5 @@
 // タスク一覧の「保存した見方」。リポジトリの config/views.yaml に置き、チームで共有する
+import { nick } from "./nickname";
 import { GROUP_LABELS, SORT_LABELS, type GroupKey, type LabelFilters, type ListMode, type SortKey } from "./taskList";
 import { tr } from "./i18n";
 
@@ -102,7 +103,7 @@ export function describeView(v: ViewSettings, milestoneTitle?: (n: number) => st
   for (const f of Object.values(v.filters)) {
     if (f && f.values.length > 0) parts.push(f.values.join(f.mode === "all" ? "＋" : tr("・")));
   }
-  if (v.assignee) parts.push(v.assignee === ME ? tr("担当:自分") : tr("担当:{assignee}", { assignee: v.assignee }));
+  if (v.assignee) parts.push(v.assignee === ME ? tr("担当:自分") : tr("担当:{assignee}", { assignee: nick(v.assignee) }));
   if (v.state !== "open") parts.push(v.state === "closed" ? tr("クローズのみ") : tr("オープンとクローズ"));
   parts.push(SORT_LABELS[v.sort]);
   if (v.group !== "none") parts.push(tr("{GROUP_LABELS}でまとめる", { GROUP_LABELS: GROUP_LABELS[v.group] }));

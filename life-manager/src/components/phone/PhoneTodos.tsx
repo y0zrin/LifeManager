@@ -1,12 +1,12 @@
 // スマホ: あなたがすること（メニューとヒストリー）。押すと、そのタスク・プルリク・実行を開く
 import { commentPreview } from "../../lib/help";
-import type { Part, Todo } from "../../lib/activity";
+import { isRef, personText, type Part, type Todo } from "../../lib/activity";
 import { tr } from "../../lib/i18n";
 
 /** 出来事・することの文。番号と人の名前は太字（行ごと押せるので、番号だけを押す所は作らない） */
 export function PartsText({ parts }: { parts: Part[] }) {
   return parts.map((p, i) =>
-    typeof p === "string" ? <span key={i}>{p}</span> : p.kind === "actor" ? <b key={i}>{p.name}</b> : <b key={i}>#{p.number}{p.title ? ` ${p.title}` : ""}</b>,
+    typeof p === "string" ? <span key={i}>{p}</span> : isRef(p) ? <b key={i}>#{p.number}{p.title ? ` ${p.title}` : ""}</b> : p.kind === "actor" ? <b key={i}>{personText(p)}</b> : <span key={i}>{personText(p)}</span>,
   );
 }
 

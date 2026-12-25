@@ -7,6 +7,7 @@ import { Avatar } from "./Avatar";
 import { tr, trx } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
 import { usePhone } from "../../hooks/usePhone";
+import { nick, nickFull } from "../../lib/nickname";
 
 interface MemberNowProps {
   members: GitHubUser[];
@@ -17,6 +18,8 @@ interface MemberNowProps {
   onSelectIssue: (n: number) => void;
   /** 人を押したとき（その人の担当のタスク一覧を開く。#246） */
   onSelectMember?: (login: string) => void;
+  /** 自分がニックネームをまだ登録していないときに、登録する所を開く（登録していれば渡さない） */
+  onAddNickname?: () => void;
 }
 
 /** 進行中のタスクは、何件まで題名を出すか */
@@ -28,7 +31,7 @@ type Row = { user: GitHubUser; lastAt: string | null; doing: GitHubIssue[] };
  * メンバーの「今」（#236）: メンバーごとに、最後に動いた時刻（チームの動きの、その人のいちばん新しい出来事）と、進行中のタスク。
  * 自分を先に、あとは最近動いた順。古くても赤くはしない
  */
-export function MemberNow({ members, issues, events, me, onSelectIssue, onSelectMember }: MemberNowProps) {
+export function MemberNow({ members, issues, events, me, onSelectIssue, onSelectMember, onAddNickname }: MemberNowProps) {
   const phone = usePhone();
   const rows = useMemo<Row[]>(() => {
     const last = new Map<string, string>();
@@ -55,6 +58,10 @@ export function MemberNow({ members, issues, events, me, onSelectIssue, onSelect
   }, [members, issues, events, me]);
 
   if (rows.length === 0) return null;
+  const addNickname = (login: string) =>
+    onAddNickname && login.toLowerCase() === me.toLowerCase() && (
+      <button type="button" className="nick-add" onClick={onAddNickname}>{tr("＋ ニックネーム")}</button>
+    );
   // スマホ: 人（押すと、その人のタスク一覧）の下に、進行中のタスク（押すと、くわしく）
   if (phone) {
     return (
@@ -64,7 +71,8 @@ export function MemberNow({ members, issues, events, me, onSelectIssue, onSelect
           <div key={r.user.login} className="ph-member">
             <div className="ph-li">
               <Avatar login={r.user.login} url={r.user.avatar_url} className="mn-avatar" alt="" />
-              <button type="button" className="ph-li-main" onClick={() => onSelectMember?.(r.user.login)}><b>{r.user.login}</b></button>
+              <button type="button" className="ph-li-main" onClick={() => onSelectMember?.(r.user.login)}><b>{nick(r.user.login)}</b></button>
+              {addNickname(r.user.login)}
               <span className="ph-li-time">{r.lastAt ? ago(r.lastAt) : events ? "—" : "…"}</span>
             </div>
             {r.doing.slice(0, SHOWN).map((i) => (
@@ -96,16 +104,17 @@ export function MemberNow({ members, issues, events, me, onSelectIssue, onSelect
           <div key={r.user.login} className="mn-row" role="row">
             <span className="mn-who" role="cell">
               {onSelectMember ? (
-                <button type="button" className="mn-who-btn" title={tr("{login} の担当のタスクを一覧で見る", { login: r.user.login })} onClick={() => onSelectMember(r.user.login)}>
+                <button type="button" className="mn-who-btn" title={tr("{login} の担当のタスクを一覧で見る", { login: nickFull(r.user.login) })} onClick={() => onSelectMember(r.user.login)}>
                   <Avatar login={r.user.login} url={r.user.avatar_url} className="mn-avatar" alt="" />
-                  <b>{r.user.login}</b>
+                  <b>{nick(r.user.login)}</b>
                 </button>
               ) : (
                 <>
                   <Avatar login={r.user.login} url={r.user.avatar_url} className="mn-avatar" alt="" />
-                  <b>{r.user.login}</b>
+                  <b>{nick(r.user.login)}</b>
                 </>
               )}
+              {addNickname(r.user.login)}
             </span>
             <span
               className="mn-when"

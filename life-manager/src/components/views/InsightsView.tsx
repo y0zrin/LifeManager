@@ -16,6 +16,7 @@ import { PhoneRow } from "../phone/PhoneBar";
 import { usePhone } from "../../hooks/usePhone";
 import { isMobile } from "../../lib/platform";
 import { tr, trx, listSep } from "../../lib/i18n";
+import { nick } from "../../lib/nickname";
 
 interface InsightsViewProps {
   issues: GitHubIssue[];
@@ -40,6 +41,8 @@ interface InsightsViewProps {
   me?: string;
   /** メンバーの「今」で人を押したとき（#246） */
   onSelectMember?: (login: string) => void;
+  /** 自分がニックネームをまだ登録していないときに、登録する所を開く */
+  onAddNickname?: () => void;
   /** 渡したら、メンバーの「今」の代わりに出す（ローカルのプロジェクトの「今日のあなた」。4-7 #161） */
   today?: TodayProps;
 }
@@ -77,7 +80,7 @@ function PhoneInsightsToday({ today, children, ...rest }: Omit<Parameters<typeof
  * 8 週の作った数と閉じた数）と、チームのペース（ベロシティ・サイクルタイム）を 1 つの画面で見る。
  * タスクの数は、上のマイルストーン・担当・セクションで絞れる（チームのペースは、リポジトリ全体）
  */
-export function InsightsView({ issues, closedIssues, milestones, labels, collaborators, owner, repo, stateOrder, onSelectIssue, onListTimeline, compact = false, onMore, events = null, me = "", onSelectMember, today }: InsightsViewProps) {
+export function InsightsView({ issues, closedIssues, milestones, labels, collaborators, owner, repo, stateOrder, onSelectIssue, onListTimeline, compact = false, onMore, events = null, me = "", onSelectMember, onAddNickname, today }: InsightsViewProps) {
   const unit = useEstimateUnit();
   const phone = usePhone();
   const [filters, setFilters] = useState<Filters>(loadFilters);
@@ -118,7 +121,7 @@ export function InsightsView({ issues, closedIssues, milestones, labels, collabo
   );
   const scopeText = [
     milestone === "none" ? tr("マイルストーンなし") : milestone !== "all" ? tr("マイルストーン {v}", { v: milestones.find((m) => String(m.number) === milestone)?.title ?? "" }) : "",
-    assignee === "none" ? tr("担当なし") : assignee !== "all" ? tr("担当 {assignee}", { assignee }) : "",
+    assignee === "none" ? tr("担当なし") : assignee !== "all" ? tr("担当 {assignee}", { assignee: nick(assignee) }) : "",
     domain !== "all" ? sectionOf(domain) : "",
   ]
     .filter(Boolean)
@@ -159,7 +162,7 @@ export function InsightsView({ issues, closedIssues, milestones, labels, collabo
       <select className="select-sm" value={assignee} onChange={(e) => change({ assignee: e.target.value })} aria-label={tr("担当")}>
         <option value="all">{tr("担当: 全員")}</option>
         {collaborators.map((c) => (
-          <option key={c.login} value={c.login}>{trx("担当: {login}", { login: c.login })}</option>
+          <option key={c.login} value={c.login}>{trx("担当: {login}", { login: nick(c.login) })}</option>
         ))}
         <option value="none">{tr("担当なし")}</option>
       </select>
@@ -177,7 +180,7 @@ export function InsightsView({ issues, closedIssues, milestones, labels, collabo
   // スマホの上の段に出す、かけている条件
   const filterSummary = [
     milestone === "all" ? null : milestone === "none" ? tr("マイルストーンなし") : `🎯 ${milestones.find((m) => String(m.number) === milestone)?.title ?? milestone}`,
-    assignee === "all" ? null : assignee === "none" ? tr("担当なし") : `👤 ${assignee}`,
+    assignee === "all" ? null : assignee === "none" ? tr("担当なし") : `👤 ${nick(assignee)}`,
     domain === "all" ? null : sectionOf(domain),
   ]
     .filter(Boolean)
@@ -197,7 +200,7 @@ export function InsightsView({ issues, closedIssues, milestones, labels, collabo
     <TeamPace owner={owner} repo={repo} entries={entries} finishedCount={finished.size} closedIssues={closedIssues}
       mode={mode} onModeChange={changeMode} onListTimeline={onListTimeline} onSelectIssue={onSelectIssue} />
   );
-  const members = <MemberNow members={collaborators} issues={issues} events={events} me={me} onSelectIssue={onSelectIssue} onSelectMember={onSelectMember} />;
+  const members = <MemberNow members={collaborators} issues={issues} events={events} me={me} onSelectIssue={onSelectIssue} onSelectMember={onSelectMember} onAddNickname={onAddNickname} />;
 
   if (phone && !compact) {
     const props = {

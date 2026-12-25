@@ -13,6 +13,8 @@ import { shortWhen } from "../../lib/history";
 import { HelpContextBox } from "../notices/HelpParts";
 import { FailedChip, SendingChip } from "./Sending";
 import { tr, trx } from "../../lib/i18n";
+import { PersonName } from "./PersonName";
+import { nick, nickFull, nickMentions } from "../../lib/nickname";
 
 interface IssueTimelineProps {
   issue: GitHubIssue;
@@ -174,12 +176,12 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
   );
 
   function describe(e: TimelineEvent): { icon: string; text: ReactNode } | null {
-    const who = <b>{e.actor?.login ?? tr("だれか")}</b>;
+    const who = <b>{e.actor ? nick(e.actor.login) : tr("だれか")}</b>;
     switch (e.event) {
       case "assigned":
-        return { icon: "👤", text: e.assignee?.login === e.actor?.login ? <>{trx("{who} が担当になりました", { who })}</> : <>{trx("{who} が <0>{login}</0> を担当にしました", { who, login: e.assignee?.login }, [<b />])}</> };
+        return { icon: "👤", text: e.assignee?.login === e.actor?.login ? <>{trx("{who} が担当になりました", { who })}</> : <>{trx("{who} が <0>{login}</0> を担当にしました", { who, login: nick(e.assignee?.login ?? "") }, [<b />])}</> };
       case "unassigned":
-        return { icon: "👤", text: <>{trx("{who} が <0>{login}</0> を担当から外しました", { who, login: e.assignee?.login }, [<b />])}</> };
+        return { icon: "👤", text: <>{trx("{who} が <0>{login}</0> を担当から外しました", { who, login: nick(e.assignee?.login ?? "") }, [<b />])}</> };
       case "milestoned":
         return { icon: "🎯", text: <>{trx("{who} がマイルストーン <0>{title}</0> に入れました", { who, title: e.milestone?.title }, [<b />])}</> };
       case "demilestoned":
@@ -249,7 +251,7 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
                 <li key={`c${c.id}`} className={`timeline-comment${help ? " help" : ""}${done ? " help-done" : ""}${c._sending ? " sending" : ""}${c._failed ? " failed" : ""}`}>
                   <div className="timeline-comment-head">
                     <span className="timeline-comment-who">
-                      {c.user?.login ?? "unknown"}
+                      {c.user ? <PersonName login={c.user.login} /> : "unknown"}
                       {help && <span className="help-badge">{tr("🆘 助けて")}</span>}
                       {solved && <span className="help-solved">{tr("✅ 解決")}</span>}
                       {c._pending && <PendingChip />}
@@ -261,11 +263,11 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
                       {help.to.length > 0 && (
                         <div className="help-to">
                           {help.to.map((l) => (
-                            <span key={l} className="help-mention">@{l}</span>
+                            <span key={l} className="help-mention" title={nickFull(l)}>@{nick(l)}</span>
                           ))}
                         </div>
                       )}
-                      {help.message && <div className="help-msg">{help.message}</div>}
+                      {help.message && <div className="help-msg">{nickMentions(help.message)}</div>}
                       <HelpContextBox items={help.items} log={help.log} />
                     </div>
                   ) : (
@@ -315,12 +317,12 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
             if (item.kind === "created") {
               return (
                 <li key="created" className="timeline-event">
-                  📝 {trx("{who} が作りました<0>{when}</0>", { who: item.actor ? <b>{item.actor}</b> : tr("だれか"), when: when(item.at) }, [<span className="timeline-when" />])}
+                  📝 {trx("{who} が作りました<0>{when}</0>", { who: item.actor ? <b>{nick(item.actor)}</b> : tr("だれか"), when: when(item.at) }, [<span className="timeline-when" />])}
                 </li>
               );
             }
             if (item.kind === "labels") {
-              const who = item.actor || tr("だれか");
+              const who = item.actor ? nick(item.actor) : tr("だれか");
               const removed = <>{item.removed.map((e) => <LabelBadge key={`r${e.label?.name}`} name={e.label?.name ?? ""} color={e.label?.color ?? "cccccc"} />)}</>;
               const added = <>{item.added.map((e) => <LabelBadge key={`a${e.label?.name}`} name={e.label?.name ?? ""} color={e.label?.color ?? "cccccc"} />)}</>;
               return (

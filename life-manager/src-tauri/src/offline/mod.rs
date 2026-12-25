@@ -58,7 +58,7 @@ pub fn notice_text(notice: &Notice, owner: &str, repo: &str, number: i64) -> Str
 }
 
 /// GitHub に作られた Issue へのリンク（仮の番号と、ローカルのプロジェクトにはない）
-fn issue_link(owner: &str, repo: &str, number: i64) -> Option<String> {
+pub(crate) fn issue_link(owner: &str, repo: &str, number: i64) -> Option<String> {
     return (number > 0 && !crate::local::is_local(owner)).then(|| format!("https://github.com/{}/{}/issues/{}", owner, repo, number));
 }
 

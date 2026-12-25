@@ -115,6 +115,33 @@ pub const TABLE: &[Spec] = &[
         run: |a| Box::pin(remove(a, "notifications")),
     },
     Spec {
+        name: "notice on",
+        words: &["名前"],
+        about: "決まった時刻に出す通知をオンにする（オフにする前と同じ所に送る）",
+        opts: &[REPO],
+        danger: Danger::Write,
+        covers: &[],
+        run: |a| Box::pin(notice_switch(a, true)),
+    },
+    Spec {
+        name: "notice off",
+        words: &["名前"],
+        about: "決まった時刻に出す通知をオフにする（設定は残る）",
+        opts: &[REPO],
+        danger: Danger::Write,
+        covers: &[],
+        run: |a| Box::pin(notice_switch(a, false)),
+    },
+    Spec {
+        name: "notice send",
+        words: &["名前"],
+        about: "決まった時刻に出す通知を、今すぐチームの Discord に送る（題に「テスト」と付く。該当するタスクがなければ送らない）",
+        opts: &[REPO],
+        danger: Danger::Confirm,
+        covers: &["send_notice_now"],
+        run: |a| Box::pin(notice_send(a)),
+    },
+    Spec {
         name: "notice test",
         words: &[],
         about: "チームの Discord に、テストの通知を送る",
@@ -384,6 +411,53 @@ async fn notice_add(args: Args) -> Result<Reply, Fail> {
     save(&p, "notifications", &Value::Array(all), Some(&was)).await
 }
 
+/// オンとオフを替える。オフは、送り先を空にして、元の送り先を paused に残す（画面の lib/timedNotices.ts と同じ形）
+fn switched(notice: &mut Value, on: bool) -> Result<(), Fail> {
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let (channels, paused) = (list(&notice["channels"]), list(&notice["paused"]));
+    if on == !channels.is_empty() {
+        return Ok(());
+    }
+    if on && paused.is_empty() {
+        return Err("送り先が分かりません。notice add で --channel を付けて、書き直してください".into());
+    }
+    let Some(n) = notice.as_object_mut() else { return Err("通知の設定を読めませんでした".into()) };
+    n.insert("channels".into(), json!(paused));
+    n.remove("paused");
+    if !on {
+        n.insert("channels".into(), json!([]));
+        n.insert("paused".into(), json!(channels));
+    }
+    Ok(())
+}
+
+/// 名前で 1 つ選ぶ（なければ、ある名前を並べて返す）
+fn named<'a>(all: &'a mut [Value], name: &str) -> Result<&'a mut Value, Fail> {
+    let names: Vec<String> = all.iter().filter_map(|x| x["name"].as_str().map(|s| s.to_string())).collect();
+    let missing = || format!("「{}」がありません（あるもの: {}）", name, if names.is_empty() { "なし".into() } else { names.join("・") }).into();
+    all.iter_mut().find(|x| x["name"] == name).ok_or_else(missing)
+}
+
+async fn notice_switch(args: Args, on: bool) -> Result<Reply, Fail> {
+    let p = Project::open(&args)?;
+    let was = items(load(&p, "notifications").await?);
+    let mut all = was.clone();
+    switched(named(&mut all, &args.words[0])?, on)?;
+    save(&p, "notifications", &Value::Array(all), Some(&was)).await
+}
+
+async fn notice_send(args: Args) -> Result<Reply, Fail> {
+    let p = Project::open(&args)?;
+    p.refresh_discord().await;
+    let mut all = items(load(&p, "notifications").await?);
+    let notice = named(&mut all, &args.words[0])?;
+    // コマンドからは、Discord にだけ送る（PC の通知は、アプリが出す）
+    notice["channels"] = json!(["discord"]);
+    let (h, s, o, r) = p.parts();
+    let message = crate::send_notice_now(h, s, o, r, notice.to_string()).await.map_err(explain)?;
+    Ok(Reply::json(json!({ "sent": message == "通知を送りました" })).text(message))
+}
+
 async fn notice_test(args: Args) -> Result<Reply, Fail> {
     let p = Project::open(&args)?;
     p.refresh_discord().await;
@@ -445,6 +519,24 @@ mod tests {
     }
 
     // UT-141（1.1 単体テスト仕様書）: ルーチンと通知を、画面で作るときと同じ形にする。保存の処理が読める（変更 23）
+    #[test]
+    fn a_notice_is_switched_without_losing_where_it_goes() {
+        let first = json!({ "name": "朝", "type": "today_tasks", "channels": ["discord", "os"] });
+        let mut n = first.clone();
+        switched(&mut n, true).unwrap();
+        assert_eq!(n, first);
+        switched(&mut n, false).unwrap();
+        assert_eq!((&n["channels"], &n["paused"]), (&json!([]), &json!(["discord", "os"])));
+        switched(&mut n, false).unwrap();
+        assert_eq!(n["paused"], json!(["discord", "os"]));
+        switched(&mut n, true).unwrap();
+        assert_eq!(n, first);
+        // 前のバージョンが保存し直して、元の送り先が消えた物
+        assert!(switched(&mut json!({ "name": "朝", "channels": [] }), true).is_err());
+        let mut all = vec![first];
+        assert!(named(&mut all, "朝").is_ok() && named(&mut all, "夜").is_err());
+    }
+
     #[test]
     fn builds_routines_and_notices_like_the_screen_does() {
         let r = routine(&args("routine add 朝会 --title 朝会 --every daily --days mon,wed --time 9:05 --from 2026-12-01 --auto-close 18:00")).unwrap();

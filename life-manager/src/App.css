@@ -17208,6 +17208,121 @@ button.lh:hover {
   font-size: var(--font-sm);
 }
 
+/* 決まった時刻の通知（#590） */
+.tn-row,
+.tn-form--open {
+  margin-bottom: 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: var(--bg-primary);
+}
+
+.tn-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 14px;
+}
+
+.tn-main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  padding: 11px 0 11px 14px;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tn-when {
+  min-width: 128px;
+  color: var(--text-secondary);
+}
+
+.tn-kind {
+  color: var(--text-muted);
+}
+
+.tn-row.off .tn-main > :not(.tn-to) {
+  color: var(--text-muted);
+}
+
+.tn-to {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.tn-place {
+  padding: 2px 9px;
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+
+.tn-place.discord {
+  background: var(--accent-blue-bg);
+  color: var(--text-primary);
+}
+
+.tn-row.off .tn-place {
+  opacity: 0.6;
+}
+
+.tn-form--open {
+  padding: 8px 14px 14px;
+  border-color: var(--accent-blue);
+}
+
+.tn-form .nc-row:first-child {
+  border-top: 0;
+}
+
+.tn-field {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tn-time {
+  padding: 4px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-sm);
+}
+
+.tn-note {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+}
+
+.tn-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.tn-buttons .tn-remove {
+  margin-left: auto;
+  color: var(--accent-red);
+}
+
 /* 並べた選択肢から 1 つを選ぶ */
 .seg-row {
   display: inline-flex;

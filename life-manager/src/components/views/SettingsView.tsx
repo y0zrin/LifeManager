@@ -430,7 +430,7 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
       {!isMobile && <MyNotices settings={displaySettings} onChange={onChangeDisplaySettings} onTest={onTestNotice} />}
       <DiscordCard key={`${owner}/${repo}`} owner={owner} repo={repo} local={local} config={eventNotifConfig} configRead={eventNotifRead} onSaveConfig={onSaveEventNotifConfig} onStatus={onStatus}
         members={members} discordIds={discordIds} me={login} onRegister={() => { setEditMe("discord"); changePane("connection"); }} />
-      <TimedNotices schedules={notificationSchedules} local={local} onSave={onSaveNotificationSchedules} />
+      <TimedNotices key={`timed ${owner}/${repo}`} owner={owner} repo={repo} schedules={notificationSchedules} local={local} onSave={onSaveNotificationSchedules} />
 
       </>}
 

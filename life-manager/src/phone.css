@@ -3455,6 +3455,53 @@ html.phone .ev-groups {
   grid-template-columns: minmax(0, 1fr);
 }
 
+html.phone .tn-when {
+  flex-basis: 100%;
+}
+
+html.phone .tn-to {
+  margin-left: 0;
+}
+
+html.phone .tn-form {
+  padding: 0 14px 14px;
+}
+
+html.phone .tn-form .tn-kinds {
+  flex-basis: 100%;
+}
+
+html.phone .tn-form .tn-kinds button {
+  flex-basis: 45%;
+}
+
+html.phone .tn-form .nc-row {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 10px 0;
+}
+
+html.phone .tn-form .nc-row > b {
+  width: auto;
+}
+
+html.phone .tn-form .nc-chip,
+html.phone .tn-form .seg-row button,
+html.phone .tn-form .tn-time {
+  min-height: 44px;
+  padding: 0 13px;
+  font-size: var(--font-sm);
+}
+
+html.phone .tn-form .seg-row {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+html.phone .tn-form .seg-row button {
+  flex: 1 1 auto;
+}
+
 html.phone .ev-row {
   display: flex;
   justify-content: space-between;

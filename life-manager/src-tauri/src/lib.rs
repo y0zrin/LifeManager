@@ -1720,6 +1720,15 @@ async fn test_discord_webhook(owner: String, repo: String) -> Result<String, Str
     return Ok("Discord にテスト通知を送りました".to_string());
 }
 
+/// 決まった時刻の通知（JSON）を、今すぐ送ってみる（#590）
+#[tauri::command]
+async fn send_notice_now(app: Host, state: Session, owner: String, repo: String, schedule: String) -> Result<String, String> {
+    let schedule = serde_json::from_str(&schedule).map_err(|e| format!("通知の設定を読めませんでした: {}", e))?;
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    let sent = scheduler::routine::send_now(&app, &b, &owner, &repo, &schedule).await?;
+    return Ok(if sent { "通知を送りました" } else { "今は該当するタスクがないので、送りませんでした" }.to_string());
+}
+
 /// タスクの書き込みと一緒に送れない操作（プルリク・レビュー・リリース）の通知を送る（#587）
 #[tauri::command]
 fn send_event_notice(app: Host, owner: String, repo: String, notice: offline::store::Notice, number: i64) {
@@ -1930,6 +1939,7 @@ pub fn run() {
             discord_copy_url,
             discord_delete_exposed,
             test_discord_webhook,
+            send_notice_now,
             send_event_notice,
             discord_state,
             discord_resend,

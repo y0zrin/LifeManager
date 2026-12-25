@@ -1,7 +1,7 @@
 use crate::host::Host;
 use chrono::{Datelike, Local, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
@@ -9,7 +9,7 @@ use tokio::time;
 
 use crate::data::{self, Backend};
 use crate::github::client::GitHubClient;
-use crate::notify::{card::NoticeCard, discord};
+use crate::notify::{card::NoticeCard, discord, once, timed};
 use crate::offline::{self, store::Notice};
 use crate::tokens;
 
@@ -77,7 +77,11 @@ pub struct NotificationSchedule {
     pub notify_type: String, // "today_tasks" | "overdue" | "summary" | "custom"
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// 送る先。空ならオフ（前のバージョンのアプリでも、どこにも送らない。#590）
     pub channels: Vec<String>,
+    /// オフにしている間の、元の送り先
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paused: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -139,38 +143,39 @@ fn weekday_str(wd: Weekday) -> &'static str {
     }
 }
 
-fn should_run(routine: &Routine, hour: u32, minute: u32, weekday: Weekday, month_day: u32) -> bool {
+fn should_run(schedule: &Schedule, at: &chrono::DateTime<Local>) -> bool {
+    let (hour, minute, weekday, month_day) = (at.hour(), at.minute(), at.weekday(), at.day());
     // 期間チェック
-    let today = Local::now().format("%Y-%m-%d").to_string();
-    if let Some(start) = &routine.schedule.start_date {
+    let today = at.format("%Y-%m-%d").to_string();
+    if let Some(start) = &schedule.start_date {
         if today < *start {
             return false;
         }
     }
-    if let Some(end) = &routine.schedule.end_date {
+    if let Some(end) = &schedule.end_date {
         if today > *end {
             return false;
         }
     }
 
     // 時刻チェック
-    let time_parts: Vec<&str> = routine.schedule.time.split(':').collect();
+    let time_parts: Vec<&str> = schedule.time.split(':').collect();
     let target_hour: u32 = time_parts
         .first()
         .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
+        .unwrap_or(99);
     let target_min: u32 = time_parts
         .get(1)
         .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
+        .unwrap_or(99);
 
     if hour != target_hour || minute != target_min {
         return false;
     }
 
-    match routine.schedule.frequency.as_str() {
+    match schedule.frequency.as_str() {
         "daily" => {
-            if let Some(days) = &routine.schedule.days {
+            if let Some(days) = &schedule.days {
                 if days.is_empty() {
                     return true;
                 }
@@ -180,7 +185,7 @@ fn should_run(routine: &Routine, hour: u32, minute: u32, weekday: Weekday, month
             return true;
         }
         "weekly" => {
-            if let Some(day_val) = &routine.schedule.day {
+            if let Some(day_val) = &schedule.day {
                 let current = weekday_str(weekday);
                 if let Some(target) = day_val.as_str() {
                     return current == target;
@@ -189,7 +194,7 @@ fn should_run(routine: &Routine, hour: u32, minute: u32, weekday: Weekday, month
             return false;
         }
         "monthly" => {
-            if let Some(day_val) = &routine.schedule.day {
+            if let Some(day_val) = &schedule.day {
                 if let Some(target) = day_val.as_u64() {
                     return month_day == target as u32;
                 }
@@ -198,6 +203,13 @@ fn should_run(routine: &Routine, hour: u32, minute: u32, weekday: Weekday, month
         }
         _ => return false,
     }
+}
+
+/// 前に見た分の次から、今の分まで。長く止まっていた（スリープなど）後は、5 分前までにする
+fn minutes_since(last: Option<chrono::DateTime<Local>>, now: chrono::DateTime<Local>) -> Vec<chrono::DateTime<Local>> {
+    let minute = |t: &chrono::DateTime<Local>| t.timestamp().div_euclid(60);
+    let back = last.map_or(0, |last| (minute(&now) - minute(&last) - 1).clamp(0, 5));
+    return (0..=back).rev().map(|n| now - chrono::Duration::minutes(n)).collect();
 }
 
 // --- テンプレート展開 ---
@@ -219,6 +231,64 @@ fn send_os_notification(app: &Host, title: &str, body: &str) {
     if let Err(e) = app.notify_os(title, body) {
         eprintln!("OS通知送信エラー: {}", e);
     }
+}
+
+// --- 決まった時刻の通知（#590） ---
+
+/// 通知の中身。該当するタスクがない・タスクを読めない時は None
+async fn notice_content(app: &Host, b: &Backend, owner: &str, repo: &str, notif: &NotificationSchedule, at: &chrono::DateTime<Local>) -> Option<timed::Content> {
+    let issues: Vec<serde_json::Value> = if notif.notify_type == "custom" {
+        vec![]
+    } else {
+        serde_json::from_str(&data::list_issues(app, b, owner, repo, "open", false).await.ok()?).ok()?
+    };
+    return timed::content(&notif.notify_type, notif.message.as_deref(), &issues, &at.format("%Y-%m-%d").to_string());
+}
+
+fn timed_card(name: &str, text: String) -> NoticeCard {
+    return NoticeCard { event: "timed".into(), icon: "⏰".into(), title: name.to_string(), text, ..NoticeCard::default() };
+}
+
+/// Discord に、チームで 1 回だけ送る。ほかの PC と調整する間もスケジューラが止まらないように、別に進める
+#[allow(clippy::too_many_arguments)]
+fn send_once(app: &Host, b: &Backend, owner: &str, repo: &str, slot: String, what: String, card: NoticeCard, number: i64) {
+    let Some(url) = discord::load_webhook_url_for_project(owner, repo) else { return };
+    let link = offline::issue_link(owner, repo, number);
+    let Backend::GitHub(client) = b else {
+        // ローカルのプロジェクトは、この PC にしかない
+        discord::send_card(app, owner, repo, &card, number, link);
+        return;
+    };
+    let (app, client, owner, repo) = (app.clone(), client.clone(), owner.to_string(), repo.to_string());
+    let own = crate::notify::share::shared_copy(&owner, &repo).is_none();
+    tauri::async_runtime::spawn(async move {
+        if once::claim(&client, &owner, &repo, &url, own, &slot, &what).await {
+            discord::send_card(&app, &owner, &repo, &card, number, link);
+        }
+    });
+}
+
+/// 決まった時刻の通知を、今すぐ送る（設定の画面の「今すぐ送ってみる」・コマンドの notice send）。オフにしている物も送れる。
+/// 該当するタスクがなくて送らなかったら false
+pub async fn send_now(app: &Host, b: &Backend, owner: &str, repo: &str, notif: &NotificationSchedule) -> Result<bool, String> {
+    let to = if notif.channels.is_empty() { &notif.paused } else { &notif.channels };
+    let has = |name: &str| to.iter().any(|c| c == name);
+    let url = discord::load_webhook_url_for_project(owner, repo);
+    if has("discord") && url.is_none() {
+        return Err(discord::NOT_CONNECTED.to_string());
+    }
+    let Some(content) = notice_content(app, b, owner, repo, notif, &Local::now()).await else {
+        return Ok(false);
+    };
+    let name = format!("{}（テスト）", notif.name);
+    if let Some(url) = url.filter(|_| has("discord")) {
+        discord::send_card_now(&url, &timed_card(&name, content.linked(owner, repo)), repo).await?;
+        discord::forget_error(owner, repo);
+    }
+    if has("os") {
+        send_os_notification(app, &name, &content.plain());
+    }
+    return Ok(true);
 }
 
 // --- 外部公開用ヘルパー ---
@@ -266,6 +336,9 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
     let mut last_share_check: Option<((String, String), Instant)> = None;
     let mut last_check_minute: Option<(u32, u32)> = None;
     let mut force_refresh = false;
+    // 前に予定を見た時刻と、もう出した予定
+    let mut last_checked: Option<chrono::DateTime<Local>> = None;
+    let mut fired: HashSet<String> = HashSet::new();
 
     loop {
         // 60秒タイマー or 外部からの即時リフレッシュ要求を待つ
@@ -308,17 +381,23 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
         if last_project.as_ref() != Some(&(owner.clone(), repo.clone())) {
             last_project = Some((owner.clone(), repo.clone()));
             force_refresh = true;
+            // 読めなかった時に、前のプロジェクトの予定を、このプロジェクトの物として出さない
+            (cached_config, cached_notif_config, cached_reminder_config) = (None, None, None);
+            last_checked = None;
         }
 
         // 設定リフレッシュ（毎分 or 強制リフレッシュ時）。
         // つながらないときは最後に読んだ内容を使う（リマインダーや通知スケジュールの OS 通知は、オフラインでも出せる）
+        // 読み直す前のリマインダー。同じ分に、ほかの PC が先に出して設定から外していても、この PC の OS の通知は出す
+        let mut reminders_before: Vec<Reminder> = Vec::new();
         if force_refresh || last_config_fetch.elapsed() > Duration::from_secs(60) {
             force_refresh = false;
             if let Some(routines) = read_config_as::<Vec<Routine>>(&app, b, &owner, &repo, "routines").await {
                 cached_config = Some(RoutineConfig { routines });
             }
             if let Some(reminders) = read_config_as::<Vec<Reminder>>(&app, b, &owner, &repo, "reminders").await {
-                cached_reminder_config = Some(ReminderConfig { reminders });
+                let before = cached_reminder_config.replace(ReminderConfig { reminders });
+                reminders_before = before.map(|c| c.reminders).unwrap_or_default();
             }
             if let Some(notifications) =
                 read_config_as::<Vec<NotificationSchedule>>(&app, b, &owner, &repo, "notifications").await
@@ -340,84 +419,54 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
             }
         }
 
-        // 通知スケジュール評価
-        if let Some(notif_config) = &cached_notif_config {
-            for notif in &notif_config.notifications {
-                // Schedule構造体を再利用してshould_runで評価するためのダミーRoutineは使わず直接評価
-                let time_parts: Vec<&str> = notif.schedule.time.split(':').collect();
-                let target_hour: u32 = time_parts.first().and_then(|s| s.parse().ok()).unwrap_or(99);
-                let target_min: u32 = time_parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(99);
-
-                if now.hour() != target_hour || now.minute() != target_min {
+        // 決まった時刻の通知。前に見た分から今の分までの予定を出す（通信に時間がかかって、1 分を飛ばすことがある）
+        let minutes = minutes_since(last_checked.take(), now);
+        last_checked = Some(now);
+        for notif in cached_notif_config.iter().flat_map(|c| &c.notifications).filter(|n| !n.channels.is_empty()) {
+            for at in minutes.iter().filter(|at| should_run(&notif.schedule, at)) {
+                let slot = at.format("%Y%m%d-%H%M").to_string();
+                let what = format!("notice:{}", notif.name);
+                // 設定を保存すると、同じ分にもう一度ここを通る
+                if !fired.insert(format!("{}/{} {} {}", owner, repo, slot, what)) {
                     continue;
                 }
-
-                // 曜日・日付チェック（Schedule評価を再利用）
-                let dummy_routine = Routine {
-                    name: notif.name.clone(),
-                    schedule: notif.schedule.clone(),
-                    issue: IssueTemplate {
-                        title: String::new(),
-                        labels: vec![],
-                        body: None,
-                    },
-                    auto_close: None,
-                };
-                if !should_run(&dummy_routine, now.hour(), now.minute(), now.weekday(), now.day()) {
-                    continue;
+                let Some(content) = notice_content(&app, b, &owner, &repo, notif, at).await else { continue };
+                if notif.channels.iter().any(|c| c == "os") {
+                    send_os_notification(&app, &notif.name, &content.plain());
                 }
-
-                // 通知内容を生成
-                let message = build_notification_message(&app, b, &owner, &repo, &notif.notify_type, notif.message.as_deref(), &now).await;
-                if message.is_empty() {
-                    continue;
-                }
-
-                // チャンネルに応じて送信
-                if notif.channels.contains(&"os".to_string()) {
-                    send_os_notification(&app, &notif.name, &message);
-                }
-                if notif.channels.contains(&"discord".to_string()) {
-                    discord::send_text(&app, &owner, &repo, &format!("**{}**\n{}", notif.name, message));
+                if notif.channels.iter().any(|c| c == "discord") {
+                    let card = timed_card(&notif.name, content.linked(&owner, &repo));
+                    send_once(&app, b, &owner, &repo, slot, what, card, 0);
                 }
             }
         }
 
-        // リマインダー評価（時刻が来たら通知し、発火済みを削除）
-        if let Some(ref mut reminder_config) = cached_reminder_config {
-            let now_str = now.format("%Y-%m-%dT%H:%M").to_string();
-            let mut fired = false;
-
-            for reminder in &reminder_config.reminders {
-                if reminder.datetime <= now_str {
-                    // 通知を送信
-                    let message = format!("{} {}", offline::issue_ref(reminder.issue_number), reminder.title);
-                    if reminder.channels.contains(&"os".to_string()) {
-                        send_os_notification(&app, "リマインダー", &message);
-                    }
-                    if reminder.channels.contains(&"discord".to_string()) {
-                        discord::send_text(&app, &owner, &repo, &format!("🔔 **リマインダー**\n{}", message));
-                    }
-                    fired = true;
-                }
+        // リマインダー（時刻が来たら通知し、出した物を設定から外す）
+        let now_str = now.format("%Y-%m-%dT%H:%M").to_string();
+        let reminders = cached_reminder_config.as_ref().map_or(&[][..], |c| &c.reminders);
+        for reminder in reminders.iter().chain(&reminders_before).filter(|r| r.datetime <= now_str) {
+            let what = format!("reminder:{}", reminder.issue_number);
+            let slot: String = reminder.datetime.chars().filter(|c| *c != ':' && *c != '-').map(|c| if c == 'T' { '-' } else { c }).collect();
+            if !fired.insert(format!("{}/{} {} {}", owner, repo, slot, what)) {
+                continue;
             }
+            if reminder.channels.iter().any(|c| c == "os") {
+                send_os_notification(&app, "リマインダー", &format!("{} {}", offline::issue_ref(reminder.issue_number), reminder.title));
+            }
+            if reminder.channels.iter().any(|c| c == "discord") {
+                let card = NoticeCard { event: "reminder".into(), icon: "🔔".into(), title: reminder.title.clone(), text: "リマインダー".into(), ..NoticeCard::default() };
+                send_once(&app, b, &owner, &repo, slot, what, card, reminder.issue_number);
+            }
+        }
+        if let Some(reminder_config) = cached_reminder_config.as_mut().filter(|c| c.reminders.iter().any(|r| r.datetime <= now_str)) {
+            // 出した物を除いて保存（読んだあとに足されたものは残す）
+            let base = serde_json::to_string(&reminder_config.reminders).ok();
+            reminder_config.reminders.retain(|r| r.datetime > now_str);
 
-            if fired {
-                // 発火済みリマインダーを除去して保存（読んだあとに足されたものは残す）
-                let base = serde_json::to_string(&reminder_config.reminders).ok();
-                let remaining: Vec<Reminder> = reminder_config
-                    .reminders
-                    .iter()
-                    .filter(|r| r.datetime > now_str)
-                    .cloned()
-                    .collect();
-                reminder_config.reminders = remaining.clone();
-
-                // つながらないときは送信待ちに並べる（そのあいだも、発火したものはもう出さない）
-                if let Ok(json) = serde_json::to_string(&remaining) {
-                    if let Err(e) = data::save_config(&app, b, &owner, &repo, "reminders", json, base).await {
-                        eprintln!("発火済みリマインダーを削除できませんでした: {}", e);
-                    }
+            // つながらないときは送信待ちに並べる（そのあいだも、発火したものはもう出さない）
+            if let Ok(json) = serde_json::to_string(&reminder_config.reminders) {
+                if let Err(e) = data::save_config(&app, b, &owner, &repo, "reminders", json, base).await {
+                    eprintln!("発火済みリマインダーを削除できませんでした: {}", e);
                 }
             }
         }
@@ -430,13 +479,7 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
 
         for routine in &config.routines {
             // スケジュール一致チェック
-            if should_run(
-                routine,
-                now.hour(),
-                now.minute(),
-                now.weekday(),
-                now.day(),
-            ) {
+            if should_run(&routine.schedule, &now) {
                 let title = expand_template(&routine.issue.title, &now);
 
                 // 重複チェック（同タイトルのIssueが既にあればスキップ。つながらないときは手元の写しと送信待ちで確かめる）
@@ -553,171 +596,40 @@ async fn read_config_as<T: serde::de::DeserializeOwned>(
     }
 }
 
-// --- 通知メッセージ生成 ---
-
-/// 本文の <!-- gantt:開始/終了 --> の終了日（YYYY-MM-DD）。前後が逆なら遅いほう（画面の parseGanttDates と同じ）
-fn gantt_end(body: &str) -> Option<String> {
-    let is_date = |s: &str| {
-        let b = s.as_bytes();
-        b.len() == 10
-            && b.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() })
-    };
-    let mut rest = body;
-    while let Some(open) = rest.find("<!--") {
-        let after = &rest[open + 4..];
-        let Some(close) = after.find("-->") else { break };
-        let inner = after[..close].trim();
-        if let Some(dates) = inner.strip_prefix("gantt:") {
-            if let Some((a, b)) = dates.trim().split_once('/') {
-                if is_date(a) && is_date(b) {
-                    return Some(if a <= b { b } else { a }.to_string());
-                }
-            }
-        }
-        rest = &after[close + 3..];
-    }
-    return None;
-}
-
-/// Issue の期限（YYYY-MM-DD）。画面（src/lib/due.ts の dueOf）と同じ決まり: ガントの終了日、なければマイルストーンの期限
-fn due_of(issue: &serde_json::Value) -> Option<String> {
-    if let Some(end) = issue["body"].as_str().and_then(gantt_end) {
-        return Some(end);
-    }
-    return issue["milestone"]["due_on"]
-        .as_str()
-        .filter(|d| d.len() >= 10 && d.is_char_boundary(10))
-        .map(|d| d[..10].to_string());
-}
-
-async fn build_notification_message(
-    app: &Host,
-    b: &Backend,
-    owner: &str,
-    repo: &str,
-    notify_type: &str,
-    custom_message: Option<&str>,
-    now: &chrono::DateTime<Local>,
-) -> String {
-    match notify_type {
-        "today_tasks" => {
-            // 今日の未完了タスク一覧
-            let issues_json = match data::list_issues(app, b, owner, repo, "open", false).await {
-                Ok(json) => json,
-                Err(_) => return String::new(),
-            };
-            let issues: Vec<serde_json::Value> = match serde_json::from_str(&issues_json) {
-                Ok(v) => v,
-                Err(_) => return String::new(),
-            };
-
-            // 進行中のタスクを抽出
-            let active: Vec<String> = issues
-                .iter()
-                .filter(|i| {
-                    i["labels"]
-                        .as_array()
-                        .map(|ls| {
-                            ls.iter()
-                                .any(|l| l["name"].as_str() == Some("状態:進行中"))
-                        })
-                        .unwrap_or(false)
-                })
-                .map(|i| {
-                    format!(
-                        "{} {}",
-                        offline::issue_ref(i["number"].as_i64().unwrap_or(0)),
-                        i["title"].as_str().unwrap_or("(無題)")
-                    )
-                })
-                .collect();
-
-            if active.is_empty() {
-                return "進行中のタスクはありません".to_string();
-            }
-            return format!("進行中: {}件\n{}", active.len(), active.join("\n"));
-        }
-        "overdue" => {
-            // 期限超過のタスク
-            let today_str = now.format("%Y-%m-%d").to_string();
-            let issues_json = match data::list_issues(app, b, owner, repo, "open", false).await {
-                Ok(json) => json,
-                Err(_) => return String::new(),
-            };
-            let issues: Vec<serde_json::Value> = match serde_json::from_str(&issues_json) {
-                Ok(v) => v,
-                Err(_) => return String::new(),
-            };
-
-            // 期限は画面と同じ決まり（ガントの終了日、なければマイルストーンの期限）
-            let overdue: Vec<String> = issues
-                .iter()
-                .filter(|i| due_of(i).map(|due| due.as_str() < today_str.as_str()).unwrap_or(false))
-                .map(|i| {
-                    format!(
-                        "{} {}",
-                        offline::issue_ref(i["number"].as_i64().unwrap_or(0)),
-                        i["title"].as_str().unwrap_or("(無題)")
-                    )
-                })
-                .collect();
-
-            if overdue.is_empty() {
-                return String::new(); // 期限超過なしなら通知しない
-            }
-            return format!("期限超過: {}件\n{}", overdue.len(), overdue.join("\n"));
-        }
-        "summary" => {
-            // 全体サマリー
-            let issues_json = match data::list_issues(app, b, owner, repo, "open", false).await {
-                Ok(json) => json,
-                Err(_) => return String::new(),
-            };
-            let issues: Vec<serde_json::Value> = match serde_json::from_str(&issues_json) {
-                Ok(v) => v,
-                Err(_) => return String::new(),
-            };
-            let total = issues.len();
-            let in_progress = issues
-                .iter()
-                .filter(|i| {
-                    i["labels"]
-                        .as_array()
-                        .map(|ls| {
-                            ls.iter()
-                                .any(|l| l["name"].as_str() == Some("状態:進行中"))
-                        })
-                        .unwrap_or(false)
-                })
-                .count();
-            let blocked = issues
-                .iter()
-                .filter(|i| {
-                    i["labels"]
-                        .as_array()
-                        .map(|ls| {
-                            ls.iter()
-                                .any(|l| l["name"].as_str() == Some("状態:ブロック"))
-                        })
-                        .unwrap_or(false)
-                })
-                .count();
-            return format!(
-                "オープン: {}件 / 進行中: {}件 / ブロック: {}件",
-                total, in_progress, blocked
-            );
-        }
-        "custom" => {
-            // カスタムメッセージ
-            return custom_message.unwrap_or("").to_string();
-        }
-        _ => return String::new(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 前に見た分の続きから。通信が遅くて 1 分を飛ばしても、その分の予定を出す
+    #[test]
+    fn a_skipped_minute_is_still_checked() {
+        let at = |text: &str| chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M:%S").unwrap().and_local_timezone(Local).unwrap();
+        let of = |last: Option<&str>, now: &str| minutes_since(last.map(at), at(now)).iter().map(|t| t.format("%H:%M").to_string()).collect::<Vec<_>>().join(" ");
+        assert_eq!(of(None, "2026-12-25 09:00:10"), "09:00");
+        assert_eq!(of(Some("2026-12-25 08:59:59"), "2026-12-25 09:00:10"), "09:00");
+        assert_eq!(of(Some("2026-12-25 08:58:40"), "2026-12-25 09:01:05"), "08:59 09:00 09:01");
+        assert_eq!(of(Some("2026-12-25 09:00:01"), "2026-12-25 09:00:59"), "09:00");
+        assert_eq!(of(Some("2026-12-25 01:00:00"), "2026-12-25 09:00:00"), "08:55 08:56 08:57 08:58 08:59 09:00");
+        // 時計が戻った時
+        assert_eq!(of(Some("2026-12-25 09:10:00"), "2026-12-25 09:00:00"), "09:00");
+
+        let read = |json: serde_json::Value| serde_json::from_value::<Schedule>(json).unwrap();
+        let weekdays = read(serde_json::json!({ "frequency": "daily", "time": "09:00", "days": ["mon", "fri"] }));
+        assert!(should_run(&weekdays, &at("2026-12-25 09:00:30")) && !should_run(&weekdays, &at("2026-12-26 09:00:30")) && !should_run(&weekdays, &at("2026-12-25 09:01:00")));
+        // 時刻を読めない設定は、0 時に出さない
+        assert!(!should_run(&read(serde_json::json!({ "frequency": "daily", "time": "" })), &at("2026-12-25 00:00:00")));
+    }
+
+    // オフ（送り先が空）は、前のバージョンが保存し直しても、オフのまま
+    #[test]
+    fn a_paused_notice_keeps_where_it_was_sent() {
+        let yaml = "name: 朝\nschedule: { frequency: daily, time: '09:00' }\ntype: today_tasks\nchannels: []\npaused: [discord]\n";
+        let notif: NotificationSchedule = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!((notif.channels.len(), notif.paused.as_slice()), (0, &["discord".to_string()][..]));
+        assert!(serde_yaml::to_string(&notif).unwrap().contains("paused:"));
+        let on = NotificationSchedule { channels: vec!["os".into()], paused: vec![], ..notif };
+        assert!(!serde_yaml::to_string(&on).unwrap().contains("paused"));
+    }
 
     #[test]
     fn the_event_level_is_read_like_the_screen() {
@@ -730,26 +642,5 @@ mod tests {
         assert_eq!(read(entry(true, &["discord", "everyone"])), (true, true));
         assert_eq!(read(entry(false, &["discord", "everyone"])), (false, false));
         assert_eq!(read(entry(true, &["os"])), (false, false));
-    }
-
-    #[test]
-    fn due_follows_the_screen_rule() {
-        let ms = serde_json::json!({ "due_on": "2026-10-08T00:00:00Z" });
-        // ガントの日程があれば、その終了日（マイルストーンの期限より先に見る）
-        let i = serde_json::json!({ "body": "本文
-<!-- gantt:2026-10-01/2026-10-03 -->
-<!-- depends:#5 -->", "milestone": ms });
-        assert_eq!(due_of(&i).as_deref(), Some("2026-10-03"));
-        // 前後が逆でも遅いほう
-        let i = serde_json::json!({ "body": "<!--gantt:2026-10-05/2026-10-02-->", "milestone": null });
-        assert_eq!(due_of(&i).as_deref(), Some("2026-10-05"));
-        // ガントの日程がなければマイルストーンの期限
-        let i = serde_json::json!({ "body": "<!-- depends:#5 -->", "milestone": ms });
-        assert_eq!(due_of(&i).as_deref(), Some("2026-10-08"));
-        // どちらもなければ期限なし。形の崩れた印は読まない
-        let i = serde_json::json!({ "body": "<!-- gantt:2026-10/2026-10-03 -->", "milestone": null });
-        assert_eq!(due_of(&i), None);
-        let i = serde_json::json!({ "body": null, "milestone": null });
-        assert_eq!(due_of(&i), None);
     }
 }

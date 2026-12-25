@@ -121,9 +121,9 @@ impl Card {
         };
     }
 
-    /// 待たずに送り、ほかの操作とまとめない物（コメントと 🆘、全員を呼ぶ物）
+    /// 待たずに送り、ほかの操作とまとめない物（コメントと 🆘、全員を呼ぶ物、決まった時刻の通知）
     pub fn urgent(&self) -> bool {
-        return self.everyone || self.lines.iter().any(|l| matches!(l.event.as_str(), "comment_added" | "help_asked" | "help_done"));
+        return self.everyone || self.lines.iter().any(|l| matches!(l.event.as_str(), "comment_added" | "help_asked" | "help_done" | "timed" | "reminder"));
     }
 
     pub fn by(&self, other: &Card) -> bool {

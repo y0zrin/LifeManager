@@ -1280,6 +1280,29 @@ pub fn note_milestone(store: &mut RepoStore, milestone: &Value) {
     }
 }
 
+/// 送り終わった 1 件（sent）を送信待ちから外す。送っているあいだに、同じ設定・同じ日のノートが保存し直されていたら、
+/// 送った 1 件はもう並んでいない（enqueue_config・enqueue_journal_notes が外す）ので、何も外さずに false を返す（#574）
+pub fn take_sent(store: &mut RepoStore, sent: &Op) -> bool {
+    let text = |op: &Op| serde_json::to_string(op).unwrap_or_default();
+    let sent = text(sent);
+    let Some(i) = store.outbox.iter().position(|op| text(op) == sent) else { return false };
+    store.outbox.remove(i);
+    true
+}
+
+/// 送っているあいだに保存し直されたものの、比べる元を、送れた内容にする（自分の前の保存と、ぶつかったことにしない。#574）
+pub fn rebase_on_sent(store: &mut RepoStore, sent: &Op) {
+    for op in store.outbox.iter_mut() {
+        match (op, sent) {
+            (Op::SaveConfig { kind, base, .. }, Op::SaveConfig { kind: k, json, .. }) if kind == k => *base = Some(json.clone()),
+            (Op::SaveJournalNotes { date, person, base, .. }, Op::SaveJournalNotes { date: d, person: p, notes, .. }) if date == d && person == p => {
+                *base = Some(notes.clone())
+            }
+            _ => {}
+        }
+    }
+}
+
 pub fn push_conflict(store: &mut RepoStore, mut conflict: Conflict) {
     store.next_conflict += 1;
     conflict.id = store.next_conflict;
@@ -1584,6 +1607,48 @@ mod tests {
         let op = Op::UpdateComment { number: 5, id: big, body: "a".into(), base: None, at: "t".into() };
         let back: Op = serde_json::from_str(&serde_json::to_string(&op).unwrap()).unwrap();
         assert!(matches!(back, Op::UpdateComment { id, base: None, .. } if id == big));
+    }
+
+    // #574: 送っているあいだに同じ設定・ノートを保存し直しても、後の保存とほかの変更が残り、比べる元は送れた内容になる
+    #[test]
+    fn saving_again_while_sending_keeps_the_newer_one() {
+        let mut store = store_with(json!([{ "number": 5, "title": "牛乳", "state": "open", "labels": [], "comments": 0 }]));
+        let me = json!({ "login": "y0zrin" });
+        enqueue_journal_notes(&mut store, "2026-12-25", Some("y0zrin"), "朝".into(), Some("".into()));
+        enqueue_config(&mut store, "routines", "[1]".into(), Some("[]".into()));
+        enqueue_comment(&mut store, 5, "買った".into(), &me, None);
+
+        // 入れ替わっていなければ、その 1 件だけを外す
+        let sending = store.outbox[0].clone();
+        let mut still = store.clone();
+        assert!(take_sent(&mut still, &sending));
+        assert_eq!(still.outbox.len(), 2);
+        assert!(!take_sent(&mut still, &sending));
+
+        // 送っているあいだに書き足した
+        enqueue_journal_notes(&mut store, "2026-12-25", Some("y0zrin"), "朝と昼".into(), Some("朝".into()));
+        enqueue_journal_notes(&mut store, "2026-12-24", Some("y0zrin"), "前の日".into(), Some("a".into()));
+        assert!(!take_sent(&mut store, &sending));
+        rebase_on_sent(&mut store, &sending);
+        assert_eq!(store.outbox.len(), 4);
+        let notes: Vec<(String, Option<String>)> = store
+            .outbox
+            .iter()
+            .filter_map(|op| match op {
+                Op::SaveJournalNotes { notes, base, .. } => Some((notes.clone(), base.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(notes, [("朝と昼".to_string(), Some("朝".to_string())), ("前の日".to_string(), Some("a".to_string()))]);
+
+        // 設定も同じ
+        let sending = store.outbox[0].clone();
+        assert!(matches!(&sending, Op::SaveConfig { .. }));
+        enqueue_config(&mut store, "routines", "[1,2]".into(), Some("[1]".into()));
+        assert!(!take_sent(&mut store, &sending));
+        rebase_on_sent(&mut store, &sending);
+        assert!(matches!(store.outbox.last(), Some(Op::SaveConfig { json, base: Some(b), .. }) if json == "[1,2]" && b == "[1]"));
+        assert!(store.outbox.iter().any(|op| matches!(op, Op::CreateComment { .. })));
     }
 
     // #567: 題名を知らずに送ったもの（コメント）の知らせには、手元の写しの題名を付ける

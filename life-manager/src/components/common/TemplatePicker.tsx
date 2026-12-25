@@ -12,10 +12,12 @@ interface TemplatePickerProps {
   onPlaceBuiltins: () => Promise<void>;
   /** 読めなかったときの理由 */
   error: string | null;
+  /** 名前だけを並べる（PC の作る欄。説明は title に） */
+  compact?: boolean;
 }
 
 /** Issue を作るときのテンプレートの選択（GitHub と同じ .github/ISSUE_TEMPLATE のファイル） */
-export function TemplatePicker({ templates, selected, onSelect, onPlaceBuiltins, error }: TemplatePickerProps) {
+export function TemplatePicker({ templates, selected, onSelect, onPlaceBuiltins, error, compact = false }: TemplatePickerProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const none = templates !== null && templates.length === 0;
@@ -37,9 +39,9 @@ export function TemplatePicker({ templates, selected, onSelect, onPlaceBuiltins,
   return (
     <div className="issue-templates">
       <div className="issue-templates-row">
-        <span className="issue-templates-label">{tr("テンプレート:")}</span>
+        {!compact && <span className="issue-templates-label">{tr("テンプレート:")}</span>}
         <button type="button" className={`template-chip${selected === null ? " on" : ""}`} onClick={() => onSelect(null)}>
-          {tr("なし")}
+          {compact ? tr("テンプレートなし") : tr("なし")}
         </button>
         {templates === null && !error ? (
           <span className="issue-templates-note">{tr("読み込み中…")}</span>
@@ -47,7 +49,7 @@ export function TemplatePicker({ templates, selected, onSelect, onPlaceBuiltins,
           shown.map((t) => (
             <button key={t.file} type="button" className={`template-chip${selected === t.file ? " on" : ""}`} title={tr(t.about)} onClick={() => onSelect(t)}>
               {tr(t.name)}
-              {t.about && <small>{tr(t.about)}</small>}
+              {!compact && t.about && <small>{tr(t.about)}</small>}
             </button>
           ))
         )}

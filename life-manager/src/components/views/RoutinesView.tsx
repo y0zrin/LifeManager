@@ -1,7 +1,8 @@
-import { labelInk } from "../../lib/labelInk";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { GitHubLabel, Routine } from "../../lib/types";
 import { LabelBadge } from "../common/LabelBadge";
+import { CreateForm, FieldRow, LabelRows, PickChip } from "../common/CreateForm";
+import { Seg, Switch } from "../common/Seg";
 import { tr, trx, weekdayName, joinWeekdays, labelText } from "../../lib/i18n";
 import { isMobile } from "../../lib/platform";
 import { usePhone } from "../../hooks/usePhone";
@@ -37,6 +38,8 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
   const [autoClose, setAutoClose] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [periodOpen, setPeriodOpen] = useState(false);
+  const titleRef = useRef<HTMLInputElement>(null);
 
   // 編集のあいだに一覧を読み直しても、同じルーチンを指すようにする
   const editingIndex = editing ? (routines.includes(editing) ? routines.indexOf(editing) : routines.findIndex((r) => r.name === editing.name)) : -1;
@@ -92,6 +95,7 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
     setAutoClose(r.auto_close || "");
     setStartDate(r.schedule.start_date || "");
     setEndDate(r.schedule.end_date || "");
+    setPeriodOpen(!!(r.schedule.start_date || r.schedule.end_date));
     setEditing(r);
     setShowForm(true);
   }
@@ -110,12 +114,26 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
     setName(""); setFrequency("daily"); setDays([]);
     setDay(""); setTime("09:00"); setTitle("");
     setSelectedLabels(["種別:ルーチン"]); setBody(""); setAutoClose("");
-    setStartDate(""); setEndDate("");
+    setStartDate(""); setEndDate(""); setPeriodOpen(false);
     setEditing(null);
     setShowForm(false);
   }
 
+  /** タイトルのカーソルの所に、{{date}} などを入れる（作るときに、その日の日付になる） */
+  function insertInTitle(word: string) {
+    const el = titleRef.current;
+    const from = el?.selectionStart ?? title.length;
+    const to = el?.selectionEnd ?? from;
+    setTitle(title.slice(0, from) + word + title.slice(to));
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(from + word.length, from + word.length);
+    });
+  }
+
   const isEditing = editing !== null;
+  // 毎週は曜日、毎月は日を選ぶまで保存できない
+  const ready = !!name.trim() && !!title.trim() && (frequency === "daily" || !!day);
 
   const scheduleText = (routine: Routine) =>
     routine.schedule.frequency === "daily"
@@ -132,8 +150,6 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
     );
     // 種別は「ルーチン」に決まっているので、ほかの種別は出さない（前から付いている物は、外せるように出す）
     const labels = availableLabels.filter((l) => l.name !== "種別:ルーチン" && (!l.name.startsWith("種別:") || selectedLabels.includes(l.name)));
-    // 毎週は曜日、毎月は日を選ぶまで保存できない
-    const ready = !!name.trim() && !!title.trim() && (frequency === "daily" || !!day);
     return (
       <PhoneRoutines
         routines={routines}
@@ -203,92 +219,70 @@ export function RoutinesView({ routines, availableLabels, onSave, onRefresh }: R
               {trx("「{name}」を編集中", { name: editing.name })}
             </p>
           )}
-          <input value={name} onChange={(e) => setName(e.target.value)}
-            placeholder={tr("ルーチン名")} className="input-full" />
-          <div className="flex-row">
-            <select value={frequency} onChange={(e) => setFrequency(e.target.value)} className="select-sm">
-              <option value="daily">{tr("毎日")}</option>
-              <option value="weekly">{tr("毎週")}</option>
-              <option value="monthly">{tr("毎月")}</option>
-            </select>
-            <input type="time" value={time} onChange={(e) => setTime(e.target.value)}
-              className="input-full" style={{ maxWidth: "120px" }} />
-          </div>
-
-          {frequency === "daily" && (
-            <div className="flex-row flex-wrap gap-xs">
-              {weekdays.map((wd) => (
-                <label key={wd} style={{ fontSize: "var(--font-sm)", display: "flex", alignItems: "center", gap: "2px" }}>
-                  <input type="checkbox" checked={days.includes(wd)}
-                    onChange={(e) => {
-                      if (e.target.checked) setDays([...days, wd]);
-                      else setDays(days.filter((d) => d !== wd));
-                    }}
-                  />
-                  {weekdayLabels[wd]}
-                </label>
-              ))}
-            </div>
-          )}
-
-          {frequency === "weekly" && (
-            <select value={day} onChange={(e) => setDay(e.target.value)} className="select-sm">
-              <option value="">{tr("曜日を選択...")}</option>
-              {weekdays.map((wd) => (
-                <option key={wd} value={wd}>{trx("{weekdayLabels}曜日", { weekdayLabels: weekdayLabels[wd] })}</option>
-              ))}
-            </select>
-          )}
-
-          {frequency === "monthly" && (
-            <input type="number" value={day} onChange={(e) => setDay(e.target.value)}
-              placeholder={tr("日（1-31）")} className="input-full" style={{ maxWidth: "120px" }} min="1" max="31" />
-          )}
-
-          <input value={title} onChange={(e) => setTitle(e.target.value)}
-            placeholder={tr("Issue タイトル（{{date}}, {{week}}, {{month}} が使えます）")} className="input-full" />
-          <div className="label-selector">
-            {availableLabels.map((l) => {
-              const active = selectedLabels.includes(l.name);
-              return (
-                <span
-                  key={l.name}
-                  className={`label-chip ${active ? "active" : ""}`}
-                  onClick={() => {
-                    if (active) setSelectedLabels(selectedLabels.filter((n) => n !== l.name));
-                    else setSelectedLabels([...selectedLabels, l.name]);
-                  }}
-                  style={{
-                    color: labelInk(l.color),
-                    backgroundColor: `#${l.color}`,
-                  }}
-                >
-                  {l.name}
-                </span>
-              );
-            })}
-          </div>
-          <textarea value={body} onChange={(e) => setBody(e.target.value)}
-            placeholder={tr("本文（タスクリストは - [ ] で記述）")} className="textarea-full" />
-          <div className="flex-row" style={{ alignItems: "center", gap: "var(--space-xs)" }}>
-            <span style={{ fontSize: "var(--font-sm)", color: "var(--text-muted)", flexShrink: 0 }}>{tr("期間:")}</span>
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)}
-              className="input-full" style={{ maxWidth: "160px" }} />
-            <span style={{ fontSize: "var(--font-sm)", color: "var(--text-faint)" }}>〜</span>
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)}
-              className="input-full" style={{ maxWidth: "160px" }} />
-            <span style={{ fontSize: "var(--font-xs)", color: "var(--text-faint)" }}>{tr("（空欄で無期限）")}</span>
-          </div>
-          <input value={autoClose} onChange={(e) => setAutoClose(e.target.value)}
-            placeholder={tr("自動クローズ時刻（例: 23:59、空欄で無効）")} className="input-full" style={{ maxWidth: "200px" }} />
-          <div className="flex-row">
-            <button onClick={handleSubmit} className="btn-primary" disabled={!name || !title || saving}>
-              {saving ? tr("保存中...") : isEditing ? tr("更新") : tr("追加")}
-            </button>
-            {isEditing && (
-              <button onClick={resetForm} className="btn-sm">{tr("キャンセル")}</button>
-            )}
-          </div>
+          <CreateForm
+            write={
+              <>
+                <label className="cf-label"><span>{tr("ルーチンの名前")}</span><input value={name} autoFocus={!isEditing} onChange={(e) => setName(e.target.value)} className="input-full" /></label>
+                <div className="cf-label">
+                  <span>{tr("作るタスクのタイトル")}</span>
+                  <input ref={titleRef} value={title} aria-label={tr("作るタスクのタイトル")} onChange={(e) => setTitle(e.target.value)} className="input-full" />
+                  <div className="cf-words">
+                    <button type="button" className="btn-sm" title="{{date}}" onClick={() => insertInTitle("{{date}}")}>{tr("+ 日付")}</button>
+                    <button type="button" className="btn-sm" title="{{week}}" onClick={() => insertInTitle("{{week}}")}>{tr("+ 週の番号")}</button>
+                    <button type="button" className="btn-sm" title="{{month}}" onClick={() => insertInTitle("{{month}}")}>{tr("+ 月")}</button>
+                  </div>
+                </div>
+                <label className="cf-label cf-body"><span>{tr("本文")}</span><textarea value={body} onChange={(e) => setBody(e.target.value)} className="textarea-full" /></label>
+              </>
+            }
+            pick={
+              <>
+                <FieldRow name={tr("繰り返し")}>
+                  <Seg label={tr("繰り返し")} value={frequency} onChange={(f) => { if (f !== frequency) { setFrequency(f); setDay(""); } }}
+                    items={[{ key: "daily", label: tr("毎日") }, { key: "weekly", label: tr("毎週") }, { key: "monthly", label: tr("毎月") }]} />
+                </FieldRow>
+                {frequency === "monthly" ? (
+                  <FieldRow name={tr("日（1-31）")}>
+                    <input type="number" value={day} aria-label={tr("日（1-31）")} onChange={(e) => setDay(e.target.value)} className="form-date" min="1" max="31" />
+                  </FieldRow>
+                ) : (
+                  <FieldRow name={tr("曜日")}><span className="cf-days">
+                    {weekdays.map((wd) => frequency === "weekly" ? (
+                      <PickChip key={wd} on={day === wd} onClick={() => setDay(wd)}>{weekdayLabels[wd]}</PickChip>
+                    ) : (
+                      <PickChip key={wd} on={days.includes(wd)} onClick={() => setDays(days.includes(wd) ? days.filter((d) => d !== wd) : weekdays.filter((d) => d === wd || days.includes(d)))}>{weekdayLabels[wd]}</PickChip>
+                    ))}
+                  </span></FieldRow>
+                )}
+                <FieldRow name={tr("作る時刻")}><input type="time" value={time} aria-label={tr("作る時刻")} onChange={(e) => setTime(e.target.value)} className="form-date" /></FieldRow>
+                <FieldRow name={tr("自動で閉じる")}>
+                  <Switch on={!!autoClose} label={tr("自動で閉じる")} onChange={(on) => setAutoClose(on ? "23:59" : "")} />
+                  {autoClose && <input type="time" value={autoClose} aria-label={tr("閉じる時刻")} onChange={(e) => setAutoClose(e.target.value)} className="form-date" />}
+                </FieldRow>
+                <FieldRow name={tr("期間")}>
+                  {periodOpen ? (
+                    <>
+                      <input type="date" value={startDate} aria-label={tr("開始日")} onChange={(e) => setStartDate(e.target.value)} className="form-date" />
+                      <span className="form-tilde">〜</span>
+                      <input type="date" value={endDate} aria-label={tr("終了日")} onChange={(e) => setEndDate(e.target.value)} className="form-date" />
+                      <button type="button" className="cf-x" aria-label={tr("期間をなくす")} title={tr("期間をなくす")} onClick={() => { setStartDate(""); setEndDate(""); setPeriodOpen(false); }}>×</button>
+                    </>
+                  ) : (
+                    <button type="button" className="nc-chip cf-more" onClick={() => setPeriodOpen(true)}>{tr("+ 追加")}</button>
+                  )}
+                </FieldRow>
+                <LabelRows available={availableLabels} value={selectedLabels} onChange={setSelectedLabels} routine />
+              </>
+            }
+            foot={
+              <>
+                <button type="button" className="btn-sm" onClick={resetForm}>{tr("やめる")}</button>
+                <button type="button" className="btn-primary" disabled={!ready || saving} onClick={() => void handleSubmit().catch(() => {})}>
+                  {saving ? tr("保存中...") : isEditing ? tr("保存") : tr("追加")}
+                </button>
+              </>
+            }
+          />
         </div>
       )}
 

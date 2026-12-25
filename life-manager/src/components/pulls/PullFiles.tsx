@@ -1,3 +1,4 @@
+import { MentionTextarea } from "../common/MentionTextarea";
 import { PersonName } from "../common/PersonName";
 import { nickMentions } from "../../lib/nickname";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -414,12 +415,12 @@ function LineComposer({ label, onSubmit, onCancel }: { label: string; onSubmit: 
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="pf-composer">
-      <textarea
+      <MentionTextarea
         autoFocus
         rows={3}
         value={body}
         placeholder={tr("{trim}（例: ここは画面の外に出ませんか？）", { trim: label.trim() })}
-        onChange={(e) => setBody(e.target.value)}
+        onText={setBody}
       />
       {error && <p className="git-dialog-error">{error}</p>}
       <div className="pf-composer-actions">

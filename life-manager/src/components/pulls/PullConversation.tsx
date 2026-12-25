@@ -1,3 +1,4 @@
+import { MentionTextarea } from "../common/MentionTextarea";
 import { Fragment, useState, type ReactNode } from "react";
 import {
   ago,
@@ -96,6 +97,8 @@ export function PullConversation(props: PullConversationProps) {
   const author = pull.user?.login ?? "";
   const mine = author !== "" && author === currentUser;
   const open = pull.state === "open";
+  // @ の候補で先に並べる人: 会話の新しい順と、作った人
+  const talking = [...[...pull.conversation].reverse().map((e) => e.actor?.login ?? ""), author].filter(Boolean);
   const rich = (text: string) => <RichText text={text} issueTitle={issueTitle} onOpenIssue={onOpenIssue} />;
 
   async function send(kind: "comment" | ReviewEvent) {
@@ -291,11 +294,12 @@ export function PullConversation(props: PullConversationProps) {
       {group(pull.conversation).map(render)}
 
       <div className="pr-composer">
-        <textarea
+        <MentionTextarea
           rows={3}
           value={body}
+          first={talking}
           placeholder={open ? tr("コメントを書く…（承認・修正の依頼にも、ひとこと添えられます）") : tr("コメントを書く…")}
-          onChange={(e) => setBody(e.target.value)}
+          onText={setBody}
         />
         {error && <p className="git-dialog-error">{error}</p>}
         <div className="pr-composer-actions">

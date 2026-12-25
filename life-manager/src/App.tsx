@@ -65,6 +65,7 @@ import * as gitApi from "./lib/git";
 import { CommandPalette } from "./components/common/CommandPalette";
 import { IssueDetailModal } from "./components/common/IssueDetailModal";
 import { IssueIndexContext, type IssueIndex } from "./components/common/SubIssueMarks";
+import { MentionContext } from "./components/common/MentionTextarea";
 import { SyncIndicator } from "./components/common/SyncIndicator";
 import { ConflictDialog } from "./components/common/ConflictDialog";
 import { SetupView } from "./components/views/SetupView";
@@ -413,6 +414,11 @@ function App() {
     [retrySending, discardSending],
   );
   // 番号で Issue を引く（カードに親の題名を出すなど）
+  // コメントの欄の @ の候補。ローカルのプロジェクトは、呼んでも知らせが届かないので出さない
+  const mentionPeople = useMemo(
+    () => (gh.isLocal ? [] : gh.collaborators.filter((c) => c.login.toLowerCase() !== gh.currentUser.toLowerCase())),
+    [gh.isLocal, gh.collaborators, gh.currentUser],
+  );
   const issueIndex = useMemo<IssueIndex>(() => {
     const byNumber = new Map<number, GitHubIssue>();
     for (const i of gh.closedIssues) byNumber.set(i.number, i);
@@ -2064,7 +2070,9 @@ function App() {
       <SendingContext.Provider value={sendingActions}>
         <EstimateUnitContext.Provider value={gh.estimateUnit}>
           <PhoneSlotContext.Provider value={phoneSlot}>
-            <PhoneMemoContext.Provider value={display.settings.memoButton}>{shell}</PhoneMemoContext.Provider>
+            <PhoneMemoContext.Provider value={display.settings.memoButton}>
+              <MentionContext.Provider value={mentionPeople}>{shell}</MentionContext.Provider>
+            </PhoneMemoContext.Provider>
           </PhoneSlotContext.Provider>
         </EstimateUnitContext.Provider>
       </SendingContext.Provider>

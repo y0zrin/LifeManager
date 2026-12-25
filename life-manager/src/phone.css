@@ -3399,6 +3399,25 @@ html.phone .settings-pane-body .gantt-color input {
   height: 32px;
 }
 
+/* Discord のつなぎ先は、ボタンを下の段に */
+html.phone .dc-now {
+  flex-wrap: wrap;
+}
+
+html.phone .dc-text {
+  flex-basis: calc(100% - 50px);
+}
+
+html.phone .dc-buttons {
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+html.phone .dc-buttons button {
+  flex: 1;
+  white-space: nowrap;
+}
+
 /* Discord に送るイベント: 行を押すと、下から 3 つの選択肢が出る */
 html.phone .ev-groups {
   grid-template-columns: minmax(0, 1fr);

@@ -3,7 +3,7 @@ import { applyStageMotion, applyTheme, isTheme, type Theme } from "../lib/theme"
 import { isMobile } from "../lib/platform";
 import { DEFAULT_BAR_COLORS, type GanttBarColors } from "../lib/ganttTypes";
 import { MILESTONE_BARS, type MilestoneBar } from "../lib/milestoneStage";
-import { NOTICE_CORNERS, type NoticeCorner } from "../lib/notices";
+import { NOTICE_CORNERS, NOTICE_SWITCHES, type NoticeCorner, type QuietTime } from "../lib/notices";
 
 /** 全体図でのブランチの見せ方。線 = ブランチごとに 1 本、ラベル = Sourcetree と同じくコミットの横に名前を付ける */
 export type BranchStyle = "label" | "line";
@@ -34,6 +34,10 @@ export interface DisplaySettings {
   milestoneBar: MilestoneBar;
   /** 通知の窓を出す角（off = 窓を出さず、アプリの中だけ）。PC だけ */
   noticeCorner: NoticeCorner;
+  /** 止めている、自分への通知の種類（NOTICE_SWITCHES の key） */
+  mutedNotices: string[];
+  /** 通知の窓を出さない時間。その間に届いた通知は 🔔 のりれきに残る */
+  quietTime: QuietTime;
   /** × を押したとき、インジケーター（タスクトレイ）に残す（はじめはこれ）か、終了する。PC だけ */
   closeToTray: boolean;
   /** 背景（テーマの粒: チョークの粉・花びら・雪 など）を動かす（はじめはこれ）。画面の動きが少なめ・スマホでは止める */
@@ -53,6 +57,8 @@ const DEFAULTS: DisplaySettings = {
   ganttColors: DEFAULT_BAR_COLORS,
   milestoneBar: "auto",
   noticeCorner: "top-right",
+  mutedNotices: [],
+  quietTime: { on: false, from: "22:00", to: "08:00" },
   closeToTray: true,
   stageMotion: true,
   celebrationSound: false,
@@ -80,6 +86,12 @@ function loadGanttColors(saved: unknown): GanttBarColors {
   return colors;
 }
 
+function loadQuietTime(saved: unknown): QuietTime {
+  const q = (saved ?? {}) as Partial<QuietTime>;
+  const time = (v: unknown, other: string) => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : other);
+  return { on: q.on === true, from: time(q.from, DEFAULTS.quietTime.from), to: time(q.to, DEFAULTS.quietTime.to) };
+}
+
 /** 保存してある表示の設定（起動のはじめにテーマを当てるのにも使う） */
 export function loadDisplaySettings(): DisplaySettings {
   try {
@@ -93,6 +105,8 @@ export function loadDisplaySettings(): DisplaySettings {
       ganttColors: loadGanttColors(saved.ganttColors),
       milestoneBar: MILESTONE_BARS.includes(saved.milestoneBar) ? saved.milestoneBar : DEFAULTS.milestoneBar,
       noticeCorner: NOTICE_CORNERS.includes(saved.noticeCorner) ? saved.noticeCorner : DEFAULTS.noticeCorner,
+      mutedNotices: Array.isArray(saved.mutedNotices) ? NOTICE_SWITCHES.map((s) => s.key).filter((k) => saved.mutedNotices.includes(k)) : DEFAULTS.mutedNotices,
+      quietTime: loadQuietTime(saved.quietTime),
       closeToTray: typeof saved.closeToTray === "boolean" ? saved.closeToTray : DEFAULTS.closeToTray,
       stageMotion: typeof saved.stageMotion === "boolean" ? saved.stageMotion : DEFAULTS.stageMotion,
       celebrationSound: typeof saved.celebrationSound === "boolean" ? saved.celebrationSound : DEFAULTS.celebrationSound,

@@ -7,7 +7,7 @@ import { usePhone } from "../../hooks/usePhone";
 import { tr } from "../../lib/i18n";
 import { levelOf, NOTICE_LEVELS, TASK_EVENTS, TEAM_EVENTS, withLevel, type NoticeLevel } from "../../lib/noticeLevels";
 import { EVENT_TYPE_LABELS, type EventNotificationConfig, type EventType } from "../../lib/types";
-import { MobileSheet } from "../common/MobileSheet";
+import { MobileSheet, SheetOption } from "../common/MobileSheet";
 
 const LABEL: Record<NoticeLevel, string> = { off: tr("送らない"), on: tr("送る"), everyone: "@everyone" };
 const ICON: Record<NoticeLevel, string> = { off: "🚫", on: "💬", everyone: "📣" };
@@ -72,19 +72,11 @@ export function EventLevels({ config, local, onSave }: EventLevelsProps) {
         ))}
         <MobileSheet open={picking !== null} title={picking ? EVENT_TYPE_LABELS[picking] : ""} onClose={() => setPicking(null)}>
           {picking &&
-            NOTICE_LEVELS.map((l) => {
-              const on = levelOf(shown, picking) === l;
-              return (
-                <button key={l} type="button" className={`m-opt${on ? " on" : ""}`} aria-pressed={on} onClick={() => { choose(picking, l); setPicking(null); }}>
-                  <span className="m-opt-icon" aria-hidden="true">{ICON[l]}</span>
-                  <span className="m-opt-text">
-                    {LABEL[l]}
-                    {l === "everyone" && <small>{tr("チャンネルの全員を呼ぶ")}</small>}
-                  </span>
-                  {on && <span className="m-opt-check" aria-hidden="true">✓</span>}
-                </button>
-              );
-            })}
+            NOTICE_LEVELS.map((l) => (
+              <SheetOption key={l} icon={ICON[l]} on={levelOf(shown, picking) === l} note={l === "everyone" ? tr("チャンネルの全員を呼ぶ") : undefined} onClick={() => { choose(picking, l); setPicking(null); }}>
+                {LABEL[l]}
+              </SheetOption>
+            ))}
         </MobileSheet>
       </div>
     );

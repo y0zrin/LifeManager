@@ -1667,7 +1667,7 @@ fn send_event_notice(app: Host, owner: String, repo: String, notice: offline::st
     offline::spawn_notice(&app, &owner, &repo, Some(notice), number);
 }
 
-/// 送れなかった理由と、送れなかった通知の数（{ kind, message, unsent }。失敗がなければ kind は null）
+/// 送れなかった理由と、送れなかった通知の数（{ kind, message, at, unsent }。失敗がなければ kind は null）
 #[tauri::command]
 fn discord_state(owner: String, repo: String) -> String {
     return notify::discord::state(&owner, &repo).to_string();

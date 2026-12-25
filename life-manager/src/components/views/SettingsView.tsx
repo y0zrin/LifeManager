@@ -2,8 +2,10 @@ import { useState, useEffect } from "react";
 import { invoke } from "../../lib/invoke";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { openManual } from "../../lib/manual";
-import type { GitHubLabel, NotificationSchedule, RoutineSchedule, Project, EventNotificationConfig, BoardConfig } from "../../lib/types";
-import { EventLevels } from "../notices/EventLevels";
+import type { GitHubLabel, NotificationSchedule, Project, EventNotificationConfig, BoardConfig } from "../../lib/types";
+import { MyNotices } from "../notices/MyNotices";
+import { DiscordCard } from "../notices/DiscordCard";
+import { TimedNotices } from "../notices/TimedNotices";
 import { useBackLayer } from "../../lib/back";
 import { isMobile } from "../../lib/platform";
 import type { DisplaySettings, MemoButtonPosition, SidebarPosition } from "../../hooks/useDisplaySettings";
@@ -26,10 +28,9 @@ import { useRepoAdmin } from "../../hooks/useRepoAdmin";
 import { MobileSheet, SheetOption } from "../common/MobileSheet";
 import { PhoneBar, PhoneBtn, PhoneRow } from "../phone/PhoneBar";
 import type { MilestoneBar } from "../../lib/milestoneStage";
-import type { NoticeCorner } from "../../lib/notices";
-import { tr, trx, weekdayName, joinWeekdays } from "../../lib/i18n";
+import { tr, trx } from "../../lib/i18n";
 import { LanguageSelect } from "../common/LanguageSelect";
-import { plainText, slotText, unparen } from "../../lib/splitNote";
+import { plainText, slotText } from "../../lib/splitNote";
 
 interface SettingsViewProps {
   labels: GitHubLabel[];
@@ -93,17 +94,6 @@ interface SettingsViewProps {
 /** 新しいバージョンを確かめた結果 */
 export type UpdateCheck = "latest" | "available" | "error";
 
-const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const weekdayLabels: Record<string, string> = {
-  mon: weekdayName(1), tue: weekdayName(2), wed: weekdayName(3), thu: weekdayName(4), fri: weekdayName(5), sat: weekdayName(6), sun: weekdayName(0),
-};
-const notifyTypes: Record<string, string> = {
-  today_tasks: tr("今日のタスク一覧"),
-  overdue: tr("期限超過チェック"),
-  summary: tr("全体サマリー"),
-  custom: tr("カスタムメッセージ"),
-};
-
 export type SettingsPane = "connection" | "tasks" | "notifications" | "display" | "tokens" | "other";
 // 接続（チーム）がいちばん前。トークンは、ふだんは触らないので後ろのほう
 const PANES: { key: SettingsPane; label: string; icon: string; about: string }[] = [
@@ -135,15 +125,6 @@ const MILESTONE_BAR_OPTIONS: { value: MilestoneBar; label: string; note: string 
   { value: "hp", label: tr("HP（減る）"), note: tr("残りの量を HP にして、終えた分だけ減ります。前に見たときより減った分が「−2pt」と飛びます") },
 ];
 
-// 通知の窓を出す角（画面の絵の、窓の場所）
-const NOTICE_CORNER_OPTIONS: { value: NoticeCorner; label: string; note: string; box: { x: number; y: number } | null }[] = [
-  { value: "top-right", label: tr("右上"), note: tr("はじめはこれ"), box: { x: 27, y: 5 } },
-  { value: "bottom-right", label: tr("右下"), note: "", box: { x: 27, y: 21 } },
-  { value: "top-left", label: tr("左上"), note: "", box: { x: 5, y: 5 } },
-  { value: "bottom-left", label: tr("左下"), note: "", box: { x: 5, y: 21 } },
-  { value: "off", label: tr("アプリの中だけ"), note: tr("窓の外には出さず、アプリの右上に出します。窓を閉じているあいだの通知は 🔔 のりれきで見られます"), box: null },
-];
-
 const MEMO_BUTTON_OPTIONS: { value: MemoButtonPosition; label: string; note: string; dot: { cx: number; cy: number } | null }[] = [
   { value: "top-right", label: tr("右上"), note: "", dot: { cx: 36, cy: 10 } },
   { value: "bottom-right", label: tr("右下"), note: "", dot: { cx: 36, cy: 24 } },
@@ -172,8 +153,6 @@ const hintTip = (text: string) => (LEAN ? text : undefined);
 
 // 「<0>名前</0><1>説明</1>」の選ぶもの（訳した文）。PC は名前だけを出し、説明は選ぶものの title にする
 const CHOICES = {
-  trayKeep: tr("<0>インジケーターに残す（はじめはこれ）</0><1>画面の右下のインジケーター（タスクトレイ）に残り、通知を出し続けます。終えるときはアイコンを右クリック →「終了する」</1>"),
-  trayQuit: tr("<0>終了する</0><1>閉じているあいだは通知も出ません</1>"),
   branchLabel: tr("<0>ラベル</0><1>Sourcetree と同じ。ブランチ名はコミットの横に付きます</1>"),
   branchLine: tr("<0>線</0><1>ブランチごとに 1 本の線。いつ切られたかが分かります</1>"),
   motionNormal: tr("<0>ふつう（はじめはこれ）</0><1>動いた向きで動きが変わります。縦に並んだものは上下、横に並んだもの（タブ・横の帯）は左右、作業 ⇄ ブランチ ⇄ 全体図 とカード ⇄ 詳細 は寄る・引く</1>"),
@@ -237,87 +216,14 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
     const t = window.setTimeout(() => el.classList.remove("settings-flash"), 1600);
     return () => window.clearTimeout(t);
   }, [initialSection]);
-  const [discordWebhookInput, setDiscordWebhookInput] = useState("");
-  const [discordConfigured, setDiscordConfigured] = useState(false);
-  const [discordTesting, setDiscordTesting] = useState(false);
-
-
   useEffect(() => {
     invoke("get_app_version").then((v) => setAppVersion(v as string)).catch(() => {});
   }, []);
-
-  // Discord Webhook URLの読み込み（プロジェクト切り替え時にも再取得）
-  useEffect(() => {
-    async function loadWebhook() {
-      try {
-        const url = await onLoadDiscordWebhook();
-        if (url) {
-          setDiscordWebhookInput(url);
-          setDiscordConfigured(true);
-        } else {
-          setDiscordWebhookInput("");
-          setDiscordConfigured(false);
-        }
-      } catch {
-        setDiscordWebhookInput("");
-        setDiscordConfigured(false);
-      }
-    }
-    loadWebhook();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner, repo]);
-
-  // 通知スケジュール
-  const [showNotifForm, setShowNotifForm] = useState(false);
-  const [notifSaving, setNotifSaving] = useState(false);
-  const [notifName, setNotifName] = useState("");
-  const [notifTime, setNotifTime] = useState("09:00");
-  const [notifFrequency, setNotifFrequency] = useState("daily");
-  const [notifDays, setNotifDays] = useState<string[]>([]);
-  const [notifDay, setNotifDay] = useState("");
-  const [notifType, setNotifType] = useState("today_tasks");
-  const [notifMessage, setNotifMessage] = useState("");
-  const [notifChannels, setNotifChannels] = useState<string[]>(["os"]);
 
   // フィードバック
   const [feedbackCategory, setFeedbackCategory] = useState<"bug" | "feature" | "other">("bug");
   const [feedbackTitle, setFeedbackTitle] = useState("");
   const [feedbackBody, setFeedbackBody] = useState("");
-
-  async function handleAddNotif() {
-    const schedule: RoutineSchedule = {
-      frequency: notifFrequency,
-      time: notifTime,
-      ...(notifFrequency === "daily" && notifDays.length > 0 ? { days: notifDays } : {}),
-      ...(notifFrequency === "weekly" ? { day: notifDay } : {}),
-      ...(notifFrequency === "monthly" ? { day: parseInt(notifDay) } : {}),
-    };
-    const newNotif: NotificationSchedule = {
-      name: notifName,
-      schedule,
-      type: notifType,
-      ...(notifType === "custom" && notifMessage ? { message: notifMessage } : {}),
-      channels: [...notifChannels],
-    };
-    setNotifSaving(true);
-    try {
-      await onSaveNotificationSchedules([...notificationSchedules, newNotif]);
-      setNotifName(""); setNotifTime("09:00"); setNotifFrequency("daily");
-      setNotifDays([]); setNotifDay(""); setNotifType("today_tasks");
-      setNotifMessage(""); setNotifChannels(["os"]); setShowNotifForm(false);
-    } finally {
-      setNotifSaving(false);
-    }
-  }
-
-  async function handleDeleteNotif(index: number) {
-    setNotifSaving(true);
-    try {
-      await onSaveNotificationSchedules(notificationSchedules.filter((_, i) => i !== index));
-    } finally {
-      setNotifSaving(false);
-    }
-  }
 
   async function handleSendFeedback() {
     if (!feedbackTitle.trim()) return;
@@ -511,250 +417,11 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
       {/* === 通知ペイン === */}
       {activePane === "notifications" && <>
 
-      {/* アプリの通知（PC だけ。アプリの窓の外の小さな窓と、× でインジケーターに残す） */}
-      {!isMobile && (
-      <div className="form-card">
-        {/* この区分は PC だけ。説明は見出しの title（#318） */}
-        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}
-          title={tr("担当になった・レビューを頼まれた・名前を呼ばれた・修正を頼まれた・承認された・期限が近い・チェックや Actions の失敗・🆘 助けを求められた・マイルストーンの達成を、画面の角の小さな窓に出します（× か「開く」まで残ります）。届いた通知は上のバーの 🔔 に 60 日残ります。")}>
-          {tr("アプリの通知")}
-        </h3>
-        <div className="settings-subtitle">{tr("出す場所")}</div>
-        <div className="display-opts pos-opts">
-          {NOTICE_CORNER_OPTIONS.map((opt) => (
-            <label key={opt.value} className="display-opt" title={noteTip(opt.note)}>
-              <input type="radio" name="notice-corner" checked={displaySettings.noticeCorner === opt.value}
-                onChange={() => onChangeDisplaySettings({ noticeCorner: opt.value })} />
-              <svg className="display-preview" width="46" height="34" aria-hidden="true">
-                <rect x="2" y="2" width="42" height="30" rx="4" className="pv-win" />
-                {opt.box ? <rect {...opt.box} width="14" height="8" rx="1.5" className="pv-bar" /> : <text x="23" y="21" className="pv-key">{tr("アプリ")}</text>}
-              </svg>
-              <span>
-                <b>{opt.label}</b>
-                {noteShown(opt.note) && <small>{opt.note}</small>}
-              </span>
-            </label>
-          ))}
-        </div>
-        <div className="settings-subtitle" style={{ marginTop: "var(--space-md)" }}>{tr("× を押したとき")}</div>
-        <div className="display-opts">
-          <label className="display-opt" title={choiceTip(CHOICES.trayKeep)}>
-            <input type="radio" name="close-to-tray" checked={displaySettings.closeToTray}
-              onChange={() => onChangeDisplaySettings({ closeToTray: true })} />
-            <span>
-              <ChoiceText t={CHOICES.trayKeep} />
-            </span>
-          </label>
-          <label className="display-opt" title={choiceTip(CHOICES.trayQuit)}>
-            <input type="radio" name="close-to-tray" checked={!displaySettings.closeToTray}
-              onChange={() => onChangeDisplaySettings({ closeToTray: false })} />
-            <span>
-              <ChoiceText t={CHOICES.trayQuit} />
-            </span>
-          </label>
-        </div>
-        {onTestNotice && (
-          <div style={{ marginTop: "var(--space-md)" }}>
-            <button type="button" className="btn-sm" onClick={onTestNotice}>{tr("🔔 ためしに出す")}</button>
-          </div>
-        )}
-      </div>
-      )}
-
-      {/* Discord Webhook */}
-      <div className="form-card">
-        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-xs)" }}>{tr("Discord Webhook通知")}</h3>
-        <p style={{ fontSize: "var(--font-sm)", color: "var(--accent-blue)", marginBottom: "10px" }}
-          title={hintTip(unparen(slotText(tr("対象: <0>{name}</0><1>（プロジェクトごとに個別設定）</1>", { name }), 1) ?? ""))}>
-          {/* PC は「（プロジェクトごとに個別設定）」を出さず、title にする（#318） */}
-          {trx("対象: <0>{name}</0><1>（プロジェクトごとに個別設定）</1>", { name }, [<strong />, LEAN ? <span hidden /> : <span style={{ color: "var(--text-faint)", marginLeft: "6px" }} />])}
-        </p>
-
-        {/* ステータス表示 */}
-        <div className={`status-banner ${discordConfigured ? "status-banner--success" : "status-banner--warning"}`} style={{ marginBottom: "10px" }}>
-          <span style={{ fontSize: "var(--font-xl)" }}>{discordConfigured ? "✅" : "⚠️"}</span>
-          <span>
-            {discordConfigured
-              ? tr("Webhook設定済み — イベント通知がDiscordに送信されます")
-              : tr("Webhook未設定 — Discord通知を使うにはWebhook URLを登録してください")}
-          </span>
-        </div>
-
-        <div className="flex-row">
-          <input type="text" value={discordWebhookInput} onChange={(e) => setDiscordWebhookInput(e.target.value)}
-            placeholder="https://discord.com/api/webhooks/..." className="input-full" />
-          <button
-            onClick={async () => {
-              try {
-                await onSetDiscordWebhook(discordWebhookInput.trim());
-                setDiscordConfigured(!!discordWebhookInput.trim());
-              } catch {
-                // エラーはuseGitHub側でsetStatusに反映
-              }
-            }}
-            className={discordWebhookInput.trim() || !discordConfigured ? "btn-primary" : "btn-sm danger"}
-            disabled={!discordWebhookInput.trim() && !discordConfigured}
-          >
-            {/* 空にして押すと解除（決めてあるときだけ）。決めていないのに空なら、押せない「保存」 */}
-            {discordWebhookInput.trim() || !discordConfigured ? tr("保存") : tr("解除")}
-          </button>
-          <button
-            onClick={async () => {
-              if (!discordWebhookInput.trim()) return;
-              setDiscordTesting(true);
-              try {
-                await onTestDiscordWebhook(discordWebhookInput.trim());
-              } catch {
-                // エラーはuseGitHub側でsetStatusに反映
-              } finally {
-                setDiscordTesting(false);
-              }
-            }}
-            className="btn-sm"
-            disabled={discordTesting || !discordWebhookInput.trim()}
-          >
-            {discordTesting ? tr("送信中...") : tr("テスト送信")}
-          </button>
-        </div>
-        <details style={{ marginTop: "10px" }}>
-          <summary style={{ fontSize: "var(--font-xs)", color: "var(--text-muted)", cursor: "pointer" }}>
-            {tr("Webhook URLの取得方法")}
-          </summary>
-          <ol style={{ fontSize: "var(--font-xs)", color: "var(--text-muted)", lineHeight: 1.8, paddingLeft: "18px", marginTop: "6px" }}>
-            <li>{tr("Discordでサーバーの「サーバー設定」を開く")}</li>
-            <li>{tr("「連携サービス」→「ウェブフック」を選択")}</li>
-            <li>{tr("「新しいウェブフック」を作成し、通知先チャンネルを選択")}</li>
-            <li>{tr("「ウェブフックURLをコピー」してここに貼り付け")}</li>
-          </ol>
-        </details>
-      </div>
-
-      {/* 通知スケジュール */}
-      <div className="form-card">
-        <div className="settings-section-header">
-          <h3 className="settings-section-title">{tr("通知スケジュール")}</h3>
-          <button onClick={() => setShowNotifForm(!showNotifForm)} className="btn-sm">
-            {showNotifForm ? "×" : tr("+ 追加")}
-          </button>
-        </div>
-
-        {showNotifForm && (
-          <div className="settings-form-inner">
-            <input value={notifName} onChange={(e) => setNotifName(e.target.value)}
-              placeholder={tr("通知名（例: 朝のタスク確認）")} className="input-full" />
-            <div className="flex-row flex-wrap" style={{ gap: "6px" }}>
-              <select value={notifFrequency} onChange={(e) => setNotifFrequency(e.target.value)} className="select-sm">
-                <option value="daily">{tr("毎日")}</option>
-                <option value="weekly">{tr("毎週")}</option>
-                <option value="monthly">{tr("毎月")}</option>
-              </select>
-              <input type="time" value={notifTime} onChange={(e) => setNotifTime(e.target.value)}
-                className="input-full" style={{ maxWidth: "120px" }} />
-            </div>
-            {notifFrequency === "daily" && (
-              <div className="flex-row flex-wrap gap-xs">
-                {weekdays.map((wd) => (
-                  <label key={wd} style={{ fontSize: "var(--font-sm)", display: "flex", alignItems: "center", gap: "2px" }}>
-                    <input type="checkbox" checked={notifDays.includes(wd)}
-                      onChange={(e) => {
-                        if (e.target.checked) setNotifDays([...notifDays, wd]);
-                        else setNotifDays(notifDays.filter((d) => d !== wd));
-                      }}
-                    />
-                    {weekdayLabels[wd]}
-                  </label>
-                ))}
-                <span className="settings-hint--subtle">{tr("（未選択＝毎日）")}</span>
-              </div>
-            )}
-            {notifFrequency === "weekly" && (
-              <select value={notifDay} onChange={(e) => setNotifDay(e.target.value)} className="select-sm">
-                <option value="">{tr("曜日を選択...")}</option>
-                {weekdays.map((wd) => (
-                  <option key={wd} value={wd}>{trx("{weekdayLabels}曜日", { weekdayLabels: weekdayLabels[wd] })}</option>
-                ))}
-              </select>
-            )}
-            {notifFrequency === "monthly" && (
-              <input type="number" value={notifDay} onChange={(e) => setNotifDay(e.target.value)}
-                placeholder={tr("日（1-31）")} className="input-full" style={{ maxWidth: "120px" }} min="1" max="31" />
-            )}
-            <select value={notifType} onChange={(e) => setNotifType(e.target.value)} className="select-sm">
-              {Object.entries(notifyTypes).map(([k, v]) => (
-                <option key={k} value={k}>{v}</option>
-              ))}
-            </select>
-            {notifType === "custom" && (
-              <input value={notifMessage} onChange={(e) => setNotifMessage(e.target.value)}
-                placeholder={tr("通知メッセージ")} className="input-full" />
-            )}
-            <div className="flex-row">
-              <span style={{ fontSize: "var(--font-sm)", color: "var(--text-muted)" }}>{tr("通知先:")}</span>
-              <label style={{ fontSize: "var(--font-sm)", display: "flex", alignItems: "center", gap: "2px" }}>
-                <input type="checkbox" checked={notifChannels.includes("os")}
-                  onChange={(e) => {
-                    if (e.target.checked) setNotifChannels([...notifChannels, "os"]);
-                    else setNotifChannels(notifChannels.filter((c) => c !== "os"));
-                  }} />
-                {tr("OS通知")}
-              </label>
-              <label style={{ fontSize: "var(--font-sm)", display: "flex", alignItems: "center", gap: "2px" }}>
-                <input type="checkbox" checked={notifChannels.includes("discord")}
-                  onChange={(e) => {
-                    if (e.target.checked) setNotifChannels([...notifChannels, "discord"]);
-                    else setNotifChannels(notifChannels.filter((c) => c !== "discord"));
-                  }} />
-                Discord
-              </label>
-            </div>
-            <button onClick={handleAddNotif} className="btn-primary" style={{ alignSelf: "flex-start" }}
-              disabled={!notifName || notifChannels.length === 0 || notifSaving}>
-              {notifSaving ? tr("保存中...") : tr("追加")}
-            </button>
-          </div>
-        )}
-
-        {notificationSchedules.map((notif, index) => {
-          const scheduleStr = notif.schedule.frequency === "daily"
-            ? tr("毎日{v}", { v: notif.schedule.days ? ` (${joinWeekdays(notif.schedule.days.map((d) => weekdayLabels[d] || d))})` : "" })
-            : notif.schedule.frequency === "weekly"
-            ? tr("毎週{v}曜日", { v: weekdayLabels[String(notif.schedule.day)] || notif.schedule.day })
-            : tr("毎月{day}日", { day: notif.schedule.day });
-          return (
-            <div key={index} className="settings-list-item" style={{ justifyContent: "space-between", marginBottom: "6px" }}>
-              <div>
-                <strong style={{ fontSize: "var(--font-md)" }}>{notif.name}</strong>
-                <span style={{ color: "var(--text-muted)", fontSize: "var(--font-xs)", marginLeft: "var(--space-sm)" }}>
-                  {scheduleStr} {notif.schedule.time}
-                </span>
-                <span style={{ color: "var(--accent-blue)", fontSize: "var(--font-xs)", marginLeft: "var(--space-sm)" }}>
-                  {notifyTypes[notif.type] || notif.type}
-                </span>
-                <span style={{ color: "var(--text-faint)", fontSize: "var(--font-xs)", marginLeft: "6px" }}>
-                  [{notif.channels.join(", ")}]
-                </span>
-              </div>
-              <button className="btn-sm" onClick={() => handleDeleteNotif(index)} disabled={notifSaving}
-                style={{ color: "var(--accent-red)", fontSize: "var(--font-xs)" }}>{tr("削除")}</button>
-            </div>
-          );
-        })}
-        {notificationSchedules.length === 0 && !showNotifForm && (
-          <p className="settings-hint--subtle">{tr("通知スケジュールが設定されていません")}</p>
-        )}
-      </div>
-
-      {/* Discord に送るイベント（#587） */}
-      <div className="form-card">
-        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-md)" }}>{tr("Discord に送るイベント")}</h3>
-        {!discordConfigured && (
-          <div className="status-banner status-banner--warning" style={{ marginBottom: "10px" }}>
-            <span style={{ fontSize: "var(--font-lg)" }}>⚠️</span>
-            <span style={{ fontSize: "var(--font-xs)" }}>{tr("Discord の Webhook が入っていないので、通知は届きません。")}</span>
-          </div>
-        )}
-        <EventLevels key={`${owner}/${repo}`} config={eventNotifConfig} local={local} onSave={onSaveEventNotifConfig} />
-      </div>
+      {/* 自分への通知（PC だけ。#588） */}
+      {!isMobile && <MyNotices settings={displaySettings} onChange={onChangeDisplaySettings} onTest={onTestNotice} />}
+      <DiscordCard key={`${owner}/${repo}`} owner={owner} repo={repo} local={local} config={eventNotifConfig} onSaveConfig={onSaveEventNotifConfig}
+        onSetWebhook={onSetDiscordWebhook} onLoadWebhook={onLoadDiscordWebhook} onTestWebhook={onTestDiscordWebhook} />
+      <TimedNotices schedules={notificationSchedules} local={local} onSave={onSaveNotificationSchedules} />
 
       </>}
 

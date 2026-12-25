@@ -6,6 +6,8 @@ import type { Todo } from "../lib/activity";
 import { MILESTONE_CLEAR_EVENT, type MilestoneClearDetail } from "../lib/celebrate";
 import { isMobile } from "../lib/platform";
 import {
+  isMuted,
+  isQuiet,
   loadNotices,
   milestoneNotice,
   newNoticeId,
@@ -19,6 +21,7 @@ import {
   summaryNotice,
   type Notice,
   type NoticeCorner,
+  type QuietTime,
 } from "../lib/notices";
 import { tr } from "../lib/i18n";
 
@@ -52,6 +55,10 @@ export function useNotices(o: {
   pullsSettled: boolean;
   enabled: boolean;
   corner: NoticeCorner;
+  /** 止めている種類（設定 → 通知） */
+  muted: string[];
+  /** 窓を出さない時間（設定 → 通知） */
+  quiet: QuietTime;
   /** 知らせの「開く」（その Issue・プルリク・Actions・画面へ） */
   onOpen: (n: Notice) => void;
   /** 通知の窓の「ほか N 件」（りれきを開く） */
@@ -69,6 +76,8 @@ export function useNotices(o: {
   const [toasts, setToasts] = useState<Notice[]>([]);
   const corner = useRef(o.corner);
   corner.current = o.corner;
+  const rules = useRef({ muted: o.muted, quiet: o.quiet });
+  rules.current = { muted: o.muted, quiet: o.quiet };
   const onOpen = useRef(o.onOpen);
   onOpen.current = o.onOpen;
   const onOpenHistory = useRef(o.onOpenHistory);
@@ -82,11 +91,12 @@ export function useNotices(o: {
     setDot(false);
   }, [repo, me]);
 
-  /** 知らせる（りれきに残し、窓かアプリの中に出す）。popup = false なら、りれきと 🔔 の点だけ */
+  /** 知らせる（りれきに残し、窓かアプリの中に出す）。popup = false の時と、窓を出さない時間は、りれきと 🔔 の点だけ */
   const deliver = useCallback(async (n: Notice, popup = true) => {
+    if (isMuted(n.kind, rules.current.muted)) return;
     setHistory(saveNotice(n.repo, n));
     setDot(true);
-    if (!popup) return;
+    if (!popup || isQuiet(rules.current.quiet)) return;
     if (!isMobile && corner.current !== "off" && (await sendToNoticeWindow(n))) return;
     setToasts((list) => [n, ...list.filter((t) => t.key !== n.key)]);
   }, []);
@@ -95,7 +105,10 @@ export function useNotices(o: {
   useEffect(() => {
     if (!enabled || !todos || !repo || !me) return;
     const t = window.setTimeout(() => {
-      const { fresh, store } = planNotices(todos, loadNotified(repo), pullsSettled);
+      const plan = planNotices(todos, loadNotified(repo), pullsSettled);
+      const { store } = plan;
+      // 止めている種類も、知らせた物として覚える（オンに戻した時に、たまった分がまとめて出ないように）
+      const fresh = plan.fresh.filter((todo) => !isMuted(noticeFromTodo(todo, repo).kind, rules.current.muted));
       const first = !started.current.has(`${me}@${repo}`);
       started.current.add(`${me}@${repo}`);
       if (store) saveNotified(repo, store);

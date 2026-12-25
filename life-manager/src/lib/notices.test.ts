@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noticeFromTodo, noticeGroups, planNotices } from "./notices";
+import { isMuted, isQuiet, NOTICE_SWITCHES, noticeFromTodo, noticeGroups, planNotices } from "./notices";
 
 // UT-100: ローカルのプロジェクトの通知では、起きない知らせの絞り込みを出さない（7-7 #419）
 describe("担当のタスクへのコメント", () => {
@@ -32,5 +32,31 @@ describe("noticeGroups", () => {
     const kinds = noticeGroups(true).flatMap((g) => g.kinds ?? []);
     expect(kinds).toContain("due");
     expect(kinds).toContain("milestone");
+  });
+});
+
+describe("自分への通知の設定（#588）", () => {
+  const at = (h: number, m = 0) => new Date(2026, 11, 25, h, m);
+
+  it("止めた種類の通知は出さない", () => {
+    expect(isMuted("helped", ["help"])).toBe(true);
+    expect(isMuted("run", ["fail"])).toBe(true);
+    expect(isMuted("due", ["fail", "help"])).toBe(false);
+    // 起動した時のまとめは、種類で止めない
+    expect(isMuted("summary", NOTICE_SWITCHES.map((s) => s.key))).toBe(false);
+  });
+
+  it("引き継ぎは「担当」の通知にする", () => {
+    const todo = { key: "handover:9", icon: "🤝", tone: "" as const, parts: [], at: null, target: { kind: "issue" as const, number: 1 }, order: 0 };
+    expect(noticeFromTodo(todo, "o/r").kind).toBe("assigned");
+  });
+
+  it("窓を出さない時間は、日をまたげる", () => {
+    const night = { on: true, from: "22:00", to: "08:00" };
+    expect([at(21, 59), at(22), at(3), at(7, 59), at(8)].map((t) => isQuiet(night, t))).toEqual([false, true, true, true, false]);
+    const noon = { on: true, from: "09:00", to: "12:30" };
+    expect([at(8), at(9), at(12, 29), at(12, 30)].map((t) => isQuiet(noon, t))).toEqual([false, true, true, false]);
+    expect(isQuiet({ ...night, on: false }, at(23))).toBe(false);
+    expect(isQuiet({ on: true, from: "10:00", to: "10:00" }, at(3))).toBe(true);
   });
 });

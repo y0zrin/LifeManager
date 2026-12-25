@@ -131,11 +131,12 @@ const MILESTONE_BAR_OPTIONS: { value: MilestoneBar; label: string; note: string 
   { value: "hp", label: tr("HP（減る）"), note: tr("残りの量を HP にして、終えた分だけ減ります。前に見たときより減った分が「−2pt」と飛びます") },
 ];
 
-const MEMO_BUTTON_OPTIONS: { value: MemoButtonPosition; label: string; note: string; dot: { cx: number; cy: number } | null }[] = [
+const MEMO_BUTTON_OPTIONS: { value: MemoButtonPosition; label: string; note: string; dot: { cx: number; cy: number; r?: number } | null }[] = [
+  { value: "bar", label: tr("上のバー"), note: tr("はじめはこれ"), dot: { cx: 33, cy: 5.5, r: 2.8 } },
   { value: "top-right", label: tr("右上"), note: "", dot: { cx: 36, cy: 10 } },
   { value: "bottom-right", label: tr("右下"), note: "", dot: { cx: 36, cy: 24 } },
   { value: "top-left", label: tr("左上"), note: "", dot: { cx: 10, cy: 10 } },
-  { value: "bottom-left", label: tr("左下"), note: tr("はじめはこれ"), dot: { cx: 10, cy: 24 } },
+  { value: "bottom-left", label: tr("左下"), note: "", dot: { cx: 10, cy: 24 } },
   { value: "hidden", label: tr("隠す"), note: tr("Ctrl+M だけで開きます"), dot: null },
 ];
 // スマホのメモのボタンは、画面の下の段の左か右の端に出る
@@ -568,13 +569,13 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
           {tr("メモのボタン（📝）")}
         </h3>
         <div className="display-opts pos-opts">
-          {(phone ? PHONE_MEMO_OPTIONS : MEMO_BUTTON_OPTIONS.filter((opt) => !(isMobile && opt.value === "hidden"))).map((opt) => (
+          {(phone ? PHONE_MEMO_OPTIONS : MEMO_BUTTON_OPTIONS.filter((opt) => !(isMobile && (opt.value === "hidden" || opt.value === "bar")))).map((opt) => (
             <label key={opt.value} className="display-opt" title={noteTip(opt.note)}>
               <input type="radio" name="memo-button" checked={phone ? memoSide(displaySettings.memoButton) === memoSide(opt.value) : displaySettings.memoButton === opt.value}
                 onChange={() => onChangeDisplaySettings({ memoButton: opt.value })} />
               <svg className="display-preview" width="46" height="34" aria-hidden="true">
                 <rect x="2" y="2" width="42" height="30" rx="4" className="pv-win" />
-                {opt.dot ? <circle {...opt.dot} r="4.5" className="pv-fab" /> : <text x="23" y="21" className="pv-key">Ctrl+M</text>}
+                {opt.dot ? <circle r="4.5" {...opt.dot} className="pv-fab" /> : <text x="23" y="21" className="pv-key">Ctrl+M</text>}
               </svg>
               <span>
                 <b>{opt.label}</b>

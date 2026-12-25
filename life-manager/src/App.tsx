@@ -89,7 +89,7 @@ import { RepoPicker } from "./components/common/RepoPicker";
 import { AccountPicker } from "./components/common/AccountPicker";
 import { AddRepoWizard } from "./components/common/AddRepoWizard";
 import { NotGitFolder } from "./components/common/NotGitFolder";
-import { MemoFab } from "./components/common/MemoFab";
+import { MemoBarButton, MemoFab } from "./components/common/MemoFab";
 import type { GitCommit, GitFileChange, GitHubIssue, GitSetupStatus, Project, ViewType, WriteFailure } from "./lib/types";
 import type { LabelFilters } from "./lib/taskList";
 import "./App.css";
@@ -1367,6 +1367,7 @@ function App() {
               </span>
             )}
             {!gh.isLocal && syncIndicator}
+            {display.settings.memoButton === "bar" && <MemoBarButton />}
             {!isMobile && (
               <button
                 type="button"

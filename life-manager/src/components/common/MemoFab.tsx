@@ -4,13 +4,13 @@ import type { MemoButtonPosition } from "../../hooks/useDisplaySettings";
 import { isComposing, isEnter, isEscape } from "../../lib/keys";
 import { isSectionLabel, sectionOf } from "../../lib/section";
 import { isMobile, keyHint } from "../../lib/platform";
-import { MEMO_EVENT } from "../../lib/memo";
+import { MEMO_EVENT, openMemo } from "../../lib/memo";
 import { usePhone } from "../../hooks/usePhone";
 import { MobileSheet } from "./MobileSheet";
 import { tr, trx } from "../../lib/i18n";
 
 interface MemoFabProps {
-  /** ボタンを置く角（hidden ならボタンを出さず、Ctrl+M で画面の上のほうに欄を開く） */
+  /** ボタンを置く所（bar なら上のバーの MemoBarButton から、hidden なら Ctrl+M だけで開く） */
   position: MemoButtonPosition;
   /** このリポジトリのラベル（セクションのものを、メモのセクションの候補にする） */
   labels: GitHubLabel[];
@@ -44,9 +44,15 @@ function loadTheme(): string {
 
 type Result = { kind: "sending" | "ok" | "error"; text: string };
 
+/** 上のバーの 📝（PC のはじめの場所。#607）。欄は MemoFab が、バーのすぐ下に開く */
+export function MemoBarButton() {
+  const name = tr("メモを投入{keyHint}", { keyHint: keyHint("（Ctrl+M）") });
+  return <button type="button" className="topbar-memo" aria-label={name} title={name} aria-haspopup="dialog" onClick={openMemo}><span aria-hidden="true">📝</span></button>;
+}
+
 /**
  * メモの投入（どの画面からでも）。画面の角の 📝 を押すか Ctrl+M で、小さな欄を開く。
- * 角は 設定 → 表示 で選ぶ（サイドバー・上のバーにかぶらない所。CSS で決める）。ほかの欄で文字を打っているあいだは、画面の外へよける。
+ * 場所は 設定 → 表示 で選ぶ。はじめは上のバーの 🔔 の隣（MemoBarButton）で、角を選ぶとサイドバー・上のバーにかぶらない所に出る（CSS で決める）。ほかの欄で文字を打っているあいだは、画面の外へよける。
  * スマホの画面では、下から出る板で書く。ボタンは操作の段にあり（PhoneRow の memo）、段のない画面でだけ、角のボタンを出す
  */
 export function MemoFab({ position, labels, repoName, onCreateMemo }: MemoFabProps) {
@@ -94,18 +100,19 @@ export function MemoFab({ position, labels, repoName, onCreateMemo }: MemoFabPro
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
-  // 操作の段・メニューの札から開く
+  // 操作の段・メニューの札・上のバーのボタンから開く（もう一度押すと閉じる）
   useEffect(() => {
-    if (!phone) return;
-    window.addEventListener(MEMO_EVENT, show);
-    return () => window.removeEventListener(MEMO_EVENT, show);
-  }, [phone]);
+    const onMemo = () => (open ? hide(false) : show());
+    window.addEventListener(MEMO_EVENT, onMemo);
+    return () => window.removeEventListener(MEMO_EVENT, onMemo);
+  }, [open]);
 
   // 外を押すと閉じる（書きかけは残しておく）。端末の戻るボタン（document に送られる Esc）でも閉じる
   useEffect(() => {
     if (!open || phone) return;
     const onDown = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) hide(false);
+      // 上のバーのボタンは、押したときの合図（MEMO_EVENT）で閉じる
+      if (!wrapRef.current?.contains(e.target as Node) && !(e.target as Element).closest?.(".topbar-memo")) hide(false);
     };
     const onBack = (e: KeyboardEvent) => {
       if (e.target === document && isEscape(e)) hide(false);

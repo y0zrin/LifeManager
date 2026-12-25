@@ -27,6 +27,8 @@ import { helpDoneBody, parseHelp } from "../../lib/help";
 import { FailedChip, SendingChip } from "./Sending";
 import { IssueIndexContext } from "./SubIssueMarks";
 import { MentionTextarea } from "./MentionTextarea";
+import { CommentActions } from "./CommentActions";
+import { withMention } from "../../lib/mention";
 import { dropLocalComment, pruneLocalComments, putLocalComment, useLocalComments } from "../../lib/sending";
 import { isMobile, keyHint } from "../../lib/platform";
 import { labelCategories } from "../../lib/labelCategory";
@@ -256,11 +258,11 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
     requestAnimationFrame(() => composerRef.current?.focus());
   }
 
-  // 🆘 のコメントへ: 返事を書く（書く欄に @ を入れて移る）・解決した（助けを求めた人と、呼ばれた人に知らせる）
+  // コメントへの返事（書く欄に相手の @ を入れて移る。自分のコメントなら @ は入れない）と、🆘 の「解決した」（助けを求めた人と、呼ばれた人に知らせる）
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  function replyHelp(c: GitHubComment) {
+  function reply(c: GitHubComment) {
     const who = c.user?.login;
-    setNewComment((cur) => (who && !cur.includes(`@${who}`) ? `@${who} ${cur}` : cur));
+    if (who && who.toLowerCase() !== me.toLowerCase()) setNewComment((cur) => withMention(cur, who));
     if (phone) setSheet("comment");
     requestAnimationFrame(() => {
       const ta = composerRef.current;
@@ -890,7 +892,8 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
           onOrderChange={setHistoryOrder}
           composer={composer || undefined}
           only={phone ? (commentsOnly ? "comments" : "all") : undefined}
-          onReplyHelp={replyHelp}
+          me={me}
+          onReply={reply}
           onResolveHelp={issue.number > 0 ? resolveHelp : undefined}
           onRetryComment={retryComment}
           onRestoreComment={restoreComment}
@@ -927,7 +930,8 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
                       <button type="button" className="btn-sm" onClick={() => restoreComment(c)}>{tr("書く欄に戻す")}</button>
                     </span>
                   ) : (
-                    <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                    <span className="timeline-comment-side" style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                      {!c._pending && c.user && <CommentActions login={c.user.login} me={me} onReply={() => reply(c)} />}
                       {new Date(c.created_at).toLocaleString(localeTag())}
                     </span>
                   )}

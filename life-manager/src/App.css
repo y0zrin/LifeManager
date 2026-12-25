@@ -10922,6 +10922,34 @@ form.team-me .team-row-main {
   font-weight: 600;
 }
 
+.timeline-comment-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+/* コメントの操作（返事・編集） */
+.comment-act {
+  min-height: 0;
+  padding: 1px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+  cursor: pointer;
+}
+
+.comment-act:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.pr-bubble-head .comment-acts {
+  float: right;
+}
+
 .timeline-comment-body {
   color: var(--text-secondary);
   font-size: var(--font-md);

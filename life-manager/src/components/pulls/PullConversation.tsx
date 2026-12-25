@@ -1,5 +1,7 @@
 import { MentionTextarea } from "../common/MentionTextarea";
-import { Fragment, useState, type ReactNode } from "react";
+import { CommentActions } from "../common/CommentActions";
+import { withMention } from "../../lib/mention";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import {
   ago,
   commentPull,
@@ -101,6 +103,19 @@ export function PullConversation(props: PullConversationProps) {
   const talking = [...[...pull.conversation].reverse().map((e) => e.actor?.login ?? ""), author].filter(Boolean);
   const rich = (text: string) => <RichText text={text} issueTitle={issueTitle} onOpenIssue={onOpenIssue} />;
 
+  // 返事: 書く欄に相手の @ を入れて移る（自分のコメントなら @ は入れない）
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  function reply(login: string) {
+    if (login.toLowerCase() !== currentUser.toLowerCase()) setBody((cur) => withMention(cur, login));
+    requestAnimationFrame(() => {
+      const ta = composerRef.current;
+      if (!ta) return;
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      ta.scrollIntoView({ block: "nearest" });
+    });
+  }
+
   async function send(kind: "comment" | ReviewEvent) {
     setBusy(kind);
     setError(null);
@@ -152,6 +167,7 @@ export function PullConversation(props: PullConversationProps) {
             <div className="pr-bubble">
               <div className="pr-bubble-head">
                 <b>{e.actor ? <PersonName login={e.actor.login} /> : tr("だれか")}</b> <span className="muted">{ago(e.at)}</span>
+                {e.actor && <CommentActions login={e.actor.login} me={currentUser} onReply={() => reply(e.actor!.login)} />}
               </div>
               <div className="pr-text">{rich(e.body ?? "")}</div>
             </div>
@@ -165,6 +181,8 @@ export function PullConversation(props: PullConversationProps) {
             <div className="pr-bubble">
               <div className="pr-bubble-head">
                 {trx("{who} が <0>{text}</0> <1>{ago}</1>", { who: who(e), text: r.text, ago: ago(e.at) }, [<span className={r.tone} />, <span className="muted" />])}
+                {/* 文のないレビュー（承認だけ など）には付けない */}
+                {e.actor && (e.body || (e.comments ?? []).length > 0) && <CommentActions login={e.actor.login} me={currentUser} onReply={() => reply(e.actor!.login)} />}
               </div>
               {e.body && <div className="pr-text">{rich(e.body)}</div>}
               {(e.comments ?? []).map((c) => (
@@ -295,6 +313,7 @@ export function PullConversation(props: PullConversationProps) {
 
       <div className="pr-composer">
         <MentionTextarea
+          ref={composerRef}
           rows={3}
           value={body}
           first={talking}

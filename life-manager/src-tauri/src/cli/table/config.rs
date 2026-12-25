@@ -383,10 +383,11 @@ async fn notice_add(args: Args) -> Result<Reply, Fail> {
 
 async fn notice_test(args: Args) -> Result<Reply, Fail> {
     let p = Project::open(&args)?;
-    let Some(url) = crate::notify::discord::load_webhook_url_for_project(&p.owner, &p.repo) else {
+    p.refresh_discord().await;
+    if crate::notify::discord::load_webhook_url_for_project(&p.owner, &p.repo).is_none() {
         return Err("このプロジェクトには Discord の Webhook が入っていません。アプリの 設定 → 通知 で入れてください".into());
     };
-    crate::test_discord_webhook(url).await?;
+    crate::test_discord_webhook(p.owner.clone(), p.repo.clone()).await?;
     Ok(Reply::json(json!({ "sent": true })).text("テストの通知を Discord に送りました"))
 }
 

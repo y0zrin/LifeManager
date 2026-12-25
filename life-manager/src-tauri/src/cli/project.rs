@@ -63,6 +63,13 @@ impl Project {
         format!("{}/{}", self.owner, self.repo)
     }
 
+    /// チームで共有している Discord のつなぎ先を読み直す（送る前に呼ぶ。アプリを起動していない間に変わっていることがある）
+    pub async fn refresh_discord(&self) {
+        if let Some(client) = crate::project_client(&self.session, &self.owner).await {
+            crate::notify::share::refresh(&client, &self.owner, &self.repo).await;
+        }
+    }
+
     pub async fn backend(&self) -> Result<Backend, String> {
         data::backend_for(&self.host, &self.session, &self.owner, &self.repo).await
     }

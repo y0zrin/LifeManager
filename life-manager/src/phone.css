@@ -3400,9 +3400,6 @@ html.phone .settings-pane-body .gantt-color input {
 }
 
 /* Discord のつなぎ先は、ボタンを下の段に */
-html.phone .dc-now {
-  flex-wrap: wrap;
-}
 
 html.phone .dc-text {
   flex-basis: calc(100% - 50px);
@@ -3413,9 +3410,29 @@ html.phone .dc-buttons {
   width: 100%;
 }
 
-html.phone .dc-buttons button {
-  flex: 1;
+html.phone .dc-buttons > button {
+  flex: 1 1 auto;
   white-space: nowrap;
+}
+
+html.phone .dc-buttons > .btn-primary {
+  flex-basis: 100%;
+}
+
+html.phone .dc-form .input-full {
+  flex-basis: 100%;
+}
+
+html.phone .dc-form > .btn-primary {
+  flex: 1;
+}
+
+html.phone .dc-ask > span {
+  flex-basis: 100%;
+}
+
+html.phone .dc-ask > button {
+  flex: 1;
 }
 
 /* Discord に送るイベント: 行を押すと、下から 3 つの選択肢が出る */

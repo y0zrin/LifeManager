@@ -30,7 +30,7 @@ function upgradeCommand(ecosystem: string, pkg: string, fixed: string): string |
   }
 }
 
-/** セキュリティのお知らせの中身（Dependabot・コードスキャン）と、何をすればよいか */
+/** セキュリティのアラートの中身（Dependabot・コードスキャン）と、何をすればよいか */
 export function SecurityDetail({ card, onOpenPull }: SecurityDetailProps) {
   const level = LEVELS.find((l) => l.level === card.level);
   const a = card.dependabot;
@@ -105,7 +105,7 @@ export function SecurityDetail({ card, onOpenPull }: SecurityDetailProps) {
                 <li>{tr("直った版はまだありません。GitHub の説明を読み、危ない使い方をしていないかを確かめるか、ほかのライブラリに替えます。")}</li>
               )}
               <li>{tr("上げたらテストを動かして、こわれていないかを確かめてからコミットとプッシュをします（Actions が確かめます）。")}</li>
-              <li>{tr("直ると、このお知らせは GitHub が自動で閉じ、山から消えます。")}</li>
+              <li>{tr("直ると、このアラートは GitHub が自動で閉じ、山から消えます。")}</li>
             </ol>
           </div>
         </>

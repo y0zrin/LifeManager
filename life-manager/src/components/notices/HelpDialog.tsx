@@ -84,7 +84,7 @@ export function HelpDialog({ issue, me, collaborators, context, onSend, onClose 
       <div className="git-dialog help-dialog" role="dialog" aria-modal="true" aria-label={tr("助けを求める")} onClick={(e) => e.stopPropagation()}>
         <h3>{tr("🆘 助けを求める")}</h3>
         <p className="git-dialog-note">
-          {trx("{issueRef} {title} に、呼んだ人あてのコメントとして残します（GitHub にも残ります）。呼ばれた人のアプリには赤い 🆘 の知らせが出ます", { issueRef: issueRef(issue.number), title: issue.title })}
+          {trx("{issueRef} {title} に、呼んだ人あてのコメントとして残します（GitHub にも残ります）。呼ばれた人のアプリには赤い 🆘 の通知が出ます", { issueRef: issueRef(issue.number), title: issue.title })}
         </p>
 
         <div className="help-label">{tr("だれに")}</div>

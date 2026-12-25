@@ -10,12 +10,12 @@ interface NoticeToastsProps {
   more: number;
   onOpen: (n: Notice) => void;
   onClose: (id: string) => void;
-  /** 「🔔 おしらせで見る」（りれきを開く） */
+  /** 「🔔 通知で見る」（りれきを開く） */
   onOpenHistory?: () => void;
 }
 
 /**
- * すべり込む知らせ（アプリの窓の外の、おしらせの窓。アプリの中に出すときも同じ形）。
+ * すべり込む知らせ（アプリの窓の外の、通知の窓。アプリの中に出すときも同じ形）。
  * × か、押して開くまで残る（StudentDB と同じ）。🆘 は赤く目立たせる
  */
 export function NoticeToasts({ notices, more, onOpen, onClose, onOpenHistory }: NoticeToastsProps) {
@@ -38,7 +38,7 @@ export function NoticeToasts({ notices, more, onOpen, onClose, onOpenHistory }: 
       ))}
       {more > 0 && (
         <button type="button" className="nt-toast-more" onClick={onOpenHistory}>
-          {trx("ほか {more} 件 ・ 🔔 おしらせで見る", { more })}
+          {trx("ほか {more} 件 ・ 🔔 通知で見る", { more })}
         </button>
       )}
     </div>

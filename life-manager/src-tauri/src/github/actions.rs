@@ -1,4 +1,4 @@
-//! Actions（実行・ジョブ・ログ・もう一度実行・手で実行）と、コミットのチェック・セキュリティのお知らせ。
+//! Actions（実行・ジョブ・ログ・もう一度実行・手で実行）と、コミットのチェック・セキュリティのアラート。
 //! どれを先に直すか（解決する順の山）は画面で決める（lib/actions.ts）。ここは GitHub の大きな JSON を小さな形にする
 use crate::host::Session;
 use super::client::{is_network_error, GitHubClient};
@@ -149,7 +149,7 @@ fn compact_code_scanning(a: &Value) -> Value {
     })
 }
 
-/// セキュリティのお知らせを読んだ結果。使っていない（off）・権限がない（forbidden）も、画面で案内できるように分ける
+/// セキュリティのアラートを読んだ結果。使っていない（off）・権限がない（forbidden）も、画面で案内できるように分ける
 fn security_state(result: Result<String, String>, compact: fn(&Value) -> Value, permission: &Permission, what: &str) -> Value {
     match result {
         Ok(text) => match parse(&text) {
@@ -301,7 +301,7 @@ fn compact_check(c: &Value) -> Value {
 
 // --- 画面から呼ぶコマンド ---
 
-/// 解決する順の山のもと: 実行（100 件）・ブランチ・保護されたブランチ・開いているプルリク・セキュリティのお知らせ
+/// 解決する順の山のもと: 実行（100 件）・ブランチ・保護されたブランチ・開いているプルリク・セキュリティのアラート
 #[tauri::command]
 pub async fn actions_overview(state: Session, owner: String, repo: String) -> Result<Value, String> {
     crate::data::github_only(&owner)?;
@@ -352,8 +352,8 @@ pub async fn actions_overview(state: Session, owner: String, repo: String) -> Re
         "protected": protected,
         "pulls": pulls,
         "runs": runs,
-        "dependabot": security_state(dependabot, compact_dependabot, &DEPENDABOT, "Dependabot のお知らせを読むこと"),
-        "code_scanning": security_state(code_scanning, compact_code_scanning, &CODE_SCANNING, "コードスキャンのお知らせを読むこと"),
+        "dependabot": security_state(dependabot, compact_dependabot, &DEPENDABOT, "Dependabot アラートを読むこと"),
+        "code_scanning": security_state(code_scanning, compact_code_scanning, &CODE_SCANNING, "コードスキャンのアラートを読むこと"),
     }))
 }
 
@@ -435,14 +435,14 @@ pub async fn set_actions_enabled(state: Session, owner: String, repo: String, en
     Ok(())
 }
 
-/// Dependabot のお知らせを有効にする（管理者だけ）
+/// Dependabot アラートを有効にする（管理者だけ）
 #[tauri::command]
 pub async fn enable_dependabot(state: Session, owner: String, repo: String) -> Result<(), String> {
     crate::data::github_only(&owner)?;
     let client = client_of(&state).await?;
     const ADMIN: Permission = Permission { name: "Administration", access: "Read and write" };
     client.enable_vulnerability_alerts(&owner, &repo).await.map_err(|e| {
-        errors::explain(&e, "Dependabot のお知らせを有効にすること", &ADMIN, &[("admin", "有効にできるのはこのリポジトリの管理者だけです")])
+        errors::explain(&e, "Dependabot アラートを有効にすること", &ADMIN, &[("admin", "有効にできるのはこのリポジトリの管理者だけです")])
     })?;
     Ok(())
 }

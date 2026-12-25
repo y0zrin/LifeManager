@@ -3598,7 +3598,7 @@ html.phone .af-kind:not(.sprite) {
   background: color-mix(in srgb, black 80%, transparent);
 }
 
-/* --- 起動の画面と、お知らせ --- */
+/* --- 起動の画面と、通知 --- */
 
 /* 言語を選ぶ欄は、題に重ならないように、題の上の行に置く（言語が分からないと先へ進めないので、下には置かない） */
 html.phone .lang-select--setup {
@@ -3611,7 +3611,7 @@ html.phone .setup-view :is(.btn-sm, .select-sm, .link-button) {
   min-height: 44px;
 }
 
-/* ログインの期限のお知らせ: ボタンがあるので、下の段の上に出す */
+/* ログインの期限の通知: ボタンがあるので、下の段の上に出す */
 html.phone .token-banner {
   position: fixed;
   right: 8px;

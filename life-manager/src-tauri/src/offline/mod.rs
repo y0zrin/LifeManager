@@ -48,7 +48,7 @@ pub fn issue_ref(number: i64) -> String {
     }
 }
 
-/// お知らせの文。「{issue}」を番号にし、GitHub に作られた Issue ならリンクを付ける（ローカルのプロジェクトは付けない）
+/// 通知の文。「{issue}」を番号にし、GitHub に作られた Issue ならリンクを付ける（ローカルのプロジェクトは付けない）
 pub fn notice_text(notice: &Notice, owner: &str, repo: &str, number: i64) -> String {
     let text = notice.message.replace("{issue}", &issue_ref(number));
     if notice.message.contains("{issue}") && number > 0 && !crate::local::is_local(owner) {
@@ -58,7 +58,7 @@ pub fn notice_text(notice: &Notice, owner: &str, repo: &str, number: i64) -> Str
     }
 }
 
-/// お知らせを出す（Discord・OS）
+/// 通知を出す（Discord・OS）
 pub async fn deliver_notice(app: &Host, owner: &str, repo: &str, notice: &Notice, number: i64) {
     let text = notice_text(notice, owner, repo, number);
     if notice.channels.iter().any(|c| c == "os") {
@@ -69,7 +69,7 @@ pub async fn deliver_notice(app: &Host, owner: &str, repo: &str, notice: &Notice
     }
 }
 
-/// 直接送れたときのお知らせ（画面への返事を待たせないよう、裏で出す。ローカルのプロジェクトは書けたあと。#335）
+/// 直接送れたときの通知（画面への返事を待たせないよう、裏で出す。ローカルのプロジェクトは書けたあと。#335）
 pub fn spawn_notice(app: &Host, owner: &str, repo: &str, notice: Option<Notice>, number: i64) {
     let Some(notice) = notice else { return };
     let (app, owner, repo) = (app.clone(), owner.to_string(), repo.to_string());

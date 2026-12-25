@@ -29,7 +29,7 @@ function byDay(list: Notice[]): { day: string; items: Notice[] }[] {
 }
 
 /**
- * 🔔 おしらせ（上のバーの右から出る欄）: 届いた知らせを日ごとに残す（60 日まで。この PC に）。種類で絞れる。
+ * 🔔 通知（上のバーの右から出る欄）: 届いた知らせを日ごとに残す（60 日まで。この PC に）。種類で絞れる。
  * 押すと、そのときの詳しい中身（助けてのメッセージ・添えたようす）と「開く ›」。未読の数は出さない
  */
 export function NoticesDrawer({ notices, local = false, onOpen, onClose }: NoticesDrawerProps) {
@@ -75,12 +75,12 @@ export function NoticesDrawer({ notices, local = false, onOpen, onClose }: Notic
   const days = useMemo(() => byDay(shown), [shown]);
 
   return (
-    <aside ref={ref} className="nt-drawer" style={box} role="dialog" aria-label={tr("おしらせ")}>
+    <aside ref={ref} className="nt-drawer" style={box} role="dialog" aria-label={tr("通知")}>
       <div className="nt-drawer-head">
-        <h2>{tr("🔔 おしらせ")}</h2>
+        <h2>{tr("🔔 通知")}</h2>
         <button type="button" className="nt-drawer-x" onClick={onClose} aria-label={tr("閉じる")} title={tr("閉じる（Esc）")}>×</button>
       </div>
-      <div className="nt-chips" role="group" aria-label={tr("表示するおしらせ")}>
+      <div className="nt-chips" role="group" aria-label={tr("表示する通知")}>
         {groups.map((g) => (
           <button key={g.key} type="button" className={`nt-chip${group === g.key ? " on" : ""}`} aria-pressed={group === g.key} onClick={() => setGroup(g.key)}>
             {g.label}
@@ -91,8 +91,8 @@ export function NoticesDrawer({ notices, local = false, onOpen, onClose }: Notic
         {days.length === 0 && (
           <p className="nt-empty">
             {notices.length === 0
-              ? tr("まだ知らせはありません")
-              : tr("この種類の知らせはまだありません")}
+              ? tr("まだ通知はありません")
+              : tr("この種類の通知はまだありません")}
           </p>
         )}
         {days.map(({ day, items }) => {

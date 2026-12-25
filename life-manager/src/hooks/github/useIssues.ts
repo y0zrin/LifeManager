@@ -23,7 +23,7 @@ interface IssueDeps {
   loadLabels: () => Promise<void>;
   /** ログインしている人（自分に割り当てる・メモの担当） */
   currentUser: string;
-  /** 操作と一緒に送るお知らせ（イベント通知の設定による） */
+  /** 操作と一緒に送る通知（イベント通知の設定による） */
   eventNotice: MakeEventNotice;
   /** 見積もりの単位（チームで一つ） */
   estimateUnit: EstimateUnit;
@@ -455,7 +455,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
 
   async function updateIssueBody(issueNumber: number, newBody: string) {
     try {
-      // Todo進捗のお知らせ
+      // Todo進捗の通知
       const todoDone = (newBody.match(/- \[x\]/g) || []).length;
       const todoTotal = (newBody.match(/- \[[ x]\]/g) || []).length;
       const issueTitle = [...issues, ...closedIssues].find((i) => i.number === issueNumber)?.title || issueRef(issueNumber);

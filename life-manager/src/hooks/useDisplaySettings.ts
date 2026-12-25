@@ -32,7 +32,7 @@ export interface DisplaySettings {
   ganttColors: GanttBarColors;
   /** マイルストーンのバー: テーマに合わせる（クエストは HP）・達成率（のびる）・HP（減る） */
   milestoneBar: MilestoneBar;
-  /** おしらせの窓を出す角（off = 窓を出さず、アプリの中だけ）。PC だけ */
+  /** 通知の窓を出す角（off = 窓を出さず、アプリの中だけ）。PC だけ */
   noticeCorner: NoticeCorner;
   /** × を押したとき、インジケーター（タスクトレイ）に残す（はじめはこれ）か、終了する。PC だけ */
   closeToTray: boolean;

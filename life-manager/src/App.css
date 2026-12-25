@@ -47,7 +47,7 @@
   --accent-purple: #bc8cff;
   --text-on-accent: #ffffff;
 
-  /* Colors - Accent（薄い背景。お知らせ・バッジ・差分） */
+  /* Colors - Accent（薄い背景。通知・バッジ・差分） */
   --accent-green-bg: #2ea04326;
   --accent-red-bg: #f8514926;
   --accent-yellow-bg: #d2991526;
@@ -1579,7 +1579,7 @@ body {
 
 .account-menu {
   position: fixed;
-  /* メモのボタン（85）・git のお知らせ（90）より上。重ねて出す画面（100）より下 */
+  /* メモのボタン（85）・git の通知（90）より上。重ねて出す画面（100）より下 */
   z-index: 95;
   width: 260px;
   padding: var(--space-xs);
@@ -4872,7 +4872,7 @@ html.vt-pick.vt-up::view-transition-new(task-detail) { animation-name: vt-from-t
   }
 }
 
-/* 戻るボタンをメニューで押したときのお知らせ（スマホ） */
+/* 戻るボタンをメニューで押したときの通知（スマホ） */
 .back-toast {
   position: fixed;
   left: 50%;
@@ -10585,7 +10585,7 @@ form.team-me .team-row-main {
   padding-bottom: var(--space-lg);
 }
 
-/* トークンの期限が近い・切れた・使えないときのお知らせ */
+/* トークンの期限が近い・切れた・使えないときの通知 */
 .token-banner {
   display: flex;
   flex-wrap: wrap;
@@ -12576,12 +12576,12 @@ form.team-me .team-row-main {
 
 /* --- メモの投入（📝・Ctrl+M。置く角は 設定 → 表示） --- */
 
-/* 画面の端から、本体（サイドバー・上のバーをのぞいた所）までの幅。メモのボタンと git のお知らせは、この内側の角に置く。
+/* 画面の端から、本体（サイドバー・上のバーをのぞいた所）までの幅。メモのボタンと git の通知は、この内側の角に置く。
    たたんだサイドバーが端から出てきたときも、その分だけ内側へ押し出す（サイドバーと同じ速さで動く） */
 .app-shell {
   --fab-size: 48px;
   --fab-gap: var(--space-lg);
-  /* ボードの下の机の高さ（ボードでは、メモのボタンとお知らせを、机の上に出す） */
+  /* ボードの下の机の高さ（ボードでは、メモのボタンと通知を、机の上に出す） */
   --bd-desk-height: 84px;
   --edge-left: 0px;
   --edge-right: 0px;
@@ -22761,7 +22761,7 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   text-decoration: line-through;
 }
 
-/* ===== おしらせ（アプリの中の通知）・🆘 助けを求める ===== */
+/* ===== 通知（アプリの中の通知）・🆘 助けを求める ===== */
 
 /* 🆘 のボタン（Issue の詳細の見出し・作業タブの上のバー） */
 .btn-help {
@@ -22846,7 +22846,7 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   box-shadow: 0 0 0 2px var(--bg-tertiary);
 }
 
-/* すべり込む知らせ（おしらせの窓と、アプリの中に出すときで同じ形） */
+/* すべり込む知らせ（通知の窓と、アプリの中に出すときで同じ形） */
 .nt-toasts {
   display: flex;
   flex-direction: column;
@@ -22988,7 +22988,7 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   color: var(--text-primary);
 }
 
-/* アプリの窓の外の「おしらせ」の窓（透明な窓。中身の高さに合わせて伸び縮みする） */
+/* アプリの窓の外の「通知」の窓（透明な窓。中身の高さに合わせて伸び縮みする） */
 html.notice-window,
 html.notice-window body,
 html.notice-window #root {
@@ -23025,7 +23025,7 @@ html.notice-window #root {
   align-self: flex-start;
 }
 
-/* アプリの中に出すとき（おしらせの窓を出さない設定）: 上のバーの下の右 */
+/* アプリの中に出すとき（通知の窓を出さない設定）: 上のバーの下の右 */
 .nt-inapp {
   position: fixed;
   top: calc(var(--header-height) + 10px);
@@ -23034,7 +23034,7 @@ html.notice-window #root {
   width: min(420px, calc(100vw - 28px));
 }
 
-/* 🔔 おしらせ（右から出る欄）: 日ごとのりれき */
+/* 🔔 通知（右から出る欄）: 日ごとのりれき */
 .nt-drawer {
   position: fixed;
   z-index: 95;

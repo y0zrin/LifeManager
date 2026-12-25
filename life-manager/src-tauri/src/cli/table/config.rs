@@ -9,7 +9,7 @@ const EVERY: Opt = required("--every", "daily|weekly|monthly", "毎日・毎週�
 const DAYS: Opt = many("--days", "曜日", "毎日のときに、実行する曜日（mon,tue,wed,thu,fri,sat,sun。省略すると全部）");
 const DAY: Opt = one("--day", "曜日か日", "毎週なら曜日（mon など）、毎月なら日（1〜31）");
 const TIME: Opt = one("--time", "HH:MM", "時刻（省略すると 09:00）");
-const CHANNEL: Opt = many("--channel", "os|discord", "知らせる先（省略すると os）");
+const CHANNEL: Opt = many("--channel", "os|discord", "通知する先（省略すると os）");
 
 pub const TABLE: &[Spec] = &[
     Spec {
@@ -64,7 +64,7 @@ pub const TABLE: &[Spec] = &[
         name: "reminder add",
         words: &["番号"],
         about: "タスクのリマインダーを追加する",
-        opts: &[REPO, required("--at", "YYYY-MM-DDTHH:MM", "知らせる日時"), CHANNEL],
+        opts: &[REPO, required("--at", "YYYY-MM-DDTHH:MM", "通知する日時"), CHANNEL],
         danger: Danger::Write,
         covers: &["save_reminders"],
         run: |a| Box::pin(reminder_add(a)),

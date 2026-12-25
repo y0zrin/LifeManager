@@ -17,7 +17,7 @@ interface ConflictNoticeProps {
 }
 
 /**
- * 競合（コンフリクト）が起きたときに 1 回だけ出す知らせ。どの画面にいても出して、
+ * 競合（コンフリクト）が起きたときに 1 回だけ出すメッセージ。どの画面にいても出して、
  * 何が起きたか・どのファイルか・直し方（実際のファイルの印の見本つき）を伝え、作業タブのマージツールへ案内する
  */
 export function ConflictNotice({ folder, status, onFix, onAbort, onClose }: ConflictNoticeProps) {

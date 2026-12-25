@@ -75,7 +75,7 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "release publish",
         words: &["タグ"],
-        about: "下書きのリリースを公開する（タグが付き、見られる人に知らせが届く）",
+        about: "下書きのリリースを公開する（タグが付き、見られる人に通知が届く）",
         opts: &[REPO, flag("--not-latest", "「最新」にしない")],
         danger: Danger::Confirm,
         covers: &[],

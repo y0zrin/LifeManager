@@ -651,7 +651,7 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
     }
     saveDesk(deskOpen ? 0 : DESK_TOP);
   }
-  // メモのボタンとお知らせは、たたんだ机の上に出す（広げても動かさない。上へ動かすと区画の板にかぶるので、
+  // メモのボタンと通知は、たたんだ机の上に出す（広げても動かさない。上へ動かすと区画の板にかぶるので、
   // 広げた机では付箋の並びの下をあける）。スマホの机の高さを画面の外枠に渡す
   useEffect(() => {
     const shell = document.querySelector<HTMLElement>(".app-shell");

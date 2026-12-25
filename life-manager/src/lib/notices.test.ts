@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { noticeFromTodo, noticeGroups, planNotices } from "./notices";
 
-// UT-100: ローカルのプロジェクトのおしらせでは、起きない知らせの絞り込みを出さない（7-7 #419）
+// UT-100: ローカルのプロジェクトの通知では、起きない知らせの絞り込みを出さない（7-7 #419）
 describe("担当のタスクへのコメント", () => {
   const todo = { key: "comment:c1", icon: "💬", tone: "" as const, parts: ["ken が、担当の #11 にコメントしました"], detail: "ここはどうする？", at: null, target: { kind: "issue" as const, number: 11 }, order: 6 };
 

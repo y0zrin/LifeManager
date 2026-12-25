@@ -220,7 +220,7 @@ function App() {
   const viewRef = useRef(view);
   const sidebarPosRef = useRef(display.settings.sidebarPosition);
   sidebarPosRef.current = display.settings.sidebarPosition;
-  // ローカルのプロジェクトで出さない画面（GitHub にしかないもの。4-7 #161）。おしらせなどから開こうとしたら、オーバービューへ
+  // ローカルのプロジェクトで出さない画面（GitHub にしかないもの。4-7 #161）。通知などから開こうとしたら、オーバービューへ
   const hidden = hiddenViews(gh.isLocal);
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
@@ -516,7 +516,7 @@ function App() {
   const toldConflict = useRef<string | null>(null);
   const [updateAvailable, setUpdateAvailable] = useState<{ version: string; body: string } | null>(null);
   const [updating, setUpdating] = useState(false);
-  // 上のお知らせの「後で」（設定 → その他 の バージョン には出したまま）
+  // 上の通知の「後で」（設定 → その他 の バージョン には出したまま）
   const [updateBannerHidden, setUpdateBannerHidden] = useState(false);
   // マイルストーンの最後のタスクを完了にしたら（どの画面からでも）、大きく祝う
   useMilestoneClear(`${gh.owner}/${gh.repo}`, gh.milestones, gh.issues, gh.closedIssues, gh.estimateUnit, gh.connected && !initializing);
@@ -812,7 +812,7 @@ function App() {
     setSettingsNonce((n) => n + 1);
     setView("settings");
   }
-  // アカウントのメニューの「ログインとトークン」・トークンの期限のお知らせ: 設定 → トークン を開く
+  // アカウントのメニューの「ログインとトークン」・トークンの期限の通知: 設定 → トークン を開く
   function openTokens() {
     openSettings("tokens");
   }
@@ -894,7 +894,7 @@ function App() {
     setActionsFocus({ runId, jobId });
     setView("actions");
   }, [setView]);
-  // おしらせ（🔔 のりれきと、アプリの窓の外の おしらせの窓）。「開く」で、その Issue・プルリク・Actions・画面へ
+  // 通知（🔔 のりれきと、アプリの窓の外の 通知の窓）。「開く」で、その Issue・プルリク・Actions・画面へ
   const [noticesOpen, setNoticesOpen] = useState(false);
   const closeNotices = useCallback(() => setNoticesOpen(false), []);
   const openNotice = useCallback((n: Notice) => {
@@ -1356,9 +1356,9 @@ function App() {
                 type="button"
                 className={`nt-bell${noticesOpen ? " on" : ""}`}
                 onClick={() => setNoticesOpen((v) => !v)}
-                aria-label={tr("おしらせ")}
+                aria-label={tr("通知")}
                 aria-expanded={noticesOpen}
-                title={notices.dot ? tr("おしらせ（新しい知らせがあります）") : tr("おしらせ（届いた知らせのりれき）")}
+                title={notices.dot ? tr("通知（新しい通知があります）") : tr("通知（届いた通知のりれき）")}
               >
                 🔔{notices.dot && <i className="nt-bell-dot" aria-hidden="true" />}
               </button>
@@ -1405,7 +1405,7 @@ function App() {
           </div>
         )}
 
-        {/* トークンの期限が近い・切れた・使えないときのお知らせ */}
+        {/* トークンの期限が近い・切れた・使えないときの通知 */}
         <TokenBanner owner={gh.owner} repo={gh.repo} onOpenSettings={openTokens} />
 
         {/* 画面（切り替えるたびにイージング付きで表示。作業・ブランチ・全体図のあいだは寄る・引く動き） */}
@@ -1895,7 +1895,7 @@ function App() {
 
       {/* git の操作の結果、操作のメニュー、操作の前の確認・入力、コミットの内容 */}
       <GitNotices notices={git.notices} onDismiss={git.dismissNotice} />
-      {/* おしらせ: 🔔 のりれきと、アプリの中に出す知らせ（おしらせの窓を出さない設定のとき） */}
+      {/* 通知: 🔔 のりれきと、アプリの中に出す知らせ（通知の窓を出さない設定のとき） */}
       {noticesOpen && <NoticesDrawer notices={notices.history} local={gh.isLocal} onOpen={openNotice} onClose={closeNotices} />}
       {notices.toasts.length > 0 && (
         <div className="nt-inapp">

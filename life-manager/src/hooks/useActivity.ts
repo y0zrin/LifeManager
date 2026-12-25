@@ -1,4 +1,4 @@
-// ヒストリー（チームの動き）と「あなたがすること」を読む。サイドバーの数とおしらせのため、画面を開いていなくても 2 分ごとに読む
+// ヒストリー（チームの動き）と「あなたがすること」を読む。サイドバーの数と通知のため、画面を開いていなくても 2 分ごとに読む
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { activityFeed, buildTodos, REPLIED_EVENT, type ActivityFeed, type RepliedDetail } from "../lib/activity";
 import { pullVerdicts, type Verdicts } from "../lib/pulls";
@@ -50,7 +50,7 @@ export function useActivity(
   events.current = feed?.events ?? [];
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  // プルリクと、自分のプルリクの承認・修正の依頼・チェックまで読めたか（おしらせが、消えたものの覚えを外してよいか）
+  // プルリクと、自分のプルリクの承認・修正の依頼・チェックまで読めたか（通知が、消えたものの覚えを外してよいか）
   const [pullsSettled, setPullsSettled] = useState(false);
   const seenKey = `activity-seen:${owner}/${repo}`;
   const [seen, setSeen] = useState<string[]>(() => loadSeen(seenKey));
@@ -70,7 +70,7 @@ export function useActivity(
       setError(null);
       // 自分のプルリクの、承認・修正の依頼とチェック（どちらも読めなければ出さない）
       const mine = (f.pulls ?? []).filter((p) => p.user.toLowerCase() === me.toLowerCase());
-      // 前に読んだもの（つながらない）のときも、読めたことにしない（おしらせが覚えを外さないように。#275）
+      // 前に読んだもの（つながらない）のときも、読めたことにしない（通知が覚えを外さないように。#275）
       if (f.pulls === null || (f.cached_at ?? null) !== null) {
         setPullsSettled(false);
       } else if (mine.length > 0) {
@@ -129,7 +129,7 @@ export function useActivity(
 
   useEffect(() => {
     if (!enabled) return;
-    // 見ていないときも 2 分ごと（おしらせ・助けを求められたのを、早めに知らせるため）
+    // 見ていないときも 2 分ごと（通知・助けを求められたのを、早めに知らせるため）
     const t = window.setInterval(load, viewing ? 60000 : 120000);
     return () => window.clearInterval(t);
   }, [enabled, viewing, load]);

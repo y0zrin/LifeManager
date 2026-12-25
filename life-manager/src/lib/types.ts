@@ -152,7 +152,7 @@ export interface SyncConflict {
 /** 片付け方: GitHub の内容を残す / 自分の変更で上書き / 直した内容を送る */
 export type ConflictChoice = "remote" | "local" | "custom";
 
-/** 操作が GitHub に送れたときに出すお知らせ。message の「{issue}」は送れたあとの番号になる */
+/** 操作が GitHub に送れたときに出す通知。message の「{issue}」は送れたあとの番号になる */
 export interface EventNotice {
   message: string;
   channels: string[];

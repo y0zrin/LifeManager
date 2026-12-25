@@ -445,7 +445,6 @@
  "Life Manager へようこそ": "Welcome to Life Manager",
  "Life Manager を入れる画面を開く ↗": "Open the page to install Life Manager ↗",
  "Life Manager を開く": "Open Life Manager",
- "Life Manager: テスト通知です。Webhook接続に成功しました。": "Life Manager: This is a test notification. The Webhook connection works.",
  "Markdown（.md）": "Markdown (.md)",
  "OS通知": "OS notification",
  "Teams などに貼る": "Paste into Teams or elsewhere",
@@ -4046,5 +4045,13 @@
  "このコメントは見つかりません": "This comment was not found",
  "まだ送っていないコメントは編集できません": "You can't edit a comment that hasn't been sent yet",
  "コメントを編集する": "Edit a comment",
- "コメントの編集「{0}」": "Comment edit “{0}”"
+ "コメントの編集「{0}」": "Comment edit “{0}”",
+ "Discord への通知エラー: {why}": "Discord notification error: {why}",
+ "Discord にテスト通知を送りました": "Test notification sent to Discord",
+ "Discord の Webhook の URL ではありません": "This is not a Discord webhook URL",
+ "Webhook が見つかりません。Discord で削除された可能性があります。設定 → 通知 で新しい URL を入れてください": "Webhook not found. It may have been deleted in Discord. Enter a new URL under Settings → Notifications",
+ "Discord が通知の内容を受け付けませんでした（HTTP {0}）": "Discord did not accept the notification (HTTP {0})",
+ "Discord の送信回数の制限にかかりました。少し待ってから、もう一度送ってください": "Discord's rate limit was reached. Wait a moment and send again",
+ "Discord 側でエラーが起きています（HTTP {0}）。時間を置いて、もう一度送ってください": "Discord is having a problem (HTTP {0}). Try sending again later",
+ "Discord につながりませんでした。ネットワークを確認してください": "Couldn't connect to Discord. Check your network"
 }

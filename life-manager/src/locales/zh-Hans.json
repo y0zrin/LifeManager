@@ -394,7 +394,6 @@
  "Life Manager へようこそ": "欢迎使用 Life Manager",
  "Life Manager を入れる画面を開く ↗": "打开安装 Life Manager 的页面 ↗",
  "Life Manager を開く": "打开 Life Manager",
- "Life Manager: テスト通知です。Webhook接続に成功しました。": "Life Manager：这是一条测试通知。Webhook 连接成功。",
  "Markdown（.md）": "Markdown（.md）",
  "OS通知": "系统通知",
  "Teams などに貼る": "粘贴到 Teams 等",
@@ -3599,5 +3598,13 @@
  "このコメントは見つかりません": "找不到此评论",
  "まだ送っていないコメントは編集できません": "无法编辑尚未发送的评论",
  "コメントを編集する": "编辑评论",
- "コメントの編集「{0}」": "评论的编辑“{0}”"
+ "コメントの編集「{0}」": "评论的编辑“{0}”",
+ "Discord への通知エラー: {why}": "Discord 通知错误：{why}",
+ "Discord にテスト通知を送りました": "已向 Discord 发送测试通知",
+ "Discord の Webhook の URL ではありません": "这不是 Discord 的 Webhook URL",
+ "Webhook が見つかりません。Discord で削除された可能性があります。設定 → 通知 で新しい URL を入れてください": "找不到 Webhook，可能已在 Discord 中被删除。请在 设置 → 通知 中输入新的 URL",
+ "Discord が通知の内容を受け付けませんでした（HTTP {0}）": "Discord 未接受通知内容（HTTP {0}）",
+ "Discord の送信回数の制限にかかりました。少し待ってから、もう一度送ってください": "已达到 Discord 的发送次数限制。请稍等片刻再重新发送",
+ "Discord 側でエラーが起きています（HTTP {0}）。時間を置いて、もう一度送ってください": "Discord 端发生错误（HTTP {0}）。请过一段时间再重新发送",
+ "Discord につながりませんでした。ネットワークを確認してください": "无法连接到 Discord。请检查网络"
 }

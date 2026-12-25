@@ -88,4 +88,6 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("forget_account", "アカウントの切り替えは、人がアプリで行う"),
     ("set_discord_webhook", "Webhook の URL は鍵と同じなので、人がアプリで入れる"),
     ("load_discord_webhook", "Webhook の URL は鍵と同じなので、コマンドには出さない"),
+    ("discord_state", "送れなかった通知は、アプリだけが持つ"),
+    ("discord_resend", "送れなかった通知は、アプリだけが持つ"),
 ];

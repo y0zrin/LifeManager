@@ -15,6 +15,7 @@ export function useSession() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [needsReload, setNeedsReload] = useState(false);
   const [currentUser, setCurrentUser] = useState("");
+  const [currentAvatar, setCurrentAvatar] = useState("");
   // 読み直しの合図（アカウントを切り替えたとき。開くリポジトリが前と同じでも、全部を読み直す）
   const [reloadNonce, setReloadNonce] = useState(0);
   const bumpReload = useCallback(() => setReloadNonce((n) => n + 1), []);
@@ -35,6 +36,7 @@ export function useSession() {
       const result = await invoke("get_current_user", { owner: owner || null, repo: repo || null });
       const user = JSON.parse(result as string);
       setCurrentUser(user.login || "");
+      setCurrentAvatar(user.avatar_url || "");
     } catch { /* ignore */ }
   }, [owner, repo]);
 
@@ -116,7 +118,7 @@ export function useSession() {
 
   return {
     connected, setConnected, status, statusNo, setStatus, owner, setOwner, repo, setRepo,
-    projects, needsReload, setNeedsReload, currentUser, setCurrentUser, reloadNonce, bumpReload,
+    projects, needsReload, setNeedsReload, currentUser, setCurrentUser, currentAvatar, reloadNonce, bumpReload,
     friendlyError, loadCurrentUser, loadProjects, addProject, removeProject, setProjectToken,
     setRepoConfig, loadToken,
   };

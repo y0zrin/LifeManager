@@ -9,7 +9,7 @@ use tokio::time;
 
 use crate::data::{self, Backend};
 use crate::github::client::GitHubClient;
-use crate::notify::discord;
+use crate::notify::{card::NoticeCard, discord};
 use crate::offline::{self, store::Notice};
 use crate::tokens;
 
@@ -216,18 +216,6 @@ pub fn send_os_notification_public(app: &Host, title: &str, body: &str) {
     send_os_notification(app, title, body);
 }
 
-pub async fn send_discord_if_configured_public(owner: &str, repo: &str, text: &str) {
-    send_discord_if_configured(owner, repo, text).await;
-}
-
-// --- Discord通知送信ヘルパー（Bot優先、Webhookフォールバック） ---
-
-async fn send_discord_if_configured(owner: &str, repo: &str, text: &str) {
-    if let Err(e) = discord::send_discord_for_project(owner, repo, text).await {
-        eprintln!("Discord通知エラー: {}", e);
-    }
-}
-
 // --- バックグラウンドスケジューラ ---
 
 pub async fn start_scheduler(app: Host) {
@@ -367,7 +355,7 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
                     send_os_notification(&app, &notif.name, &message);
                 }
                 if notif.channels.contains(&"discord".to_string()) {
-                    send_discord_if_configured(&owner, &repo, &format!("**{}**\n{}", notif.name, message)).await;
+                    discord::send_text(&app, &owner, &repo, &format!("**{}**\n{}", notif.name, message));
                 }
             }
         }
@@ -385,7 +373,7 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
                         send_os_notification(&app, "リマインダー", &message);
                     }
                     if reminder.channels.contains(&"discord".to_string()) {
-                        send_discord_if_configured(&owner, &repo, &format!("🔔 **リマインダー**\n{}", message)).await;
+                        discord::send_text(&app, &owner, &repo, &format!("🔔 **リマインダー**\n{}", message));
                     }
                     fired = true;
                 }
@@ -469,7 +457,11 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
                 };
                 let message = format!("📋 ルーチンIssue作成: {}", title);
                 // Discord への通知は、GitHub に作れたあとに出す（つながらないときは、つながって作れたとき）
-                let notice = send_discord.then(|| Notice { message: message.clone(), channels: vec!["discord".to_string()] });
+                let notice = send_discord.then(|| Notice {
+                    message: message.clone(),
+                    channels: vec!["discord".to_string()],
+                    card: Some(NoticeCard { event: "routine_created".into(), icon: "📋".into(), title: title.clone(), text: "ルーチンで作成しました".into(), ..NoticeCard::default() }),
+                });
 
                 // つながらないときは送信待ちに並べる（仮の番号で一覧に出る）
                 match data::create_issue(&app, b, &owner, &repo, title, body, routine.issue.labels.clone(), None, None, notice).await {

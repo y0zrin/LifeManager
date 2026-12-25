@@ -9,6 +9,7 @@ import type { CloseReason, GitHubComment, GitHubIssue, GitHubLabel, GitHubMilest
 import { isSending, issueRef, nextSendingNumber } from "../../lib/issueRef";
 import { adjustSummary, isSameRepo, issueApiUrl, parseIssueApiUrl } from "../../lib/subIssues";
 import type { IssueTemplate } from "../../lib/issueTemplates";
+import { createdText, excerpt, statusText, todoText, updatedText } from "../../lib/noticeText";
 import { isPending, PENDING_NOTE, type MakeEventNotice, type RepoScope } from "./shared";
 import { isSectionLabel } from "../../lib/section";
 import { hasUnlistedLabel, labelsApplied, labelsOnClose, labelsOnReopen, writeDenied } from "../../lib/labels";
@@ -120,17 +121,17 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       if (reason === "duplicate" && !duplicateOf?.id) {
         throw new Error(tr("元の Issue がまだ GitHub にないので、重複として閉じられません"));
       }
-      const how = reason === "not_planned" ? "を予定なしとして閉じました" : reason === "duplicate" ? `を ${issueRef(duplicateOf!.number)} の重複として閉じました` : "を完了";
+      const how = reason === "not_planned" ? "予定なしとして閉じました" : reason === "duplicate" ? `${issueRef(duplicateOf!.number)} の重複として閉じました` : "完了しました";
       const { labels: rest, status } = labelsOnClose((closedIssue?.labels ?? []).map((l) => l.name));
       const result = await invokeWrite("update_issue", {
         owner, repo, issueNumber: n,
         title: null, body: null, issueState: "closed", labels: rest, milestone: null, assignees: null,
         stateReason: reason ?? null,
         duplicateIssueId: reason === "duplicate" ? duplicateOf!.id : null,
-        notice: eventNotice("issue_closed", `✅ {issue} ${issueTitle} ${how}`),
+        notice: eventNotice("issue_closed", issueTitle, how),
       });
       const pending = isPending(result);
-      // 画面の知らせ（今の言語）。Discord などへの知らせ（how）は日本語のまま
+      // 画面の文（今の言語）。Discord などへの通知（how）は日本語のまま
       const shown =
         reason === "not_planned"
           ? tr("予定なしとして閉じました")
@@ -165,7 +166,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       const result = await invokeWrite("update_issue", {
         owner, repo, issueNumber: n,
         title: null, body: null, issueState: "open", labels: names, milestone: null, assignees: null,
-        notice: eventNotice("issue_reopened", `🔄 {issue} ${issueTitle} を再開`),
+        notice: eventNotice("issue_reopened", issueTitle, "もう一度開きました"),
       });
       const pending = isPending(result);
       setStatus(tr("{issueRef} 再開{v}", { issueRef: issueRef(n), v: pending ? PENDING_NOTE : "" }));
@@ -196,7 +197,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       const result = await invokeWrite("update_issue", {
         owner, repo, issueNumber: n,
         title: null, body: null, issueState: null, labels: newLabels, milestone: null, assignees: null,
-        notice: eventNotice("issue_promoted", `⬆ {issue} ${issue.title} をイシューに昇華`),
+        notice: eventNotice("issue_promoted", issue.title, "メモをタスクに変更しました"),
       });
       const pending = isPending(result);
       setStatus(tr("{issueRef} をイシューに昇華{v}", { issueRef: issueRef(n), v: pending ? PENDING_NOTE : "" }));
@@ -266,11 +267,10 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       setIssues((prev) =>
         prev.map((i) => i.number === n ? { ...i, labels: newLabelObjs } : i)
       );
-      const statusName = newStatusLabel ? newStatusLabel.split(":")[1] : "未分類";
       const result = await invokeWrite("update_issue", {
         owner, repo, issueNumber: n,
         title: null, body: null, issueState: null, labels: newLabelNames, milestone: null, assignees: null,
-        notice: eventNotice("status_changed", `🔀 {issue} ${issue.title} → ${statusName}`),
+        notice: eventNotice("status_changed", issue.title, statusText(issue.labels.find((l) => l.name.startsWith("状態:"))?.name, newStatusLabel)),
       });
       const pending = isPending(result);
       setStatus(`${issueRef(n)} → ${newStatusLabel ? tr(newStatusLabel) : tr("未分類")}${pending ? PENDING_NOTE : ""}`);
@@ -291,7 +291,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
 
   /** 送っているあいだの仮の Issue の、送り直しに要るもの（送れなかったときの「もう一度」） */
   type Send = {
-    title: string; body: string; labels: string[]; milestone: number | null; assignees: string[] | null; message: string; done: string;
+    title: string; body: string; labels: string[]; milestone: number | null; assignees: string[] | null; notice: string; done: string;
     /** 送る前にすること（見積もりのラベルを作るなど。もう一度のときも、もう一度する） */
     prepare?: () => Promise<void>;
     /** 届いて番号が付いたら（リマインダーを付けるなど。もう一度で届いたときも） */
@@ -383,7 +383,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
         labels: one.labels,
         milestone: one.milestone,
         assignees: one.assignees,
-        notice: eventNotice("issue_created", one.message),
+        notice: eventNotice("issue_created", one.title, createdText(one.notice, one.assignees, currentUser)),
       });
       const pending = isPending(result);
       setStatus(`${one.done}${pending ? PENDING_NOTE : ""}`);
@@ -422,7 +422,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
     title: string, body: string, labelList: string[], milestone: number | null, assignees?: string[],
     extra?: Pick<Send, "prepare" | "onCreated">,
   ): Promise<number> {
-    return start({ title, body, labels: labelList, milestone, assignees: assignees ?? null, message: `📝 {issue} ${title} を作成`, done: tr("Issueを作成しました"), ...extra });
+    return start({ title, body, labels: labelList, milestone, assignees: assignees ?? null, notice: "作成しました", done: tr("Issueを作成しました"), ...extra });
   }
 
   async function createMemo(text: string, theme: string) {
@@ -432,7 +432,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       labels: ["種別:メモ", "状態:未整理", theme].filter(Boolean),
       milestone: null,
       assignees: currentUser ? [currentUser] : null,
-      message: `📝 {issue} ${text} をメモ投入`,
+      notice: "メモを追加しました",
       done: tr("メモを投入しました"),
     });
   }
@@ -455,14 +455,12 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
 
   async function updateIssueBody(issueNumber: number, newBody: string) {
     try {
-      // Todo進捗の通知
-      const todoDone = (newBody.match(/- \[x\]/g) || []).length;
-      const todoTotal = (newBody.match(/- \[[ x]\]/g) || []).length;
+      const todo = todoText(newBody);
       const issueTitle = [...issues, ...closedIssues].find((i) => i.number === issueNumber)?.title || issueRef(issueNumber);
       const result = await invokeWrite("update_issue", {
         owner, repo, issueNumber,
         title: null, body: newBody, issueState: null, labels: null, milestone: null, assignees: null,
-        notice: todoTotal > 0 ? eventNotice("todo_toggled", `☑ {issue} ${issueTitle} ${todoDone}/${todoTotal}完了`) : null,
+        notice: todo ? eventNotice("todo_toggled", issueTitle, todo) : null,
       });
       const pending = isPending(result);
       if (pending) setStatus(tr("{issueRef} の本文を変更しました{PENDING_NOTE}", { issueRef: issueRef(issueNumber), PENDING_NOTE }));
@@ -488,6 +486,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
     try {
       const current = [...issues, ...closedIssues].find((i) => i.number === n);
       const title = updates.title ?? current?.title ?? issueRef(n);
+      const changed = updatedText(current, updates, milestones);
       const result = await invokeWrite("update_issue", {
         owner, repo, issueNumber: n,
         title: updates.title ?? null,
@@ -496,7 +495,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
         labels: updates.labels ?? null,
         milestone: updates.milestone !== undefined ? (updates.milestone ?? 0) : null,
         assignees: updates.assignees ?? null,
-        notice: eventNotice("issue_updated", `✏ {issue} ${title} を更新`),
+        notice: changed ? eventNotice("issue_updated", title, changed) : null,
       });
       const pending = isPending(result);
       setStatus(tr("{issueRef} を更新しました{v}", { issueRef: issueRef(n), v: pending ? PENDING_NOTE : "" }));
@@ -565,7 +564,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       const issueTitle = [...issues, ...closedIssues].find((i) => i.number === issueNumber)?.title || issueRef(issueNumber);
       const result = await invokeWrite("create_comment", {
         owner, repo, issueNumber, body,
-        notice: eventNotice("comment_added", `💬 {issue} ${issueTitle} にコメント`),
+        notice: eventNotice("comment_added", issueTitle, excerpt(body)),
       });
       noteReplied(owner, repo, issueNumber);
       setStatus(tr("{issueRef} にコメントを追加{v}", { issueRef: issueRef(issueNumber), v: isPending(result) ? PENDING_NOTE : "" }));
@@ -663,7 +662,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       labels: labelNames,
       milestone: parent.milestone?.number ?? null,
       assignees: null,
-      notice: eventNotice("issue_created", `📝 {issue} ${title} を作成`),
+      notice: eventNotice("issue_created", title, `作成しました（親: ${issueRef(parent.number)} ${parent.title}）`),
     });
     const created = JSON.parse(result as string) as GitHubIssue;
     setIssues((prev) => [created, ...prev.filter((i) => i.number !== created.number)]);

@@ -7,8 +7,10 @@ import { DEFAULT_UNIT, isEstimateUnit, type EstimateUnit } from "../../lib/estim
 import { issueRef } from "../../lib/issueRef";
 import { keepSame } from "../../lib/keepSame";
 import { cachedNicknames, cacheNicknames, rememberNickname, setNicknames, type Nicknames } from "../../lib/nickname";
-import type { BoardConfig, EventNotificationConfig, EventType, NotificationSchedule, Reminder, Routine } from "../../lib/types";
-import { DEFAULT_EVENT_NOTIF_CONFIG, pendingNote, type MakeEventNotice, type RepoScope } from "./shared";
+import type { BoardConfig, EventNotificationConfig, NotificationSchedule, Reminder, Routine } from "../../lib/types";
+import { setEventNotifier, type MakeEventNotice } from "../../lib/eventNotice";
+import { levelOf } from "../../lib/noticeLevels";
+import { pendingNote, type RepoScope } from "./shared";
 import { tr, translateMessage } from "../../lib/i18n";
 import { buildNotice, type NoticeWho } from "../../lib/noticeText";
 
@@ -24,13 +26,15 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope, me: Notic
   const viewsRead = useRef("[]");
   // 見積もりの単位（config/estimate.yaml。チームで一つ）
   const [estimateUnit, setEstimateUnit] = useState<EstimateUnit>(DEFAULT_UNIT);
-  const [eventNotifConfig, setEventNotifConfig] = useState<EventNotificationConfig | null>(null);
+  // イベント通知の設定と、それを読んだリポジトリ（切り替えた直後に、前のリポジトリの設定で送らないように）
+  const [eventNotif, setEventNotif] = useState<{ scope: string; config: EventNotificationConfig | null }>({ scope: "", config: null });
   // メンバーのニックネーム（config/members.yaml）。画面は lib/nickname の nick() で出すので、ここの値は描き直すために持つ。
   // read は、このリポジトリの分を読み終えたか（読むまでは、前に読んだものを出す）
   const [nicknames, setNicknameState] = useState<{ names: Nicknames; read: boolean }>({ names: {}, read: false });
   const scope = `${owner}/${repo}`;
   const scopeNow = useRef(scope);
   scopeNow.current = scope;
+  const eventNotifConfig = eventNotif.scope === scope ? eventNotif.config : null;
   // 保存した時刻。書いた直後は、GitHub から古い内容が返ることがある
   const savedAt = useRef(0);
 
@@ -88,18 +92,8 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope, me: Notic
   const loadEventNotifConfig = useCallback(async () => {
     try {
       const result = await invoke("get_event_notification_config", { owner, repo });
-      const parsed = JSON.parse(result as string);
-      if (parsed) {
-        // 保存済み設定に不足しているイベントタイプをデフォルトで補完
-        const merged: EventNotificationConfig = {
-          ...DEFAULT_EVENT_NOTIF_CONFIG,
-          ...parsed,
-          events: { ...DEFAULT_EVENT_NOTIF_CONFIG.events, ...parsed.events },
-        };
-        setEventNotifConfig(keepSame<EventNotificationConfig | null>(merged));
-      } else {
-        setEventNotifConfig(null);
-      }
+      const config = JSON.parse(result as string) as EventNotificationConfig | null;
+      setEventNotif(keepSame({ scope: `${owner}/${repo}`, config }));
     } catch (e) {
       console.error(e);
     }
@@ -146,7 +140,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope, me: Notic
     }
   }, [owner, repo, showNicknames]);
 
-  /** プロジェクトを切り替えるとき、前のリポジトリの設定を消す（イベント通知の設定は、読み直すまで前のものを使う） */
+  /** プロジェクトを切り替えるとき、前のリポジトリの設定を消す（イベント通知の設定は、リポジトリの名前と一緒に持つので消さなくてよい） */
   function clear() {
     setRoutines([]);
     setNotificationSchedules([]);
@@ -160,16 +154,11 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope, me: Notic
 
   // --- イベント通知ヘルパー ---
 
-  const eventNotice: MakeEventNotice = (eventType: EventType, title: string, text: string) => {
-    const config = eventNotifConfig ?? DEFAULT_EVENT_NOTIF_CONFIG;
-    if (!config.enabled) return null;
-    // 保存済み設定に未登録のイベントタイプはデフォルトにフォールバック
-    const event = config.events?.[eventType] ?? DEFAULT_EVENT_NOTIF_CONFIG.events[eventType];
-    if (!event?.enabled || !event.channels?.length) return null;
-    // 自分の操作時はOS通知をスキップ（os_for_own_actionsがfalseの場合）
-    const channels = event.channels.filter(ch => ch !== "os" || config.os_for_own_actions);
-    return channels.length > 0 ? buildNotice(eventType, { title, text }, me, channels) : null;
+  const eventNotice: MakeEventNotice = (event, title, text, more) => {
+    const level = levelOf(eventNotifConfig, event);
+    return level === "off" ? null : buildNotice(more?.event ?? event, { title, text, url: more?.url, everyone: level === "everyone" }, me);
   };
+  setEventNotifier(owner, repo, eventNotice);
 
   // --- ルーチン操作 ---
   // 一覧の設定（ルーチン・リマインダー・通知・保存した見方）は、画面が読んだ一覧（base）も渡す。
@@ -251,7 +240,8 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope, me: Notic
     try {
       const json = JSON.stringify(config);
       const result = await saveConfig("save_event_notification_config", { configJson: json });
-      setEventNotifConfig(config);
+      // 保存している間に、ほかのリポジトリへ切り替えた時は、今の設定を置き換えない
+      if (scopeNow.current === scope) setEventNotif({ scope, config });
       setStatus(result as string);
     } catch (e) {
       setStatus(tr("エラー: ") + e);

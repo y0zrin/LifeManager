@@ -21,6 +21,7 @@ import {
   type PullFile,
   type PullRepoInfo,
 } from "../../lib/pulls";
+import { notifyLineComment, notifyReviewAsked } from "../../lib/eventNotice";
 import { CommitDetail } from "../git/CommitDetail";
 import { MergeBox } from "./MergeBox";
 import { PullConversation } from "./PullConversation";
@@ -171,6 +172,7 @@ export function PullDetail(props: PullDetailProps) {
   async function postLineComment(c: LineCommentDraft) {
     if (!detail) return;
     await commentPullLine(owner, repo, number, { commitId: detail.head_sha, path: c.path, line: c.line, side: c.side, body: c.body });
+    notifyLineComment(owner, repo, detail, c.path, c.line, c.body);
     await loadDetail();
   }
 
@@ -190,6 +192,7 @@ export function PullDetail(props: PullDetailProps) {
     setReviewerError(null);
     try {
       await setPullReviewers(owner, repo, number, add, remove);
+      if (detail && add.length) notifyReviewAsked(owner, repo, detail, add);
       setPicking(false);
       reload();
     } catch (e) {

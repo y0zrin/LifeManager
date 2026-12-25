@@ -1,6 +1,6 @@
 // Issue（開いている・閉じた）の読み込みと操作。コメント・サブイシュー（親子）・テンプレート・変更の履歴・見積もりも
 import { noteReplied } from "../../lib/activity";
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { invoke } from "../../lib/invoke";
 import { invokeWrite } from "../../lib/sending";
 import { mergeIssueList } from "../../lib/issueMerge";
@@ -9,8 +9,10 @@ import type { CloseReason, GitHubComment, GitHubIssue, GitHubLabel, GitHubMilest
 import { isSending, issueRef, nextSendingNumber } from "../../lib/issueRef";
 import { adjustSummary, isSameRepo, issueApiUrl, parseIssueApiUrl } from "../../lib/subIssues";
 import type { IssueTemplate } from "../../lib/issueTemplates";
-import { createdText, excerpt, statusText, todoText, updatedText } from "../../lib/noticeText";
-import { isPending, PENDING_NOTE, type MakeEventNotice, type RepoScope } from "./shared";
+import { notifyEvent, type MakeEventNotice } from "../../lib/eventNotice";
+import { isHelp, isHelpDone } from "../../lib/help";
+import { createdText, excerpt, helpText, statusText, todoText, updatedText } from "../../lib/noticeText";
+import { isPending, PENDING_NOTE, type RepoScope } from "./shared";
 import { isSectionLabel } from "../../lib/section";
 import { hasUnlistedLabel, labelsApplied, labelsOnClose, labelsOnReopen, writeDenied } from "../../lib/labels";
 import { tr } from "../../lib/i18n";
@@ -38,6 +40,13 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
   const [closedIssues, setClosedIssues] = useState<GitHubIssue[]>([]);
   // いま閉じたもの（完了の知らせの「元に戻す」は、閉じる前の画面から呼ばれるので、閉じたあとの一覧がまだ見えない。#232）
   const justClosed = useRef(new Map<number, GitHubIssue>());
+  // 今の一覧と、閉じたがまだ一覧に残っているもの（まとめて閉じる時は、描き直す前に次を閉じる）。マイルストーンの最後のタスクかを見る
+  const openNow = useRef(issues);
+  openNow.current = issues;
+  const closedNow = useRef(new Set<number>());
+  useEffect(() => {
+    for (const n of closedNow.current) if (!issues.some((i) => i.number === n)) closedNow.current.delete(n);
+  }, [issues]);
   // 閉じるときに外した状態（「元に戻す」で付け直す。7-26）
   const statusBefore = useRef(new Map<number, string[]>());
 
@@ -113,6 +122,16 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
     return why;
   }
 
+  /** 閉じた時の通知。マイルストーンの最後のタスクなら、達成の通知にする（同じ操作で 2 通送らない） */
+  function closedNotice(issue: GitHubIssue | undefined, title: string, how: string) {
+    const plain = eventNotice("issue_closed", title, how);
+    const ms = issue?.milestone;
+    if (!ms || openNow.current.some((i) => i.milestone?.number === ms.number && i.number !== issue.number && !closedNow.current.has(i.number))) return plain;
+    const cleared = eventNotice("milestone_cleared", title, `${how}\nマイルストーン「${ms.title}」のタスクが全部終わりました`);
+    if (cleared && plain?.card.everyone) cleared.card.everyone = true;
+    return cleared ?? plain;
+  }
+
   /** Issue を閉じる。状態のラベルは、同じ書き込みで外す（7-26）。reason で閉じ方（完了・予定なし・重複）を選べる。重複なら、元の Issue も渡す */
   async function closeIssue(n: number, reason?: CloseReason, duplicateOf?: GitHubIssue): Promise<WriteFailure> {
     try {
@@ -128,8 +147,9 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
         title: null, body: null, issueState: "closed", labels: rest, milestone: null, assignees: null,
         stateReason: reason ?? null,
         duplicateIssueId: reason === "duplicate" ? duplicateOf!.id : null,
-        notice: eventNotice("issue_closed", issueTitle, how),
+        notice: closedNotice(closedIssue, issueTitle, how),
       });
+      closedNow.current.add(n);
       const pending = isPending(result);
       // 画面の文（今の言語）。Discord などへの通知（how）は日本語のまま
       const shown =
@@ -336,9 +356,14 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       for (let k = 0; left.length > 0 && k < 5; k++) {
         await new Promise((done) => window.setTimeout(done, 2000));
         if (repoNow.current !== from) return; // 待っているあいだに、ほかのプロジェクトへ切り替えた
-        const { closed } = JSON.parse(await invoke<string>("refresh_issues", { owner, repo })) as { closed: GitHubIssue[] };
+        const { open, closed } = JSON.parse(await invoke<string>("refresh_issues", { owner, repo })) as { open: GitHubIssue[]; closed: GitHubIssue[] };
         for (const issue of closed.filter((i) => left.includes(i.number))) {
           left = left.filter((n) => n !== issue.number);
+          // マージで、マイルストーンの最後のタスクが終わった
+          const ms = issue.milestone;
+          if (ms && left.length === 0 && !open.some((i) => i.milestone?.number === ms.number)) {
+            notifyEvent(owner, repo, issue.number, "milestone_cleared", issue.title, `マイルストーン「${ms.title}」のタスクが全部終わりました`);
+          }
           const { labels: rest } = labelsOnClose(issue.labels.map((l) => l.name));
           if (!rest) continue;
           await invokeWrite("update_issue", {
@@ -564,7 +589,11 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
       const issueTitle = [...issues, ...closedIssues].find((i) => i.number === issueNumber)?.title || issueRef(issueNumber);
       const result = await invokeWrite("create_comment", {
         owner, repo, issueNumber, body,
-        notice: eventNotice("comment_added", issueTitle, excerpt(body)),
+        notice: isHelp(body)
+          ? eventNotice("help_asked", issueTitle, helpText(body))
+          : isHelpDone(body)
+            ? eventNotice("help_done", issueTitle, "解決しました")
+            : eventNotice("comment_added", issueTitle, excerpt(body)),
       });
       noteReplied(owner, repo, issueNumber);
       setStatus(tr("{issueRef} にコメントを追加{v}", { issueRef: issueRef(issueNumber), v: isPending(result) ? PENDING_NOTE : "" }));

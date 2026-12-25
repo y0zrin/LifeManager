@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { ago, pullRepoInfo, type PullRepoInfo } from "../../lib/pulls";
+import { notifyRelease } from "../../lib/eventNotice";
 import {
   closeMilestone,
   formatSize,
@@ -208,7 +209,7 @@ export function ReleasesView({ owner, repo, currentUser, issueTitle, onOpenIssue
                   disabled={busy !== null}
                   onClick={() =>
                     act(tr("公開しています…"), async () => {
-                      await updateRelease(owner, repo, selected.id, { draft: false });
+                      notifyRelease(owner, repo, await updateRelease(owner, repo, selected.id, { draft: false }));
                       const ms = closeMs ? draftMilestone : null;
                       if (ms) {
                         await closeMilestone(owner, repo, ms.number);

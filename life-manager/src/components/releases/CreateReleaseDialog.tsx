@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { celebrateDone } from "../../lib/celebrate";
+import { notifyRelease } from "../../lib/eventNotice";
 import { isEscape } from "../../lib/keys";
 import type { PullRepoInfo } from "../../lib/pulls";
 import {
@@ -174,6 +175,7 @@ export function CreateReleaseDialog({ owner, repo, info, releases, onCreated, on
           warnings.push(String(e));
         }
       }
+      if (!draft) notifyRelease(owner, repo, release);
       celebrateDone(release.tag_name, button, tr("{v} を{v2}", { v: release.name || release.tag_name, v2: draft ? tr("下書きにしました") : tr("出しました") }));
       onCreated(release, warnings);
     } catch (e) {

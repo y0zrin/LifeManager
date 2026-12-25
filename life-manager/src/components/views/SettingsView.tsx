@@ -2,8 +2,8 @@ import { useState, useEffect } from "react";
 import { invoke } from "../../lib/invoke";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { openManual } from "../../lib/manual";
-import type { GitHubLabel, NotificationSchedule, RoutineSchedule, Project, EventNotificationConfig, EventType, BoardConfig } from "../../lib/types";
-import { EVENT_TYPE_LABELS } from "../../lib/types";
+import type { GitHubLabel, NotificationSchedule, RoutineSchedule, Project, EventNotificationConfig, BoardConfig } from "../../lib/types";
+import { EventLevels } from "../notices/EventLevels";
 import { useBackLayer } from "../../lib/back";
 import { isMobile } from "../../lib/platform";
 import type { DisplaySettings, MemoButtonPosition, SidebarPosition } from "../../hooks/useDisplaySettings";
@@ -283,41 +283,6 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
   const [feedbackCategory, setFeedbackCategory] = useState<"bug" | "feature" | "other">("bug");
   const [feedbackTitle, setFeedbackTitle] = useState("");
   const [feedbackBody, setFeedbackBody] = useState("");
-
-  // イベント通知設定
-  const ALL_EVENT_TYPES: EventType[] = [
-    "issue_created", "routine_created", "issue_closed", "issue_reopened", "status_changed",
-    "comment_added", "todo_toggled", "issue_promoted", "issue_updated",
-  ];
-  const defaultEventConfig: EventNotificationConfig = {
-    enabled: true,
-    os_for_own_actions: false,
-    events: Object.fromEntries(ALL_EVENT_TYPES.map((t) => [t, { enabled: true, channels: ["discord"] }])),
-  };
-  const [editingEventConfig, setEditingEventConfig] = useState<EventNotificationConfig>(
-    eventNotifConfig || defaultEventConfig
-  );
-  useEffect(() => {
-    if (eventNotifConfig) setEditingEventConfig(eventNotifConfig);
-  }, [eventNotifConfig]);
-  const eventConfigHasChanges = JSON.stringify(editingEventConfig) !== JSON.stringify(eventNotifConfig);
-
-  function handleToggleEventEnabled(eventType: EventType) {
-    setEditingEventConfig((prev) => {
-      const event = prev.events[eventType] || { enabled: false, channels: ["discord"] };
-      return { ...prev, events: { ...prev.events, [eventType]: { ...event, enabled: !event.enabled } } };
-    });
-  }
-
-  function handleToggleEventChannel(eventType: EventType, channel: string) {
-    setEditingEventConfig((prev) => {
-      const event = prev.events[eventType] || { enabled: true, channels: [] };
-      const channels = event.channels.includes(channel)
-        ? event.channels.filter((c) => c !== channel)
-        : [...event.channels, channel];
-      return { ...prev, events: { ...prev.events, [eventType]: { ...event, channels } } };
-    });
-  }
 
   async function handleAddNotif() {
     const schedule: RoutineSchedule = {
@@ -779,74 +744,16 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
         )}
       </div>
 
-      {/* イベント通知設定 */}
+      {/* Discord に送るイベント（#587） */}
       <div className="form-card">
-        <div className="settings-section-header" style={{ marginBottom: "var(--space-md)" }}>
-          <h3 className="settings-section-title">{tr("イベント通知")}</h3>
-          <div className="flex-row">
-            {eventConfigHasChanges && (
-              <button onClick={() => onSaveEventNotifConfig(editingEventConfig)} className="btn-primary"
-                style={{ fontSize: "var(--font-sm)" }}>
-                {tr("保存")}
-              </button>
-            )}
-            <label style={{ fontSize: "var(--font-sm)", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "var(--space-xs)" }}>
-              <input
-                type="checkbox"
-                checked={editingEventConfig.enabled}
-                onChange={() => setEditingEventConfig((prev) => ({ ...prev, enabled: !prev.enabled }))}
-              />
-              {tr("有効")}
-            </label>
+        <h3 className="settings-section-title" style={{ marginBottom: "var(--space-md)" }}>{tr("Discord に送るイベント")}</h3>
+        {!discordConfigured && (
+          <div className="status-banner status-banner--warning" style={{ marginBottom: "10px" }}>
+            <span style={{ fontSize: "var(--font-lg)" }}>⚠️</span>
+            <span style={{ fontSize: "var(--font-xs)" }}>{tr("Discord の Webhook が入っていないので、通知は届きません。")}</span>
           </div>
-        </div>
-
-        {editingEventConfig.enabled && (
-          <>
-            {!discordConfigured && (
-              <div className="status-banner status-banner--warning" style={{ marginBottom: "10px" }}>
-                {trx("<0>⚠️</0><1>Discord Webhookが未設定のため、Discord通知は送信されません。上のセクションで設定してください。</1>", undefined, [<span style={{ fontSize: "var(--font-lg)" }} />, <span style={{ fontSize: "var(--font-xs)" }} />])}
-              </div>
-            )}
-            <label style={{ fontSize: "var(--font-sm)", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "var(--space-xs)", marginBottom: "10px" }}>
-              <input
-                type="checkbox"
-                checked={editingEventConfig.os_for_own_actions}
-                onChange={() => setEditingEventConfig((prev) => ({ ...prev, os_for_own_actions: !prev.os_for_own_actions }))}
-              />
-              {tr("自分の操作でもOS通知を送信")}
-            </label>
-
-            <div className="settings-list">
-              {/* ヘッダー行 */}
-              <div className="settings-event-header">
-                {trx("<0>イベント</0><1>有効</1><2>OS</2><3>Discord</3>", undefined, [<span className="settings-event-label" />, <span className="settings-event-cell" />, <span className="settings-event-cell" />, <span className="settings-event-cell--wide" />])}
-              </div>
-              {ALL_EVENT_TYPES.map((eventType) => {
-                const event = editingEventConfig.events[eventType] || { enabled: false, channels: [] };
-                return (
-                  <div key={eventType} className="settings-event-row"
-                    style={{ opacity: event.enabled ? 1 : 0.5 }}>
-                    <span className="settings-event-label">
-                      {EVENT_TYPE_LABELS[eventType]}
-                    </span>
-                    <label className="settings-event-cell">
-                      <input type="checkbox" checked={event.enabled} onChange={() => handleToggleEventEnabled(eventType)} />
-                    </label>
-                    <label className="settings-event-cell">
-                      <input type="checkbox" checked={event.channels.includes("os")} onChange={() => handleToggleEventChannel(eventType, "os")}
-                        disabled={!event.enabled} />
-                    </label>
-                    <label className="settings-event-cell--wide">
-                      <input type="checkbox" checked={event.channels.includes("discord")} onChange={() => handleToggleEventChannel(eventType, "discord")}
-                        disabled={!event.enabled} />
-                    </label>
-                  </div>
-                );
-              })}
-            </div>
-          </>
         )}
+        <EventLevels key={`${owner}/${repo}`} config={eventNotifConfig} local={local} onSave={onSaveEventNotifConfig} />
       </div>
 
       </>}

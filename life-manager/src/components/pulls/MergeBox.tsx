@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { celebrateDone } from "../../lib/celebrate";
+import { notifyPullMerged } from "../../lib/eventNotice";
 import {
   METHOD_LABELS,
   ago,
@@ -105,6 +106,7 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
       const result = await mergePull(owner, repo, pull.number, chosen, pull.head_sha, canDeleteBranch && deleteBranch && !autoDelete ? pull.head : null);
       const also = closes.length > 0 ? tr("（{join} も閉じました）", { join: closes.map((n) => `#${n}`).join(tr("・")) }) : "";
       celebrateDone(`#${pull.number}`, button, tr("#{number} をマージしました{also}", { number: pull.number, also }));
+      notifyPullMerged(owner, repo, pull, closes);
       if (result.branch_error) setNote(tr("マージしました。{branch_error}", { branch_error: result.branch_error }));
       onChanged();
       onMerged?.(closes);

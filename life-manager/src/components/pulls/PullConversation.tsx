@@ -16,6 +16,7 @@ import {
   type PullFile,
   type ReviewEvent,
 } from "../../lib/pulls";
+import { notifyPullComment, notifyReviewed } from "../../lib/eventNotice";
 import { countOf } from "../../lib/count";
 import { tr, trx, labelText } from "../../lib/i18n";
 import { PersonName } from "../common/PersonName";
@@ -138,8 +139,13 @@ export function PullConversation(props: PullConversationProps) {
     setBusy(kind);
     setError(null);
     try {
-      if (kind === "comment") await commentPull(owner, repo, pull.number, body);
-      else await reviewPull(owner, repo, pull.number, kind, body);
+      if (kind === "comment") {
+        await commentPull(owner, repo, pull.number, body);
+        notifyPullComment(owner, repo, pull, body);
+      } else {
+        await reviewPull(owner, repo, pull.number, kind, body);
+        notifyReviewed(owner, repo, pull, kind, body);
+      }
       setBody("");
       onChanged();
     } catch (e) {

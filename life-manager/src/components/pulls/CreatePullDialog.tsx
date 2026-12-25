@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { GitHubIssue, GitHubUser } from "../../lib/types";
 import { sparkleNew } from "../../lib/celebrate";
+import { notifyPullOpened } from "../../lib/eventNotice";
 import { isEscape } from "../../lib/keys";
 import {
   closingIssues,
@@ -163,6 +164,7 @@ export function CreatePullDialog(props: CreatePullDialogProps) {
       const text = issue !== null && !closingIssues(body).includes(issue) ? `Closes #${issue}\n\n${body}` : body;
       const r = await createPull(owner, repo, { title, head, base, body: text, draft, reviewers });
       sparkleNew(button);
+      notifyPullOpened(owner, repo, r.pull, r.reviewers_error ? [] : reviewers);
       onCreated(r.pull, r.reviewers_error, issue);
     } catch (e) {
       setError(String(e));

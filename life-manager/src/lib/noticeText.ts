@@ -2,12 +2,17 @@
 // チームに送る文なので、アプリの言語に関係なく日本語で書く（#256）
 import { visibleBody } from "./bodyMarks";
 import { plainName } from "./nickname";
-import type { EventNotice, EventType, GitHubIssue, GitHubMilestone } from "./types";
+import { parseHelp } from "./help";
+import type { EventNotice, GitHubIssue, GitHubMilestone } from "./types";
 
 /** 操作 1 回の中身。text は何をしたか（コメントなら、その中身） */
 export interface NoticeWhat {
   title: string;
   text: string;
+  /** リンク先（なければ、番号のタスク） */
+  url?: string;
+  /** チャンネルの全員を呼ぶ */
+  everyone?: boolean;
 }
 
 /** 操作した人 */
@@ -16,7 +21,7 @@ export interface NoticeWho {
   avatar: string;
 }
 
-const ICON: Record<EventType, string> = {
+const ICON: Record<string, string> = {
   issue_created: "📝",
   routine_created: "📋",
   issue_closed: "✅",
@@ -26,14 +31,24 @@ const ICON: Record<EventType, string> = {
   todo_toggled: "☑",
   issue_promoted: "⬆",
   issue_updated: "✏",
+  help_asked: "🆘",
+  help_done: "✅",
+  pull_opened: "🔃",
+  pull_merged: "🟣",
+  review_requested: "👀",
+  review_approved: "👍",
+  review_done: "📝",
+  line_comment: "💬",
+  release_published: "🏷",
+  milestone_cleared: "🏁",
 };
 
-/** 操作と一緒に Rust へ渡す通知。message は OS の通知に出す 1 行（「{issue}」は送れた後の番号になる） */
-export function buildNotice(event: EventType, what: NoticeWhat, who: NoticeWho, channels: string[]): EventNotice {
+/** 操作と一緒に Rust へ渡す通知。message は、カードを読めない前のバージョンが送る 1 行（「{issue}」は送れた後の番号になる） */
+export function buildNotice(event: string, what: NoticeWhat, who: NoticeWho): EventNotice {
   const line = what.text.split("\n").find((l) => l.trim()) ?? "";
   return {
     message: `${ICON[event]} {issue} ${what.title}${line ? `: ${[...line].slice(0, 80).join("")}` : ""}`,
-    channels,
+    channels: ["discord"],
     card: {
       event,
       icon: ICON[event],
@@ -42,8 +57,8 @@ export function buildNotice(event: EventType, what: NoticeWhat, who: NoticeWho, 
       who: who.login ? plainName(who.login) : "",
       login: who.login,
       avatar: who.avatar,
-      url: "",
-      everyone: false,
+      url: what.url ?? "",
+      everyone: what.everyone ?? false,
     },
   };
 }
@@ -82,12 +97,19 @@ export function todoText(body: string): string {
   return total ? `Todo ${(body.match(/- \[[xX]\]/g) ?? []).length} / ${total}` : "";
 }
 
-const names = (logins: string[]) => logins.map(plainName).join("、");
+/** 名前を並べる（日本語のまま） */
+export const nameList = (logins: string[]) => logins.map(plainName).join("、");
+
+/** 🆘 の中身（困っていることと、一緒に送ったブランチや失敗した git） */
+export function helpText(body: string): string {
+  const { to, message, items } = parseHelp(body);
+  return [to.length ? `${nameList(to)} に助けを求めています` : "", excerpt(message), ...items.map((i) => `- ${i}`)].filter(Boolean).join("\n");
+}
 
 /** 作った時の文（担当を付けて作ったら、担当も出す） */
 export function createdText(text: string, assignees: string[] | null | undefined, me: string): string {
   const others = (assignees ?? []).filter((login) => login.toLowerCase() !== me.toLowerCase());
-  return others.length ? `${text}\n担当: ${names(others)}` : text;
+  return others.length ? `${text}\n担当: ${nameList(others)}` : text;
 }
 
 /** タスクの編集で変わった所。変わった所がなければ "" */
@@ -102,7 +124,7 @@ export function updatedText(
   if (updates.assignees) {
     const was = (before.assignees ?? []).map((a) => a.login);
     if ([...was].sort().join() !== [...updates.assignees].sort().join()) {
-      lines.push(updates.assignees.length ? `担当: ${names(updates.assignees)}` : "担当を外しました");
+      lines.push(updates.assignees.length ? `担当: ${nameList(updates.assignees)}` : "担当を外しました");
     }
   }
   if (updates.milestone !== undefined && (updates.milestone || null) !== (before.milestone?.number ?? null)) {

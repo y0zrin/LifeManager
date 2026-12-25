@@ -10,15 +10,15 @@ const me = { login: "tanaka-ken", avatar: "https://avatars.githubusercontent.com
 describe("Discord に送る通知の中身（#586）", () => {
   it("操作した人の名前とアイコン、タスクの題、したことが入る", () => {
     setNicknames({ "tanaka-ken": "けん" });
-    const n = buildNotice("issue_closed", { title: "敵の AI", text: "完了しました" }, me, ["discord"]);
+    const n = buildNotice("issue_closed", { title: "敵の AI", text: "完了しました" }, me);
     expect(n.message).toBe("✅ {issue} 敵の AI: 完了しました");
     expect(n.card).toEqual({ event: "issue_closed", icon: "✅", title: "敵の AI", text: "完了しました", who: "けん", login: "tanaka-ken", avatar: me.avatar, url: "", everyone: false });
   });
 
   it("まぎらわしい名前には、画面の言語に関係なく日本語の形でユーザー名を付ける", () => {
     setNicknames({ "tanaka-ken": "けん", "sato-ken": "けん" });
-    expect(buildNotice("issue_closed", { title: "", text: "" }, me, []).card.who).toBe("けん（tanaka-ken）");
-    expect(buildNotice("issue_closed", { title: "", text: "" }, { login: "", avatar: "" }, []).card.who).toBe("");
+    expect(buildNotice("issue_closed", { title: "", text: "" }, me).card.who).toBe("けん（tanaka-ken）");
+    expect(buildNotice("issue_closed", { title: "", text: "" }, { login: "", avatar: "" }).card.who).toBe("");
   });
 
   it("コメントは、見えない印を除いて、画像とチェックを読める形にする", () => {

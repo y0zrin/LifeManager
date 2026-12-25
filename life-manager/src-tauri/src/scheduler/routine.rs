@@ -54,6 +54,17 @@ pub struct EventEntry {
     pub channels: Vec<String>,
 }
 
+/// Discord に送るか・全員を呼ぶか（画面の lib/noticeLevels.ts の levelOf と同じ読み方。設定がなければ送る）
+fn discord_level(config: Option<&EventNotificationConfig>, event: &str) -> (bool, bool) {
+    let Some(config) = config else { return (true, false) };
+    if !config.enabled {
+        return (false, false);
+    }
+    let Some(entry) = config.events.get(event) else { return (true, false) };
+    let on = |name: &str| entry.enabled && entry.channels.iter().any(|c| c == name);
+    return (on("discord"), on("discord") && on("everyone"));
+}
+
 fn default_true() -> bool {
     true
 }
@@ -438,29 +449,13 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
                     .unwrap_or_default();
 
                 // Discord はイベント設定に従う
-                let send_discord = if let Some(nc) = &cached_notif_config {
-                    if let Some(ec) = &nc.event_notifications {
-                        if ec.enabled {
-                            if let Some(entry) = ec.events.get("routine_created") {
-                                entry.enabled && entry.channels.contains(&"discord".to_string())
-                            } else {
-                                true // routine_created 未設定ならデフォルト送信
-                            }
-                        } else {
-                            false // イベント通知が無効
-                        }
-                    } else {
-                        true // event_notifications 未設定ならデフォルト
-                    }
-                } else {
-                    true // config未読み込みならデフォルト
-                };
+                let (send_discord, everyone) = discord_level(cached_notif_config.as_ref().and_then(|c| c.event_notifications.as_ref()), "routine_created");
                 let message = format!("📋 ルーチンIssue作成: {}", title);
                 // Discord への通知は、GitHub に作れたあとに出す（つながらないときは、つながって作れたとき）
                 let notice = send_discord.then(|| Notice {
                     message: message.clone(),
                     channels: vec!["discord".to_string()],
-                    card: Some(NoticeCard { event: "routine_created".into(), icon: "📋".into(), title: title.clone(), text: "ルーチンで作成しました".into(), ..NoticeCard::default() }),
+                    card: Some(NoticeCard { event: "routine_created".into(), icon: "📋".into(), title: title.clone(), text: "ルーチンで作成しました".into(), everyone, ..NoticeCard::default() }),
                 });
 
                 // つながらないときは送信待ちに並べる（仮の番号で一覧に出る）
@@ -711,6 +706,19 @@ async fn build_notification_message(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_event_level_is_read_like_the_screen() {
+        assert_eq!(discord_level(None, "routine_created"), (true, false));
+        let read = |json: serde_json::Value| discord_level(Some(&serde_json::from_value(json).unwrap()), "routine_created");
+        let entry = |enabled: bool, channels: &[&str]| serde_json::json!({ "events": { "routine_created": { "enabled": enabled, "channels": channels } } });
+        assert_eq!(read(serde_json::json!({})), (true, false));
+        assert_eq!(read(serde_json::json!({ "enabled": false })), (false, false));
+        assert_eq!(read(entry(true, &["os", "discord"])), (true, false));
+        assert_eq!(read(entry(true, &["discord", "everyone"])), (true, true));
+        assert_eq!(read(entry(false, &["discord", "everyone"])), (false, false));
+        assert_eq!(read(entry(true, &["os"])), (false, false));
+    }
 
     #[test]
     fn due_follows_the_screen_rule() {

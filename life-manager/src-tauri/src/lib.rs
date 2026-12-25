@@ -1661,6 +1661,12 @@ async fn test_discord_webhook(webhook_url: String) -> Result<String, String> {
     return Ok("Discord にテスト通知を送りました".to_string());
 }
 
+/// タスクの書き込みと一緒に送れない操作（プルリク・レビュー・リリース）の通知を送る（#587）
+#[tauri::command]
+fn send_event_notice(app: Host, owner: String, repo: String, notice: offline::store::Notice, number: i64) {
+    offline::spawn_notice(&app, &owner, &repo, Some(notice), number);
+}
+
 /// 送れなかった理由と、送れなかった通知の数（{ kind, message, unsent }。失敗がなければ kind は null）
 #[tauri::command]
 fn discord_state(owner: String, repo: String) -> String {
@@ -1859,6 +1865,7 @@ pub fn run() {
             set_discord_webhook,
             load_discord_webhook,
             test_discord_webhook,
+            send_event_notice,
             discord_state,
             discord_resend,
             send_daily_report,

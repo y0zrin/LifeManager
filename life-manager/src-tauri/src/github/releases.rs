@@ -369,8 +369,10 @@ fn compact_event(e: &Value) -> Value {
             // マージは、前は action: closed と merged、今は action: merged で来る
             out["merged"] = json!(pr["merged"].as_bool().unwrap_or(false) || !pr["merged_at"].is_null() || p["action"] == "merged");
             out["review_state"] = p["review"]["state"].clone();
-            out["body"] = comment_body(&p["comment"]["body"], 120);
-            out["mentions"] = json!(mentions_of(p["comment"]["body"].as_str().unwrap_or("")));
+            // 行のコメントは comment、レビューは review に本文が入る
+            let text = if kind == "PullRequestReviewEvent" { &p["review"]["body"] } else { &p["comment"]["body"] };
+            out["body"] = comment_body(text, 120);
+            out["mentions"] = json!(mentions_of(text.as_str().unwrap_or("")));
         }
         "IssuesEvent" | "IssueCommentEvent" => {
             let i = &p["issue"];
@@ -648,6 +650,18 @@ mod tests {
         assert_eq!(events[0]["pull"], json!(true));
         assert_eq!(events[0]["mentions"], json!(["b"]));
         assert_eq!(events[1]["id"], json!("c11"));
+    }
+
+    // レビューは、本文が review に入る（行のコメントは comment）。コメントだけのレビューも「すること」に出すため（#564）
+    #[test]
+    fn reads_the_text_of_a_review() {
+        let e = json!({ "id": "5", "type": "PullRequestReviewEvent", "actor": { "login": "a" }, "created_at": "2026-12-25T00:00:00Z",
+            "payload": { "action": "created", "review": { "state": "commented", "body": "@me 全体は" }, "pull_request": { "number": 3 } } });
+        let out = compact_event(&e);
+        assert_eq!((&out["body"], &out["mentions"], &out["review_state"]), (&json!("@me 全体は"), &json!(["me"]), &json!("commented")));
+        let line = json!({ "id": "6", "type": "PullRequestReviewCommentEvent", "actor": { "login": "a" }, "created_at": "2026-12-25T00:00:00Z",
+            "payload": { "action": "created", "comment": { "body": "この行" }, "pull_request": { "number": 3 } } });
+        assert_eq!(compact_event(&line)["body"], "この行");
     }
 
     #[test]

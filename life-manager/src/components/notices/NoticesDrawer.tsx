@@ -1,3 +1,4 @@
+import { nickMentions } from "../../lib/nickname";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { NOTICE_COLORS, NOTICE_LABELS, dayHead, hhmm, noticeGroups, type Notice } from "../../lib/notices";
 import { parseHelp } from "../../lib/help";
@@ -123,11 +124,11 @@ export function NoticesDrawer({ notices, local = false, onOpen, onClose }: Notic
                           <div className="nt-item-kind">{NOTICE_LABELS[n.kind]}</div>
                           {help ? (
                             <>
-                              {help.message && <div className="nt-item-msg">{help.message}</div>}
+                              {help.message && <div className="nt-item-msg">{nickMentions(help.message)}</div>}
                               <HelpContextBox items={help.items} log={help.log} title={tr("いっしょに送られたもの")} />
                             </>
                           ) : n.detail ? (
-                            <div className="nt-item-msg">{n.detail}</div>
+                            <div className="nt-item-msg">{nickMentions(n.detail)}</div>
                           ) : (
                             n.body && <div className="nt-item-note">{n.body}</div>
                           )}

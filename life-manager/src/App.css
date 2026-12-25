@@ -5985,6 +5985,50 @@ button:hover {
   border-color: var(--accent-blue);
 }
 
+/* @ の候補（コメントの欄のすぐ下） */
+.mention-list {
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  max-width: 100%;
+  max-height: 208px;
+  margin-bottom: 8px;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-popover);
+}
+
+.mention-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  font-size: var(--font-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mention-item.on {
+  background: var(--accent-blue-bg);
+  box-shadow: inset 3px 0 var(--accent-blue);
+}
+
+.mention-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* --- Forms --- */
 
 .form-card {
@@ -10051,6 +10095,68 @@ html.stage-still .desk-buncho::after {
   color: var(--accent-red);
 }
 
+/* 自分の行: ニックネームの入力欄（#267） */
+.team-me {
+  flex-wrap: wrap;
+}
+
+form.team-me .team-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.team-nick {
+  width: 160px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.team-nick:focus {
+  border-color: var(--accent-blue);
+  outline: none;
+}
+
+.team-nick-note {
+  flex-basis: 100%;
+  padding-left: 28px;
+}
+
+/* ニックネームの横に小さく出す、GitHub のユーザー名 */
+.person-login {
+  margin-left: 6px;
+  color: var(--text-muted);
+  font-size: var(--font-xs);
+  font-weight: 400;
+}
+
+.team-nick + .person-login {
+  margin-left: 0;
+}
+
+.nick-add {
+  min-height: 0;
+  padding: 1px 10px;
+  border: 1px dashed var(--accent-blue);
+  border-radius: 999px;
+  background: none;
+  color: var(--accent-blue);
+  font: inherit;
+  font-size: var(--font-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nick-add:hover {
+  background: var(--accent-blue-bg);
+}
+
 .team-role {
   padding: 0 8px;
   border-radius: 10px;
@@ -10814,6 +10920,51 @@ html.stage-still .desk-buncho::after {
   color: var(--accent-blue);
   font-size: var(--font-sm);
   font-weight: 600;
+}
+
+.timeline-comment-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+/* コメントの操作（返事・編集） */
+.comment-act {
+  min-height: 0;
+  padding: 1px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+  cursor: pointer;
+}
+
+.comment-act:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.pr-bubble-head .comment-acts {
+  float: right;
+}
+
+.comment-edit-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.comment-edit-error {
+  margin: 6px 0 0;
+  color: var(--accent-red);
+  font-size: var(--font-sm);
+  overflow-wrap: anywhere;
+}
+
+.pr-bubble .comment-edit {
+  padding: 8px 12px;
 }
 
 .timeline-comment-body {

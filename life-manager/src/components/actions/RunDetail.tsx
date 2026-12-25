@@ -18,6 +18,7 @@ import {
 import { ago } from "../../lib/pulls";
 import { LogView } from "./LogView";
 import { tr, trx } from "../../lib/i18n";
+import { nick } from "../../lib/nickname";
 
 interface RunDetailProps {
   owner: string;
@@ -246,7 +247,7 @@ export function RunDetail(props: RunDetailProps) {
       {!canRun && runNote && (failed || run.status === "completed") && <p className="muted">↻ {runNote}</p>}
       <div className="ac-meta">
         {trx("<0>{branch}</0> への{event}（<1>{sha}</1> {message}）で動きました。", { branch: run.branch, event: eventLabel(run.event), sha: run.sha.slice(0, 7), message: run.commit_message || run.title }, [<code className="pr-branch" />, <code />])}
-        {run.actor?.login ?? ""}
+        {nick(run.actor?.login ?? "")}
         {run.started_at && tr("・{duration}", { duration: duration(run.started_at, run.status === "completed" ? run.updated_at : null) })}
         {tr("・{ago}", { ago: ago(run.created_at) })}
         {run.run_attempt > 1 &&
@@ -271,7 +272,7 @@ export function RunDetail(props: RunDetailProps) {
             ago: ago(failures[failures.length - 1].created_at),
             sha: failures[failures.length - 1].sha.slice(0, 7),
             message: failures[failures.length - 1].commit_message,
-            login: failures[failures.length - 1].actor?.login ?? "",
+            login: nick(failures[failures.length - 1].actor?.login ?? ""),
           }, [<b />, <code />])}
         </div>
       )}

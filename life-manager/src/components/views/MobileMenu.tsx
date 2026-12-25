@@ -3,7 +3,7 @@
 // 下のドックの「メニュー」で開き、ほかの画面で戻るボタンを押すとここへ戻る
 import type { ReactNode } from "react";
 import type { ViewType } from "../../lib/types";
-import type { Todo } from "../../lib/activity";
+import { plainParts, type Todo } from "../../lib/activity";
 import { tr } from "../../lib/i18n";
 
 export interface MenuTile {
@@ -29,7 +29,7 @@ interface MobileMenuProps {
 
 /** メニューの「あなたがすること」: 数と、はじめの 2 つ。押すとヒストリーを開く（全部はそこに） */
 export function MenuTodos({ todos, ready, onOpen }: { todos: Todo[]; ready: boolean; onOpen: () => void }) {
-  const text = (t: Todo) => t.parts.map((p) => (typeof p === "string" ? p : p.kind === "actor" ? p.name : `#${p.number}${p.title ? ` ${p.title}` : ""}`)).join("");
+  const text = (t: Todo) => plainParts(t.parts);
   return (
     <button type="button" className="mm-todo" onClick={onOpen}>
       <span className="mm-todo-head">

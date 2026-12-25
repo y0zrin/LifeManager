@@ -3266,6 +3266,37 @@ html.phone .ph-doing {
   padding: 0 14px 8px 52px;
 }
 
+/* ニックネーム（設定 → 接続「メンバー」の自分の行と、「＋ ニックネーム」） */
+html.phone .team-row.team-me {
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+html.phone .person-login {
+  font-size: 14px;
+}
+
+html.phone .nick-add {
+  flex: none;
+  padding: 4px 12px;
+  font-size: 14px;
+}
+
+html.phone button.nick-add {
+  min-height: 36px;
+}
+
+html.phone .m-form .team-nick-note {
+  padding: 0 2px;
+  font-size: 14px;
+}
+
 /* ルーチンの追加と編集 */
 html.phone .ph-weekdays {
   display: grid;
@@ -3323,6 +3354,12 @@ html.phone .settings-pane-body :is(.btn-sm, .btn-primary, .select-sm, .link-butt
   min-width: 44px;
   min-height: 44px;
   font-size: 15px;
+}
+
+/* 持ち主でない人のラベルは押せないので、押しやすい高さにしない（#270） */
+html.phone .settings-pane-body span.ls-chip {
+  min-width: 0;
+  min-height: 0;
 }
 
 html.phone .settings-pane-body :is(.input-full, .textarea-full, .select-sm) {
@@ -3663,4 +3700,68 @@ html.phone .setup-view .input-full {
 
 html.phone .setup-view .gh-login-button {
   min-height: 48px;
+}
+
+/* @ の候補: 欄の下に横に並べる（キーボードを出したまま押せるように、縦に伸ばさない） */
+html.phone .mention-list {
+  flex-direction: row;
+  width: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto hidden;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  scrollbar-width: none;
+  gap: 8px;
+}
+
+html.phone .mention-item {
+  min-height: 44px;
+  max-width: 70%;
+  padding: 4px 14px 4px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 24px;
+  background: var(--row-bg);
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+html.phone .mention-item.on {
+  border-color: var(--accent-blue);
+  background: var(--accent-blue-bg);
+  box-shadow: none;
+}
+
+html.phone .mention-item .avatar-md {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+html.phone .mention-item .person-login {
+  display: block;
+  margin-left: 0;
+  font-size: 12px;
+}
+
+/* コメントの「⋯」: 押せる所は 44px、行の高さは変えない */
+html.phone .comment-more {
+  order: 1;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  margin: -13px -12px -13px 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 20px;
+  line-height: 1;
+}
+
+html.phone .pr-bubble-head .comment-more {
+  float: right;
 }

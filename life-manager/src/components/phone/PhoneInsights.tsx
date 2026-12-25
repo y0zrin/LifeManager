@@ -10,6 +10,7 @@ import { MobileSheet } from "../common/MobileSheet";
 import { useEstimateUnit } from "../common/EstimateChip";
 import { PhoneBar, PhoneBtn, PhoneRow, PhoneSeg } from "./PhoneBar";
 import { PhoneNums, PhoneStates } from "./PhoneStats";
+import { nick } from "../../lib/nickname";
 
 export type InsightsFilters = { milestone: string; assignee: string; domain: string };
 
@@ -84,7 +85,7 @@ export function PhoneInsights({ scope, stateOrder, milestones, collaborators, do
             <div className="ph-panel">
               <h3 className="ph-title">{tr("担当ごと")}<span className="ph-title-n">{by}</span></h3>
               {people.map((p) => (
-                <PhoneMeter key={p.login ?? ""} name={p.login ?? tr("担当なし")} none={p.login === null} value={amount(p)} max={most}
+                <PhoneMeter key={p.login ?? ""} name={p.login === null ? tr("担当なし") : nick(p.login)} none={p.login === null} value={amount(p)} max={most}
                   text={mode === "count" ? tr("{count} 件", { count: p.count }) : formatEstimate(p.estimate.total, p.estimate.unit)} />
               ))}
             </div>
@@ -133,7 +134,7 @@ export function PhoneInsights({ scope, stateOrder, milestones, collaborators, do
         }>
         <div className="task-filter-grid">
           {chips(tr("マイルストーン"), filters.milestone, [["all", tr("すべて")], ...milestones.map((m): [string, string] => [String(m.number), m.title]), ["none", tr("マイルストーンなし")]], (milestone) => onChange({ milestone }))}
-          {chips(tr("担当"), filters.assignee, [["all", tr("全員")], ...collaborators.map((c): [string, string] => [c.login, c.login]), ["none", tr("担当なし")]], (assignee) => onChange({ assignee }))}
+          {chips(tr("担当"), filters.assignee, [["all", tr("全員")], ...collaborators.map((c): [string, string] => [c.login, nick(c.login)]), ["none", tr("担当なし")]], (assignee) => onChange({ assignee }))}
           {domains.length > 0 && chips(tr("セクション"), filters.domain, [["all", tr("すべて")], ...domains.map((d): [string, string] => [d, sectionOf(d)])], (domain) => onChange({ domain }))}
         </div>
       </MobileSheet>

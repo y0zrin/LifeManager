@@ -24,6 +24,7 @@ import { usePhone } from "../../hooks/usePhone";
 import { MobileSheet, SheetOption } from "../common/MobileSheet";
 import { PhoneBar, PhoneBtn, PhoneRow } from "../phone/PhoneBar";
 import { PhoneCard } from "../phone/PhoneCard";
+import { initialOf, nickFull } from "../../lib/nickname";
 
 interface MilestoneViewProps {
   milestones: GitHubMilestone[];
@@ -80,7 +81,7 @@ function kickerOf(stage: Stage, quest: boolean): string {
 }
 
 function Face({ login, url }: { login: string; url: string }) {
-  return url ? <img className="ms-face" src={url} alt="" title={login} /> : <span className="ms-face" title={login}>{login.slice(0, 1).toUpperCase()}</span>;
+  return url ? <img className="ms-face" src={url} alt="" title={nickFull(login)} /> : <span className="ms-face" title={nickFull(login)}>{initialOf(login)}</span>;
 }
 
 /** 入力中・重ねて出している画面があるときは、← → を画面の移動に使わない */

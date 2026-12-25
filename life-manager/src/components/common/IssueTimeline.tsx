@@ -5,6 +5,10 @@ import { issueRef } from "../../lib/issueRef";
 import { isSameRepo } from "../../lib/subIssues";
 import { LabelBadge } from "./LabelBadge";
 import { PendingChip } from "./PendingChip";
+import { CommentActions } from "./CommentActions";
+import { CommentEditor, type CommentEdit } from "./CommentEditor";
+import { canEditComment } from "../../lib/comments";
+import { usePhone } from "../../hooks/usePhone";
 import { IssueIndexContext } from "./SubIssueMarks";
 import { closeReasonText } from "./CloseMenu";
 import { isHelp, isHelpDone, parseHelp } from "../../lib/help";
@@ -13,6 +17,8 @@ import { shortWhen } from "../../lib/history";
 import { HelpContextBox } from "../notices/HelpParts";
 import { FailedChip, SendingChip } from "./Sending";
 import { tr, trx } from "../../lib/i18n";
+import { PersonName } from "./PersonName";
+import { nick, nickFull, nickMentions } from "../../lib/nickname";
 
 interface IssueTimelineProps {
   issue: GitHubIssue;
@@ -30,8 +36,14 @@ interface IssueTimelineProps {
   onOrderChange: (order: HistoryOrder) => void;
   /** コメントを書く欄。新しい順なら一覧の上、古い順なら一覧の下に出す */
   composer?: ReactNode;
-  /** 🆘 のコメントの「返事を書く」「解決した」 */
-  onReplyHelp?: (c: GitHubComment) => void;
+  me: string;
+  /** コメントへの「返事」 */
+  onReply?: (c: GitHubComment) => void;
+  /** 自分のコメントの編集（#567） */
+  edit?: CommentEdit;
+  /** 編集の欄の @ の候補で、先に並べる人 */
+  talking?: string[];
+  /** 🆘 のコメントの「解決した」 */
   onResolveHelp?: (c: GitHubComment) => Promise<void>;
   /** 送れなかったコメントの「もう一度」「書く欄に戻す」 */
   onRetryComment?: (c: GitHubComment) => void;
@@ -119,8 +131,9 @@ function buildItems(issue: GitHubIssue, comments: GitHubComment[], events: Timel
 }
 
 /** 詳細の「💬 コメントと変更の履歴」。コメントのあいだに、ラベル・担当・閉じた・ほかの Issue やコミットから触れられた などを時間の順に出す */
-export function IssueTimeline({ issue, comments, loadingComments, listTimeline, onOpenIssue, onOpenRef, onShowCommit, order, onOrderChange, composer, onReplyHelp, onResolveHelp, onRetryComment, onRestoreComment, only }: IssueTimelineProps) {
+export function IssueTimeline({ issue, comments, loadingComments, listTimeline, onOpenIssue, onOpenRef, onShowCommit, order, onOrderChange, composer, me, onReply, edit, talking, onResolveHelp, onRetryComment, onRestoreComment, only }: IssueTimelineProps) {
   const index = useContext(IssueIndexContext);
+  const phone = usePhone();
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   // つながらないときに出した、前に読んだ変更の履歴の読んだ時刻（#274）
   const [cachedAt, setCachedAt] = useState<string | null>(null);
@@ -174,12 +187,12 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
   );
 
   function describe(e: TimelineEvent): { icon: string; text: ReactNode } | null {
-    const who = <b>{e.actor?.login ?? tr("だれか")}</b>;
+    const who = <b>{e.actor ? nick(e.actor.login) : tr("だれか")}</b>;
     switch (e.event) {
       case "assigned":
-        return { icon: "👤", text: e.assignee?.login === e.actor?.login ? <>{trx("{who} が担当になりました", { who })}</> : <>{trx("{who} が <0>{login}</0> を担当にしました", { who, login: e.assignee?.login }, [<b />])}</> };
+        return { icon: "👤", text: e.assignee?.login === e.actor?.login ? <>{trx("{who} が担当になりました", { who })}</> : <>{trx("{who} が <0>{login}</0> を担当にしました", { who, login: nick(e.assignee?.login ?? "") }, [<b />])}</> };
       case "unassigned":
-        return { icon: "👤", text: <>{trx("{who} が <0>{login}</0> を担当から外しました", { who, login: e.assignee?.login }, [<b />])}</> };
+        return { icon: "👤", text: <>{trx("{who} が <0>{login}</0> を担当から外しました", { who, login: nick(e.assignee?.login ?? "") }, [<b />])}</> };
       case "milestoned":
         return { icon: "🎯", text: <>{trx("{who} がマイルストーン <0>{title}</0> に入れました", { who, title: e.milestone?.title }, [<b />])}</> };
       case "demilestoned":
@@ -245,27 +258,37 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
               const help = isHelp(c.body) ? parseHelp(c.body) : null;
               const solved = !!help && lastDone > c.created_at;
               const done = isHelpDone(c.body);
+              // GitHub にあるコメント（返事を書ける。編集が送信待ちのものも）
+              const sent = !c._sending && !c._failed && !(c._pending && c.id < 0);
+              const editing = edit?.draft?.id === c.id;
+              const asking = !!help && !solved && sent && !!(onReply || onResolveHelp);
               return (
                 <li key={`c${c.id}`} className={`timeline-comment${help ? " help" : ""}${done ? " help-done" : ""}${c._sending ? " sending" : ""}${c._failed ? " failed" : ""}`}>
                   <div className="timeline-comment-head">
                     <span className="timeline-comment-who">
-                      {c.user?.login ?? "unknown"}
+                      {c.user ? <PersonName login={c.user.login} /> : "unknown"}
                       {help && <span className="help-badge">{tr("🆘 助けて")}</span>}
                       {solved && <span className="help-solved">{tr("✅ 解決")}</span>}
                       {c._pending && <PendingChip />}
                     </span>
-                    {c._sending ? <SendingChip /> : c._failed ? <FailedChip /> : <span className="timeline-when">{when(c.created_at)}</span>}
+                    <span className="timeline-comment-side">
+                      {/* 解決していない 🆘 は、下に大きいボタンがある */}
+                      {sent && !asking && c.user && <CommentActions login={c.user.login} me={me} onReply={onReply && (() => onReply(c))}
+                        onEdit={edit && !editing && canEditComment(c, me) ? () => edit.start(c.id, c.body) : undefined} />}
+                      {c._sending ? <SendingChip /> : c._failed ? <FailedChip /> : <span className="timeline-when">{when(c.created_at)}</span>}
+                    </span>
                   </div>
-                  {help ? (
+                  {editing && <CommentEditor edit={edit!} first={talking} />}
+                  {editing && !phone ? null : help ? (
                     <div className="timeline-comment-body help-body">
                       {help.to.length > 0 && (
                         <div className="help-to">
                           {help.to.map((l) => (
-                            <span key={l} className="help-mention">@{l}</span>
+                            <span key={l} className="help-mention" title={nickFull(l)}>@{nick(l)}</span>
                           ))}
                         </div>
                       )}
-                      {help.message && <div className="help-msg">{help.message}</div>}
+                      {help.message && <div className="help-msg">{nickMentions(help.message)}</div>}
                       <HelpContextBox items={help.items} log={help.log} />
                     </div>
                   ) : (
@@ -286,10 +309,10 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
                       )}
                     </div>
                   )}
-                  {help && !solved && !c._pending && !c._sending && !c._failed && (onReplyHelp || onResolveHelp) && (
+                  {asking && (
                     <div className="help-actions">
-                      {onReplyHelp && (
-                        <button type="button" className="btn-sm" onClick={() => onReplyHelp(c)}>
+                      {onReply && (
+                        <button type="button" className="btn-sm" onClick={() => onReply(c)}>
                           {tr("💬 返事を書く")}
                         </button>
                       )}
@@ -315,12 +338,12 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
             if (item.kind === "created") {
               return (
                 <li key="created" className="timeline-event">
-                  📝 {trx("{who} が作りました<0>{when}</0>", { who: item.actor ? <b>{item.actor}</b> : tr("だれか"), when: when(item.at) }, [<span className="timeline-when" />])}
+                  📝 {trx("{who} が作りました<0>{when}</0>", { who: item.actor ? <b>{nick(item.actor)}</b> : tr("だれか"), when: when(item.at) }, [<span className="timeline-when" />])}
                 </li>
               );
             }
             if (item.kind === "labels") {
-              const who = item.actor || tr("だれか");
+              const who = item.actor ? nick(item.actor) : tr("だれか");
               const removed = <>{item.removed.map((e) => <LabelBadge key={`r${e.label?.name}`} name={e.label?.name ?? ""} color={e.label?.color ?? "cccccc"} />)}</>;
               const added = <>{item.added.map((e) => <LabelBadge key={`a${e.label?.name}`} name={e.label?.name ?? ""} color={e.label?.color ?? "cccccc"} />)}</>;
               return (

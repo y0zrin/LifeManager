@@ -5,6 +5,7 @@ import { TEAM_PARTS, crossedStep, fillMissing, fmt, loadTeamSeen, roadOf, saveTe
 import { tr, trx } from "../../lib/i18n";
 import { plainText } from "../../lib/splitNote";
 import { isMobile } from "../../lib/platform";
+import { nick } from "../../lib/nickname";
 
 interface TeamWorkProps {
   owner: string;
@@ -106,7 +107,7 @@ export function TeamWork({ owner, repo, team, motion, compact = false, parts = f
   const delta = seen ? total - seen.total : 0;
   const faces = team.slice(0, 5);
   const facesNode = faces.length > 0 && (
-    <span className="tw-faces" title={team.map((u) => u.login).join(tr("・"))}>
+    <span className="tw-faces" title={team.map((u) => nick(u.login)).join(tr("・"))}>
       {faces.map((u) => (
         <Avatar key={u.login} login={u.login} url={u.avatar_url} className="avatar-sm" />
       ))}

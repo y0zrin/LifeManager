@@ -4,6 +4,9 @@ import {
   type InviteOutcome, type RepoInvitation, type TeamOverview,
 } from "../../lib/team";
 import { InvitesForMe } from "./InvitesForMe";
+import { MyNickname } from "./MyNickname";
+import { nickFull } from "../../lib/nickname";
+import { PersonName } from "./PersonName";
 import { tr, trx } from "../../lib/i18n";
 import { slotText, withoutSlot } from "../../lib/splitNote";
 import { copyText } from "../../lib/clipboard";
@@ -19,6 +22,10 @@ interface TeamPaneProps {
   login: string;
   /** 見れば分かる説明を出さず、title にする（PC の設定の画面。#318）。はじめは今のまま */
   lean?: boolean;
+  /** 自分のニックネームを登録する */
+  onSaveNickname: (name: string) => Promise<void>;
+  /** 自分の行の入力欄を、開いてすぐ使えるようにする */
+  editNickname?: boolean;
 }
 
 type Result = { name: string; outcome: InviteOutcome };
@@ -46,7 +53,7 @@ function resultText({ name, outcome }: Result): { mark: string; tone: string; te
  * 設定 → 接続。自分宛ての招待（参加する）、今のリポジトリへの招待（管理者だけ。名前をまとめて貼って送る）、
  * 送った招待（取り消す・送り直す）、メンバーの一覧（管理者は、その行で確かめてから外せる）
  */
-export function TeamPane({ owner, repo, login, lean = false }: TeamPaneProps) {
+export function TeamPane({ owner, repo, login, lean = false, onSaveNickname, editNickname = false }: TeamPaneProps) {
   const [overview, setOverview] = useState<TeamOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -313,14 +320,15 @@ export function TeamPane({ owner, repo, login, lean = false }: TeamPaneProps) {
                 {overview.members.map((m) => {
                   // 外せるのは管理者だけ。持ち主と自分は外さない
                   const canRemove = overview.admin && m.login.toLowerCase() !== login.toLowerCase() && m.login.toLowerCase() !== owner.toLowerCase();
+                  const face = m.avatar_url && <img src={m.avatar_url} alt="" />;
+                  const role = m.role_name && <span className="team-role">{ROLE_LABELS[m.role_name] ?? m.role_name}</span>;
+                  if (m.login.toLowerCase() === login.toLowerCase())
+                    return <MyNickname key={m.login} login={m.login} isPublic={!overview.private} start={editNickname} onSave={onSaveNickname} face={face} role={role} />;
                   return (
                     <div key={m.login} className="team-row">
-                      {m.avatar_url && <img src={m.avatar_url} alt="" />}
-                      <span className="team-row-main">
-                        {m.login}
-                        {m.login === login && <small>{tr("（あなた）")}</small>}
-                      </span>
-                      {m.role_name && <span className="team-role">{ROLE_LABELS[m.role_name] ?? m.role_name}</span>}
+                      {face}
+                      <span className="team-row-main"><PersonName login={m.login} /></span>
+                      {role}
                       {canRemove && removing !== m.login && (
                         <button type="button" className="btn-sm team-remove" disabled={removeBusy}
                           onClick={() => { setRemoving(m.login); setRemoved(null); setRemoveError(null); }}
@@ -330,7 +338,7 @@ export function TeamPane({ owner, repo, login, lean = false }: TeamPaneProps) {
                       )}
                       {removing === m.login && (
                         <div className="team-confirm">
-                          {trx("<0>{login} を {owner}/{repo} から外しますか？</0><1>このリポジトリを使えなくなります（非公開なら見ることもできません）。もう一度招待すれば戻せます。</1>", { login: m.login, owner, repo }, [<b />, <span className="team-note" />])}
+                          {trx("<0>{login} を {owner}/{repo} から外しますか？</0><1>このリポジトリを使えなくなります（非公開なら見ることもできません）。もう一度招待すれば戻せます。</1>", { login: nickFull(m.login), owner, repo }, [<b />, <span className="team-note" />])}
                           <span className="team-confirm-actions">
                             <button type="button" className="btn-danger" disabled={removeBusy} onClick={() => remove(m.login)}>
                               {removeBusy ? tr("外しています…") : tr("外す")}
@@ -345,8 +353,8 @@ export function TeamPane({ owner, repo, login, lean = false }: TeamPaneProps) {
                 {removed && (
                   <p className={`team-removed ${removed.still ? "team-result--warn" : "team-result--ok"}`}>
                     {removed.still
-                      ? tr("― {login} を外しましたが、組織のメンバーとしてまだ使えます（組織の画面の People・Teams で外します）", { login: removed.login })
-                      : tr("✔ {login} を外しました", { login: removed.login })}
+                      ? tr("― {login} を外しましたが、組織のメンバーとしてまだ使えます（組織の画面の People・Teams で外します）", { login: nickFull(removed.login) })
+                      : tr("✔ {login} を外しました", { login: nickFull(removed.login) })}
                   </p>
                 )}
                 {removeError && <p className="token-error">{removeError}</p>}

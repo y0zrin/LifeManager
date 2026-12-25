@@ -1,7 +1,14 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { MentionTextarea } from "../common/MentionTextarea";
+import { CommentActions } from "../common/CommentActions";
+import { CommentEditor, useCommentEdit } from "../common/CommentEditor";
+import { isMyPlainComment } from "../../lib/comments";
+import { usePhone } from "../../hooks/usePhone";
+import { withMention } from "../../lib/mention";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import {
   ago,
   commentPull,
+  editPullComment,
   firstLine,
   reviewPull,
   type PullDetail,
@@ -11,6 +18,8 @@ import {
 } from "../../lib/pulls";
 import { countOf } from "../../lib/count";
 import { tr, trx, labelText } from "../../lib/i18n";
+import { PersonName } from "../common/PersonName";
+import { initialOf, nick, nickMentions } from "../../lib/nickname";
 
 interface PullConversationProps {
   owner: string;
@@ -42,7 +51,7 @@ export function RichText({ text, issueTitle, onOpenIssue }: { text: string; issu
             {part}
           </button>
         ) : (
-          <Fragment key={i}>{part}</Fragment>
+          <Fragment key={i}>{nickMentions(part)}</Fragment>
         );
       })}
     </>
@@ -56,7 +65,7 @@ function Avatar({ login }: { login: string | undefined }) {
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return (
     <span className="pr-avatar" style={{ background: `hsl(${h} 45% 42%)` }} aria-hidden="true">
-      {name.slice(0, 1).toUpperCase()}
+      {initialOf(name)}
     </span>
   );
 }
@@ -94,7 +103,36 @@ export function PullConversation(props: PullConversationProps) {
   const author = pull.user?.login ?? "";
   const mine = author !== "" && author === currentUser;
   const open = pull.state === "open";
+  // @ の候補で先に並べる人: 会話の新しい順と、作った人
+  const talking = [...[...pull.conversation].reverse().map((e) => e.actor?.login ?? ""), author].filter(Boolean);
   const rich = (text: string) => <RichText text={text} issueTitle={issueTitle} onOpenIssue={onOpenIssue} />;
+
+  // 返事: 書く欄に相手の @ を入れて移る（自分のコメントなら @ は入れない）
+  const phone = usePhone();
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  function reply(login: string) {
+    if (login.toLowerCase() !== currentUser.toLowerCase()) setBody((cur) => withMention(cur, login));
+    requestAnimationFrame(() => {
+      const ta = composerRef.current;
+      if (!ta) return;
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      ta.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  // 自分のコメントの編集（#567）。読み直すまでのあいだは、送った文を出す（from は編集する前の文。読み直して変わっていたら、新しい方を出す）
+  const [edited, setEdited] = useState<Record<number, { from: string; to: string }>>({});
+  const bodyOf = (e: PullEvent) => {
+    const own = e.id !== undefined ? edited[e.id] : undefined;
+    return own && own.from === (e.body ?? "") ? own.to : e.body ?? "";
+  };
+  const edit = useCommentEdit(async (id, text) => {
+    await editPullComment(owner, repo, id, text);
+    const from = pull.conversation.find((e) => e.event === "commented" && e.id === id)?.body ?? "";
+    setEdited((cur) => ({ ...cur, [id]: { from, to: text } }));
+    onChanged();
+  }, pull.number);
 
   async function send(kind: "comment" | ReviewEvent) {
     setBusy(kind);
@@ -118,7 +156,7 @@ export function PullConversation(props: PullConversationProps) {
       <span className="muted">{ago(at)}</span>
     </div>
   );
-  const who = (e: PullEvent) => <b>{e.actor?.login ?? tr("だれか")}</b>;
+  const who = (e: PullEvent) => <b>{e.actor ? nick(e.actor.login) : tr("だれか")}</b>;
 
   function render(item: Item, i: number) {
     if (item.kind === "commits") {
@@ -146,9 +184,14 @@ export function PullConversation(props: PullConversationProps) {
             <Avatar login={e.actor?.login} />
             <div className="pr-bubble">
               <div className="pr-bubble-head">
-                {who(e)} <span className="muted">{ago(e.at)}</span>
+                <b>{e.actor ? <PersonName login={e.actor.login} /> : tr("だれか")}</b> <span className="muted">{ago(e.at)}</span>
+                {e.actor && (
+                  <CommentActions login={e.actor.login} me={currentUser} onReply={() => reply(e.actor!.login)}
+                    onEdit={e.id !== undefined && edit.draft?.id !== e.id && isMyPlainComment(e.actor.login, currentUser, bodyOf(e)) ? () => edit.start(e.id!, bodyOf(e)) : undefined} />
+                )}
               </div>
-              <div className="pr-text">{rich(e.body ?? "")}</div>
+              {e.id !== undefined && edit.draft?.id === e.id && <CommentEditor edit={edit} first={talking} />}
+              {(phone || edit.draft?.id !== e.id) && <div className="pr-text">{rich(bodyOf(e))}</div>}
             </div>
           </div>
         );
@@ -160,6 +203,8 @@ export function PullConversation(props: PullConversationProps) {
             <div className="pr-bubble">
               <div className="pr-bubble-head">
                 {trx("{who} が <0>{text}</0> <1>{ago}</1>", { who: who(e), text: r.text, ago: ago(e.at) }, [<span className={r.tone} />, <span className="muted" />])}
+                {/* 文のないレビュー（承認だけ など）には付けない */}
+                {e.actor && (e.body || (e.comments ?? []).length > 0) && <CommentActions login={e.actor.login} me={currentUser} onReply={() => reply(e.actor!.login)} />}
               </div>
               {e.body && <div className="pr-text">{rich(e.body)}</div>}
               {(e.comments ?? []).map((c) => (
@@ -170,7 +215,7 @@ export function PullConversation(props: PullConversationProps) {
                   </button>
                   {c.outdated && <span className="muted">{tr("（そのあと変わった行）")}</span>}
                   <pre className="pr-hunk">{c.diff_hunk.split("\n").slice(-3).join("\n")}</pre>
-                  <div className="pr-text">{c.body}</div>
+                  <div className="pr-text">{nickMentions(c.body)}</div>
                 </div>
               ))}
             </div>
@@ -190,9 +235,9 @@ export function PullConversation(props: PullConversationProps) {
       case "head_ref_force_pushed":
         return <Fragment key={i}>{line("⚠", <>{trx("{who} が <0>{head}</0> に強制プッシュしました（コミットを書き換えました）", { who: who(e), head: pull.head }, [<code />])}</>, e.at, "warn")}</Fragment>;
       case "review_requested":
-        return <Fragment key={i}>{line("👀", <>{trx("{who} が <0>{reviewer}</0> にレビューをお願いしました", { who: who(e), reviewer: e.reviewer?.login ?? tr("（チーム）") }, [<b />])}</>, e.at)}</Fragment>;
+        return <Fragment key={i}>{line("👀", <>{trx("{who} が <0>{reviewer}</0> にレビューをお願いしました", { who: who(e), reviewer: e.reviewer ? nick(e.reviewer.login) : tr("（チーム）") }, [<b />])}</>, e.at)}</Fragment>;
       case "review_request_removed":
-        return <Fragment key={i}>{line("·", <>{trx("{who} が <0>{reviewer}</0> へのお願いを取り消しました", { who: who(e), reviewer: e.reviewer?.login ?? tr("（チーム）") }, [<b />])}</>, e.at)}</Fragment>;
+        return <Fragment key={i}>{line("·", <>{trx("{who} が <0>{reviewer}</0> へのお願いを取り消しました", { who: who(e), reviewer: e.reviewer ? nick(e.reviewer.login) : tr("（チーム）") }, [<b />])}</>, e.at)}</Fragment>;
       case "review_dismissed":
         return <Fragment key={i}>{line("·", <>{trx("{who} がレビューを取り下げました", { who: who(e) })}{e.body ? `: ${e.body}` : ""}</>, e.at)}</Fragment>;
       case "ready_for_review":
@@ -235,7 +280,7 @@ export function PullConversation(props: PullConversationProps) {
         return <Fragment key={i}>{line("🏷", <>{e.event === "labeled" ? trx("{who} がラベル <0>{name}</0> を付けました", { who: who(e), name: labelText(e.label?.name ?? "") }, [<b />]) : trx("{who} がラベル <0>{name}</0> を外しました", { who: who(e), name: labelText(e.label?.name ?? "") }, [<b />])}</>, e.at)}</Fragment>;
       case "assigned":
       case "unassigned":
-        return <Fragment key={i}>{line("👤", <>{e.event === "assigned" ? trx("{who} が <0>{login}</0> を担当にしました", { who: who(e), login: e.assignee?.login }, [<b />]) : trx("{who} が <0>{login}</0> を担当から外しました", { who: who(e), login: e.assignee?.login }, [<b />])}</>, e.at)}</Fragment>;
+        return <Fragment key={i}>{line("👤", <>{e.event === "assigned" ? trx("{who} が <0>{login}</0> を担当にしました", { who: who(e), login: nick(e.assignee?.login ?? "") }, [<b />]) : trx("{who} が <0>{login}</0> を担当から外しました", { who: who(e), login: nick(e.assignee?.login ?? "") }, [<b />])}</>, e.at)}</Fragment>;
       default:
         return null;
     }
@@ -250,7 +295,7 @@ export function PullConversation(props: PullConversationProps) {
         <Avatar login={author} />
         <div className="pr-bubble">
           <div className="pr-bubble-head">
-            {trx("<0>{who}</0> <1>が作りました・{ago}</1>", { who: author || tr("だれか"), ago: ago(pull.created_at) }, [<b />, <span className="muted" />])}
+            {trx("<0>{who}</0> <1>が作りました・{ago}</1>", { who: author ? <PersonName login={author} /> : tr("だれか"), ago: ago(pull.created_at) }, [<b />, <span className="muted" />])}
           </div>
           <div className="pr-text">{pull.body.trim() ? rich(pull.body) : <span className="muted">{tr("説明はありません。")}</span>}</div>
         </div>
@@ -289,11 +334,13 @@ export function PullConversation(props: PullConversationProps) {
       {group(pull.conversation).map(render)}
 
       <div className="pr-composer">
-        <textarea
+        <MentionTextarea
+          ref={composerRef}
           rows={3}
           value={body}
+          first={talking}
           placeholder={open ? tr("コメントを書く…（承認・修正の依頼にも、ひとこと添えられます）") : tr("コメントを書く…")}
-          onChange={(e) => setBody(e.target.value)}
+          onText={setBody}
         />
         {error && <p className="git-dialog-error">{error}</p>}
         <div className="pr-composer-actions">

@@ -22,6 +22,7 @@ import { BAR_COLOR_LABELS, DEFAULT_BAR_COLORS, type GanttBarColors } from "../..
 import { SETUP_ITEMS, loadSetupHidden, saveSetupHidden } from "../../lib/actions";
 import { stepDirection, withTransition } from "../../lib/motion";
 import { usePhone } from "../../hooks/usePhone";
+import { useRepoAdmin } from "../../hooks/useRepoAdmin";
 import { MobileSheet, SheetOption } from "../common/MobileSheet";
 import { PhoneBar, PhoneBtn, PhoneRow } from "../phone/PhoneBar";
 import type { MilestoneBar } from "../../lib/milestoneStage";
@@ -68,6 +69,8 @@ interface SettingsViewProps {
   onSaveEventNotifConfig: (config: EventNotificationConfig) => Promise<void>;
   /** GitHub にログインしている人 */
   login: string;
+  /** 自分のニックネームを登録する（接続 の「メンバー」） */
+  onSaveNickname: (name: string) => Promise<void>;
   /** ボードの区画（config/board.yaml。チームで一つ） */
   boardConfig: BoardConfig | null;
   onSaveBoardConfig: (config: BoardConfig) => Promise<void>;
@@ -189,7 +192,7 @@ function ChoiceText({ t }: { t: string }) {
 }
 const choiceTip = (t: string) => (LEAN ? slotText(t, 1) ?? undefined : undefined);
 
-export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabels, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
+export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabels, onSaveNickname, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
   const local = isLocalProject(owner);
   const name = projectName(owner, repo);
   const panes = local ? LOCAL_PANES : PANES;
@@ -207,6 +210,8 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
     const dir = stepDirection(panes.map((p) => p.key), activePane, next, "horizontal");
     withTransition(() => setActivePane(next), ["vt-tab", dir]);
   }
+  // ラベルを作る・変える・消すのは、リポジトリの持ち主に限る（#270）
+  const repoAdmin = useRepoAdmin(owner, repo, login);
   const [appVersion, setAppVersion] = useState("");
   // Actions の「はじめる準備」で隠したもの（今のリポジトリ・この PC）
   const [setupHidden, setSetupHidden] = useState<string[]>(() => loadSetupHidden(owner, repo));
@@ -497,7 +502,7 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
           {tr("＋ リポジトリを追加…")}
         </button>
       </div>
-      {!local && <TeamPane owner={owner} repo={repo} login={login} lean={LEAN} />}
+      {!local && <TeamPane owner={owner} repo={repo} login={login} lean={LEAN} onSaveNickname={onSaveNickname} editNickname={initialSection === "settings-nickname"} />}
       </>}
 
       {/* === トークンペイン（いつものトークン・プロジェクトごとのトークン・ログアウト） === */}
@@ -534,7 +539,7 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
       <BoardColumnsSetting boardConfig={boardConfig} labels={labels} onSave={onSaveBoardConfig} lean={LEAN} local={local} />
 
       {/* ラベル（区分ごとのタブ。#281） */}
-      <LabelSettings labels={labels} onCreate={onCreateLabel} onUpdate={onUpdateLabel} onDelete={onDeleteLabel} onSetup={onSetupLabels} />
+      <LabelSettings labels={labels} canEdit={repoAdmin} onCreate={onCreateLabel} onUpdate={onUpdateLabel} onDelete={onDeleteLabel} onSetup={onSetupLabels} />
 
       </>}
 

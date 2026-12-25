@@ -15,6 +15,7 @@ import { PendingChip } from "../common/PendingChip";
 import { IssueSendState, isUnsent } from "../common/Sending";
 import { SubIssueBadge, useParentOf } from "../common/SubIssueMarks";
 import { StateSheet } from "./StateSheet";
+import { nickFull } from "../../lib/nickname";
 
 export interface PhoneCardActions {
   onClose: (n: number) => Promise<WriteFailure>;
@@ -116,7 +117,7 @@ export function PhoneCard({
               <SubIssueBadge issue={issue} />
               {cardTags(issue).map((l) => <span key={l.name} className="pt-tag">{tagText(l.name)}</span>)}
             </span>
-            {faces.slice(0, 3).map((a) => <Avatar key={a.login} login={a.login} url={a.avatar_url} title={a.login} className="avatar-md" />)}
+            {faces.slice(0, 3).map((a) => <Avatar key={a.login} login={a.login} url={a.avatar_url} title={nickFull(a.login)} className="avatar-md" />)}
           </div>
         )}
       </div>

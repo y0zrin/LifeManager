@@ -1,3 +1,6 @@
+import { MentionTextarea } from "../common/MentionTextarea";
+import { PersonName } from "../common/PersonName";
+import { nickMentions } from "../../lib/nickname";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   ago,
@@ -315,8 +318,8 @@ function FileDiff({ file, layout, comments, onComment }: FileDiffProps) {
       <div className="pf-thread">
         {list.map((c) => (
           <div key={c.id} className="pf-comment">
-            <b>{c.user?.login ?? tr("（不明）")}</b> <span className="muted">{ago(c.at)}</span>
-            <div className="pf-comment-body">{c.body}</div>
+            <b>{c.user ? <PersonName login={c.user.login} /> : tr("（不明）")}</b> <span className="muted">{ago(c.at)}</span>
+            <div className="pf-comment-body">{nickMentions(c.body)}</div>
           </div>
         ))}
         {composing && composer && onComment && (
@@ -412,12 +415,12 @@ function LineComposer({ label, onSubmit, onCancel }: { label: string; onSubmit: 
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="pf-composer">
-      <textarea
+      <MentionTextarea
         autoFocus
         rows={3}
         value={body}
         placeholder={tr("{trim}（例: ここは画面の外に出ませんか？）", { trim: label.trim() })}
-        onChange={(e) => setBody(e.target.value)}
+        onText={setBody}
       />
       {error && <p className="git-dialog-error">{error}</p>}
       <div className="pf-composer-actions">

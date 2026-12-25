@@ -7,6 +7,7 @@ import { tr } from "../../lib/i18n";
 import { searchKey } from "../../lib/searchKey";
 import { Avatar } from "../common/Avatar";
 import { taskStatus } from "./JournalCalendar";
+import { nickFull } from "../../lib/nickname";
 
 interface PlanPickerProps {
   /** 開いているタスク */
@@ -47,7 +48,7 @@ export function PlanPicker({ issues, me, members, plan, onToggle, autoFocus }: P
         <span className={`jv-st k-${kind}`}>{status}</span>
         <span className="jv-no">#{i.number}</span>
         <span className="t">{i.title}</span>
-        {who && <Avatar login={who} url={members.find((m) => m.login === who)?.avatar_url} className="jv-face" title={who} />}
+        {who && <Avatar login={who} url={members.find((m) => m.login === who)?.avatar_url} className="jv-face" title={nickFull(who)} />}
         <span className="ok" aria-hidden="true">{added ? "✓" : ""}</span>
       </button>
     );

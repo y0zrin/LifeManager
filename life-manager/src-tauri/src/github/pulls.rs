@@ -536,6 +536,18 @@ pub async fn comment_pull(state: Session, owner: String, repo: String, number: u
     Ok(())
 }
 
+/// 会話のコメントを編集する（#567。レビューと行のコメントは対象にしない）
+#[tauri::command]
+pub async fn edit_pull_comment(state: Session, owner: String, repo: String, comment_id: u64, body: String) -> Result<(), String> {
+    crate::data::github_only(&owner)?;
+    if body.trim().is_empty() {
+        return Err("コメントを入力してください".into());
+    }
+    let client = client_of(&state).await?;
+    client.update_comment(&owner, &repo, comment_id, &body).await.map_err(|e| explain(&e, "コメントを編集すること"))?;
+    Ok(())
+}
+
 /// 差分の 1 行にコメントを付ける（その場でレビューとして送られる）
 #[tauri::command]
 pub async fn comment_pull_line(

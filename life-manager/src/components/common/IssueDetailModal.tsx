@@ -26,11 +26,18 @@ import { PhoneDetail } from "../phone/PhoneDetail";
 import { helpDoneBody, parseHelp } from "../../lib/help";
 import { FailedChip, SendingChip } from "./Sending";
 import { IssueIndexContext } from "./SubIssueMarks";
+import { MentionTextarea } from "./MentionTextarea";
+import { CommentActions } from "./CommentActions";
+import { CommentEditor, useCommentEdit } from "./CommentEditor";
+import { canEditComment } from "../../lib/comments";
+import { withMention } from "../../lib/mention";
 import { dropLocalComment, pruneLocalComments, putLocalComment, useLocalComments } from "../../lib/sending";
 import { isMobile, keyHint } from "../../lib/platform";
 import { labelCategories } from "../../lib/labelCategory";
 import { labelText, tr, trx, localeTag } from "../../lib/i18n";
 import { searchKey } from "../../lib/searchKey";
+import { PersonName } from "./PersonName";
+import { nick, nickFull } from "../../lib/nickname";
 
 /** 詳細のタブ: 履歴（コメントと変更。はじめはこれ）・設定（ラベル・担当・ガントなど）・つながり（サブイシュー・関連）。内容（本文）はタブの上にいつも出す。スマホ（1.1.1）では、本文もタブ（はじめはこれ） */
 type DetailTab = "body" | "history" | "settings" | "links" | "artifacts";
@@ -54,6 +61,8 @@ interface IssueDetailModalProps {
   onClose: () => void;
   listComments: (issueNumber: number) => Promise<GitHubComment[]>;
   createComment: (issueNumber: number, body: string) => Promise<GitHubComment | null>;
+  /** 自分のコメントを編集する（base は編集を始めたときの文）。編集したコメントを返す。できなければ投げる */
+  updateComment: (issueNumber: number, id: number, body: string, base: string) => Promise<GitHubComment>;
   availableLabels: GitHubLabel[];
   milestones: GitHubMilestone[];
   collaborators: GitHubUser[];
@@ -90,7 +99,7 @@ interface IssueDetailModalProps {
   commentsVersion?: number;
 }
 
-export function IssueDetailModal({ inline = false, issue, onClose, listComments, createComment, availableLabels, milestones, collaborators, updateIssue, onCloseIssue, onReopenIssue, onToggleTodo, reminders, onAddReminder, onRemoveReminder, allIssues = [], onOpenIssue, subIssueApi, listTimeline, onShowCommit, onSetEstimate, artifacts, me = "", onAskHelp, columns, onStatusChange, onPromote, commentsVersion = 0 }: IssueDetailModalProps) {
+export function IssueDetailModal({ inline = false, issue, onClose, listComments, createComment, updateComment, availableLabels, milestones, collaborators, updateIssue, onCloseIssue, onReopenIssue, onToggleTodo, reminders, onAddReminder, onRemoveReminder, allIssues = [], onOpenIssue, subIssueApi, listTimeline, onShowCommit, onSetEstimate, artifacts, me = "", onAskHelp, columns, onStatusChange, onPromote, commentsVersion = 0 }: IssueDetailModalProps) {
   const estimate = estimateOf(issue);
   // スマホの画面（1.1.1）。重ねて出すと、画面いっぱいになる
   const phone = usePhone() && !inline;
@@ -114,6 +123,8 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
     ? [...comments, ...localComments.filter((c) => !comments.some((x) => x.id === c.id))]
     : comments;
   const [newComment, setNewComment] = useState("");
+  // @ の候補で先に並べる人: 新しく書いた人から順に、担当、作った人
+  const talking = [...[...shownComments].reverse().map((c) => c.user?.login), ...(issue.assignees ?? []).map((a) => a.login), issue.user?.login].filter((l): l is string => !!l);
   const [loading, setLoading] = useState(true);
 
   // --- 編集状態 ---
@@ -251,11 +262,11 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
     requestAnimationFrame(() => composerRef.current?.focus());
   }
 
-  // 🆘 のコメントへ: 返事を書く（書く欄に @ を入れて移る）・解決した（助けを求めた人と、呼ばれた人に知らせる）
+  // コメントへの返事（書く欄に相手の @ を入れて移る。自分のコメントなら @ は入れない）と、🆘 の「解決した」（助けを求めた人と、呼ばれた人に知らせる）
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  function replyHelp(c: GitHubComment) {
+  function reply(c: GitHubComment) {
     const who = c.user?.login;
-    setNewComment((cur) => (who && !cur.includes(`@${who}`) ? `@${who} ${cur}` : cur));
+    if (who && who.toLowerCase() !== me.toLowerCase()) setNewComment((cur) => withMention(cur, who));
     if (phone) setSheet("comment");
     requestAnimationFrame(() => {
       const ta = composerRef.current;
@@ -265,6 +276,15 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
       ta.scrollIntoView({ block: "nearest" });
     });
   }
+  // 自分のコメントの編集（#567）。書きかけの新しいコメントとは別に持つ
+  const commentEdit = useCommentEdit(async (id, body, base) => {
+    const saved = await updateComment(issue.number, id, body, base);
+    const edited = (c: GitHubComment): GitHubComment => (c.id === id ? { ...c, body: saved.body ?? body, _pending: saved._pending } : c);
+    setComments((cur) => cur.map(edited));
+    // 送ったばかりで、読み直した一覧にまだ入っていないコメント
+    const local = localComments.find((c) => c.id === id);
+    if (local) putLocalComment(localKey, edited(local));
+  }, issue.number);
   async function resolveHelp(c: GitHubComment) {
     const people = [c.user?.login ?? "", ...parseHelp(c.body ?? "").to].filter((l) => l && l.toLowerCase() !== me.toLowerCase());
     await postComment(helpDoneBody([...new Set(people)]));
@@ -601,9 +621,9 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
           tr("担当"),
           issue.assignees && issue.assignees.length > 0
             ? issue.assignees.map((a) => (
-                <span key={a.login} className="idm-person">
+                <span key={a.login} className="idm-person" title={nickFull(a.login)}>
                   <Avatar login={a.login} url={a.avatar_url} className="avatar-sm" />
-                  {a.login}
+                  {nick(a.login)}
                 </span>
               ))
             : none(tr("だれもいない")),
@@ -612,9 +632,9 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
               {collaborators.map((c) => {
                 const active = editAssignees.includes(c.login);
                 return (
-                  <span key={c.login} onClick={() => toggleAssignee(c.login)} className={`idm-pick${active ? " on" : ""}`}>
+                  <span key={c.login} onClick={() => toggleAssignee(c.login)} className={`idm-pick${active ? " on" : ""}`} title={nickFull(c.login)}>
                     <Avatar login={c.login} url={c.avatar_url} className="avatar-sm" />
-                    {c.login}
+                    {nick(c.login)}
                   </span>
                 );
               })}
@@ -856,10 +876,11 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
   const historyPanel = () => {
     const composer = !phone && (
       <>
-        <textarea
+        <MentionTextarea
           ref={composerRef}
           value={newComment}
-          onChange={(e) => setNewComment(e.target.value)}
+          onText={setNewComment}
+          first={talking}
           onKeyDown={(e) => { if (isEnter(e) && (e.ctrlKey || e.metaKey)) handleSubmit(); }}
           placeholder={tr("コメントを追加...{keyHint}", { keyHint: keyHint(tr(" (Ctrl+Enter で送信)")) })}
           className="textarea-full"
@@ -884,7 +905,10 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
           onOrderChange={setHistoryOrder}
           composer={composer || undefined}
           only={phone ? (commentsOnly ? "comments" : "all") : undefined}
-          onReplyHelp={replyHelp}
+          me={me}
+          onReply={reply}
+          edit={commentEdit}
+          talking={talking}
           onResolveHelp={issue.number > 0 ? resolveHelp : undefined}
           onRetryComment={retryComment}
           onRestoreComment={restoreComment}
@@ -909,7 +933,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
               <div key={c.id} style={{ padding: "10px", background: "var(--bg-secondary)", borderRadius: "6px", border: "1px solid var(--border-default)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
                   <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--accent-blue)" }}>
-                    {c.user?.login ?? "unknown"}
+                    {c.user ? <PersonName login={c.user.login} /> : "unknown"}
                     {c._pending && <PendingChip />}
                   </span>
                   {c._sending ? (
@@ -921,12 +945,17 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
                       <button type="button" className="btn-sm" onClick={() => restoreComment(c)}>{tr("書く欄に戻す")}</button>
                     </span>
                   ) : (
-                    <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                    <span className="timeline-comment-side" style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+                      {!(c._pending && c.id < 0) && c.user && (
+                        <CommentActions login={c.user.login} me={me} onReply={() => reply(c)}
+                          onEdit={canEditComment(c, me) && commentEdit.draft?.id !== c.id ? () => commentEdit.start(c.id, c.body) : undefined} />
+                      )}
                       {new Date(c.created_at).toLocaleString(localeTag())}
                     </span>
                   )}
                 </div>
-                <Markdown text={c.body} onOpenIssue={openRef} className="timeline-comment-body" />
+                {commentEdit.draft?.id === c.id && <CommentEditor edit={commentEdit} first={talking} />}
+                {(phone || commentEdit.draft?.id !== c.id) && <Markdown text={c.body} onOpenIssue={openRef} className="timeline-comment-body" />}
               </div>
             ))}
             {shownComments.length === 0 && (
@@ -983,7 +1012,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
         <MobileSheet open={sheet === "comment"} title={tr("コメントを書く")} onClose={() => setSheet(null)}
           footer={<button type="button" className="m-go" disabled={!newComment.trim()} onClick={() => { setSheet(null); setTab("history"); void handleSubmit(); }}>{tr("送信")}</button>}>
           <div className="m-form">
-            <textarea ref={composerRef} autoFocus className="m-field" rows={4} value={newComment} aria-label={tr("コメントを書く")} onChange={(e) => setNewComment(e.target.value)} />
+            <MentionTextarea ref={composerRef} autoFocus className="m-field" rows={4} value={newComment} aria-label={tr("コメントを書く")} onText={setNewComment} first={talking} />
           </div>
         </MobileSheet>
         <MobileSheet open={sheet === "edit"} title={tr("題と本文を編集")} onClose={hideText}
@@ -1073,9 +1102,9 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
             ))}
             {shownLabels.length === 0 && <span className="idm-none">{tr("ラベルなし")}</span>}
             {(issue.assignees ?? []).map((a) => (
-              <span key={a.login} className="idm-person">
+              <span key={a.login} className="idm-person" title={nickFull(a.login)}>
                 <Avatar login={a.login} url={a.avatar_url} className="avatar-sm" />
-                {a.login}
+                {nick(a.login)}
               </span>
             ))}
           </button>

@@ -1,3 +1,4 @@
+import { CONTINUE_ON } from "../../lib/comments";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import * as gitApi from "../../lib/git";
 import type { GitFileChange, GitHubComment, GitHubIssue, GitHubMilestone, GitLineStat, GitRun, GitStash, GitStatus, WatchFinding, WriteFailure } from "../../lib/types";
@@ -10,15 +11,17 @@ import { MergeTool } from "../git/MergeTool";
 import { withTransition } from "../../lib/motion";
 import { celebrateDone } from "../../lib/celebrate";
 import { isEnter } from "../../lib/keys";
-import { branchPull, deletePullBranch, pullRepoInfo, type PullSummary } from "../../lib/pulls";
+import { branchPull, deletePullBranch, type PullSummary } from "../../lib/pulls";
 import { countOf } from "../../lib/count";
 import { commentPreview } from "../../lib/help";
 import { branchNameFor, rememberWorkBranch, workBranchOf } from "../../lib/branchName";
 import { listSep, tr, trx } from "../../lib/i18n";
 import { isMobile, keyHint } from "../../lib/platform";
 import { isLocalProject } from "../../lib/project";
+import { useRepoAdmin } from "../../hooks/useRepoAdmin";
 import { defaultBranchOf, myWork, opensFree, parseIssueChoice, syncStep, workStashMessage, type IssueChoice } from "../../lib/workChoice";
 import { searchKey } from "../../lib/searchKey";
+import { nick } from "../../lib/nickname";
 
 /** コミット欄の書きかけ（画面を切り替えても消えないよう、App で持つ） */
 export interface CommitDraft {
@@ -103,8 +106,6 @@ const STEP_SHORT = [tr("選ぶ"), tr("作業報告"), tr("コミット・プッ�
 const STEP_NAMES_LOCAL = [tr("作業を選ぶ"), tr("作業報告"), tr("コミット"), tr("完了")];
 const STEP_SHORT_LOCAL = [tr("選ぶ"), tr("作業報告"), tr("コミット"), tr("完了")];
 const IN_PROGRESS = "状態:進行中";
-/** 作業を止めた・引き継いだときに Issue に書くコメントの、続きのブランチのところ（受け取る人は、このブランチで続ける） */
-const CONTINUE_ON = /続きはブランチ「([^」]+)」にあります。/;
 
 /** コメントから読んだ名前が、git のブランチの名前として正しいか（git check-ref-format のきまり）。
  *  - で始まる名前は git のオプションに、: を含む名前はフェッチの「取り込み先」に読まれてしまうので使わない */
@@ -595,19 +596,8 @@ function Workspace({
   const [dropAsk, setDropAsk] = useState<"pc" | "both" | null>(null);
   useEffect(() => setDropAsk(null), [st.branch]);
   // GitHub のブランチを消せるのはリーダー（リポジトリの管理者）だけ。メンバーは送ってから、この PC から消す（作業は GitHub に残る）
-  const [isAdmin, setIsAdmin] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    setIsAdmin(false);
-    // ローカルのプロジェクトに GitHub のブランチはない（4-7 #161）
-    if (isLocalProject(owner)) return;
-    pullRepoInfo(owner, repo)
-      .then((info) => alive && setIsAdmin(!!info.is_admin))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [owner, repo]);
+  // ローカルのプロジェクトに GitHub のブランチはない（4-7 #161）
+  const isAdmin = useRepoAdmin(owner, repo, currentUser) && !localProject;
   const dropBranch = async (mode: "pc" | "both") => {
     const name = st.branch;
     const onGitHub = mode === "both" && published && isAdmin;
@@ -726,7 +716,7 @@ function Workspace({
             {tr("引き継ぐ相手")}{" "}
             <select className="select-sm" value={handTo || others[0].login} onChange={(e) => setHandTo(e.target.value)}>
               {others.map((m) => (
-                <option key={m.login} value={m.login}>{m.login}</option>
+                <option key={m.login} value={m.login}>{nick(m.login)}</option>
               ))}
             </select>
           </label>
@@ -1662,7 +1652,7 @@ function IssueStep({ issues, milestones, owner, repo, issue, closedIssue, choice
     .filter((i) => !q || String(i.number).startsWith(q) || searchKey(i.title).includes(q));
   const missing = typeof choice === "number" && !issue && !closedIssue;
   const now = issue ?? closedIssue;
-  const others = (i: GitHubIssue) => (i.assignees ?? []).map((a) => a.login).filter((l) => l !== currentUser);
+  const others = (i: GitHubIssue) => (i.assignees ?? []).map((a) => a.login).filter((l) => l !== currentUser).map(nick);
   const openMs = milestones.filter((m) => m.state !== "closed");
   const closedMs = milestones.filter((m) => m.state === "closed");
 
@@ -1961,7 +1951,7 @@ function PastComments({ comments }: { comments: GitHubComment[] | null }) {
       ) : (
         past.map((c) => (
           <div key={c.id} className="w-report-item">
-            <span className="w-report-who">{c.user.login}</span>
+            <span className="w-report-who">{nick(c.user.login)}</span>
             <span className="w-report-when">{formatWhen(c.created_at)}</span>
             <p>{commentPreview(c.body).slice(0, 240)}</p>
           </div>

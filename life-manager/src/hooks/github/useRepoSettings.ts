@@ -1,10 +1,11 @@
 // リポジトリに置く設定（ルーチン・通知・リマインダー・ボード・保存した見方・見積もりの単位・イベント通知）と、Discord への知らせ
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { invoke } from "../../lib/invoke";
 import { normalizeViews, type SavedView } from "../../lib/savedViews";
 import { DEFAULT_UNIT, isEstimateUnit, type EstimateUnit } from "../../lib/estimate";
 import { issueRef } from "../../lib/issueRef";
 import { keepSame } from "../../lib/keepSame";
+import { cachedNicknames, cacheNicknames, rememberNickname, setNicknames, type Nicknames } from "../../lib/nickname";
 import type { BoardConfig, EventNotificationConfig, EventType, NotificationSchedule, Reminder, Routine } from "../../lib/types";
 import { DEFAULT_EVENT_NOTIF_CONFIG, pendingNote, type MakeEventNotice, type RepoScope } from "./shared";
 import { tr } from "../../lib/i18n";
@@ -21,6 +22,12 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   // 見積もりの単位（config/estimate.yaml。チームで一つ）
   const [estimateUnit, setEstimateUnit] = useState<EstimateUnit>(DEFAULT_UNIT);
   const [eventNotifConfig, setEventNotifConfig] = useState<EventNotificationConfig | null>(null);
+  // メンバーのニックネーム（config/members.yaml）。画面は lib/nickname の nick() で出すので、ここの値は描き直すために持つ。
+  // read は、このリポジトリの分を読み終えたか（読むまでは、前に読んだものを出す）
+  const [nicknames, setNicknameState] = useState<{ names: Nicknames; read: boolean }>({ names: {}, read: false });
+  const scope = `${owner}/${repo}`;
+  const scopeNow = useRef(scope);
+  scopeNow.current = scope;
   // 保存した時刻。書いた直後は、GitHub から古い内容が返ることがある
   const savedAt = useRef(0);
 
@@ -114,6 +121,27 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
       console.error(e);
     }
   }, [owner, repo]);
+
+  const showNicknames = useCallback((names: Nicknames, read: boolean) => {
+    setNicknames(names);
+    setNicknameState(keepSame({ names, read }));
+  }, []);
+
+  useEffect(() => {
+    showNicknames(owner && repo ? cachedNicknames(owner, repo) : {}, false);
+  }, [owner, repo, showNicknames]);
+
+  const loadNicknames = useCallback(async () => {
+    try {
+      const names = JSON.parse(await invoke<string>("get_nicknames", { owner, repo })) as Nicknames;
+      // 読んでいるあいだに別のプロジェクトへ移っていたら、そちらの画面には出さない
+      if (scopeNow.current !== `${owner}/${repo}`) return;
+      cacheNicknames(owner, repo, names);
+      showNicknames(names, true);
+    } catch (e) {
+      console.error(e);
+    }
+  }, [owner, repo, showNicknames]);
 
   /** プロジェクトを切り替えるとき、前のリポジトリの設定を消す（イベント通知の設定は、読み直すまで前のものを使う） */
   function clear() {
@@ -257,6 +285,24 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
     }
   }
 
+  // --- ニックネーム ---
+
+  /** 自分のニックネームを登録する（空なら外す） */
+  async function saveNickname(login: string, name: string) {
+    try {
+      const result = await saveConfig("save_nickname", { nickname: name });
+      const names = Object.fromEntries(Object.entries(nicknames.names).filter(([who]) => who.toLowerCase() !== login.toLowerCase()));
+      if (name) names[login] = name;
+      cacheNicknames(owner, repo, names);
+      rememberNickname(login, name);
+      showNicknames(names, true);
+      setStatus(result);
+    } catch (e) {
+      setStatus(tr("エラー: ") + e);
+      throw e;
+    }
+  }
+
   // --- 見積もりの単位 ---
 
   /** 見積もりの単位を変える（config/estimate.yaml に書いて GitHub に送る） */
@@ -304,11 +350,11 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope) {
   }
 
   return {
-    routines, notificationSchedules, reminders, boardConfig, savedViews, estimateUnit, eventNotifConfig,
-    loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadEventNotifConfig, loadSavedViews, loadEstimateConfig,
+    routines, notificationSchedules, reminders, boardConfig, savedViews, estimateUnit, eventNotifConfig, nicknamesRead: nicknames.read,
+    loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadEventNotifConfig, loadSavedViews, loadEstimateConfig, loadNicknames,
     clear, eventNotice, justSaved,
     saveRoutines, sendNotification, addReminder, removeReminder, saveNotificationSchedules, saveEventNotifConfig,
-    saveBoardConfig, saveSavedViews, saveEstimateUnit,
+    saveBoardConfig, saveSavedViews, saveEstimateUnit, saveNickname,
     setDiscordWebhook, loadDiscordWebhook, testDiscordWebhook,
   };
 }

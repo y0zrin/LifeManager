@@ -43,21 +43,22 @@ export function useGitHub() {
 
   const { loadIssues, loadClosedIssues } = issueOps;
   const { loadLabels, loadMilestones, loadCollaborators } = meta;
-  const { loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig, justSaved } = settings;
+  const { loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig, loadNicknames, justSaved } = settings;
   const { loadCurrentUser } = session;
 
   const loadAll = useCallback(async () => {
-    await Promise.all([loadIssues(), loadClosedIssues(), loadLabels(), loadMilestones(), loadRoutines(), loadNotificationSchedules(), loadReminders(), loadCollaborators(), loadBoardConfig(), loadSavedViews(), loadEstimateConfig(), loadEventNotifConfig(), loadCurrentUser()]);
-  }, [loadIssues, loadClosedIssues, loadLabels, loadMilestones, loadRoutines, loadNotificationSchedules, loadReminders, loadCollaborators, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig, loadCurrentUser]);
+    await Promise.all([loadIssues(), loadClosedIssues(), loadLabels(), loadMilestones(), loadRoutines(), loadNotificationSchedules(), loadReminders(), loadCollaborators(), loadBoardConfig(), loadSavedViews(), loadEstimateConfig(), loadEventNotifConfig(), loadNicknames(), loadCurrentUser()]);
+  }, [loadIssues, loadClosedIssues, loadLabels, loadMilestones, loadRoutines, loadNotificationSchedules, loadReminders, loadCollaborators, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig, loadNicknames, loadCurrentUser]);
 
   /** 開いた画面で使う設定を読み直す（ほかの人やコマンドが変えたもの。7-40 #508） */
   const loadSettingsFor = useCallback(async (view: string) => {
     if (!connected || !owner || !repo || justSaved()) return;
+    if (view === "names" || view === "insights") await loadNicknames();
     if (view === "routines") await loadRoutines();
     if (view === "dashboard") await loadSavedViews();
     if (view === "kanban") await loadBoardConfig();
-    if (view === "settings") await Promise.all([loadNotificationSchedules(), loadReminders(), loadEventNotifConfig(), loadBoardConfig(), loadEstimateConfig()]);
-  }, [connected, owner, repo, justSaved, loadRoutines, loadSavedViews, loadBoardConfig, loadNotificationSchedules, loadReminders, loadEventNotifConfig, loadEstimateConfig]);
+    if (view === "settings") await Promise.all([loadNotificationSchedules(), loadReminders(), loadEventNotifConfig(), loadBoardConfig(), loadEstimateConfig(), loadNicknames()]);
+  }, [connected, owner, repo, justSaved, loadNicknames, loadRoutines, loadSavedViews, loadBoardConfig, loadNotificationSchedules, loadReminders, loadEventNotifConfig, loadEstimateConfig]);
 
   // connected + owner/repo が揃ったらデータをロード（初期化時・プロジェクト切り替え時・アカウントの切り替え時）
   const { reloadNonce } = session;
@@ -153,7 +154,7 @@ export function useGitHub() {
     // ルーチン操作
     routines: settings.routines, saveRoutines: settings.saveRoutines,
     // コメント
-    listComments: issueOps.listComments, createComment: issueOps.createComment,
+    listComments: issueOps.listComments, createComment: issueOps.createComment, updateComment: issueOps.updateComment,
     // ジャーナル
     listJournalDays: journal.listJournalDays, getJournalNotes: journal.getJournalNotes, saveJournalNotes: journal.saveJournalNotes,
     sendDailyReport: journal.sendDailyReport, exportJournalMarkdown: journal.exportJournalMarkdown,
@@ -172,6 +173,8 @@ export function useGitHub() {
     boardConfig: settings.boardConfig, saveBoardConfig: settings.saveBoardConfig, loadBoardConfig,
     // タスク一覧の保存した見方
     savedViews: settings.savedViews, saveSavedViews: settings.saveSavedViews, loadSavedViews,
+    // ニックネーム（表示は lib/nickname の nick()）
+    nicknamesRead: settings.nicknamesRead, saveNickname: (name: string) => settings.saveNickname(session.currentUser, name),
     // 見積もり
     estimateUnit: settings.estimateUnit, saveEstimateUnit: settings.saveEstimateUnit, setEstimate: issueOps.setEstimate, ensureEstimateLabel: issueOps.ensureEstimateLabel,
     // イベント通知

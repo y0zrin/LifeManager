@@ -400,6 +400,43 @@ pub async fn create_comment(
     Ok(comment.to_string())
 }
 
+/// 自分のコメントを編集する（#567）。base は編集を始めたときの文（つながったあとに送るとき、GitHub の今の文と比べる）
+pub async fn update_comment(
+    app: &Host,
+    client: &GitHubClient,
+    owner: &str,
+    repo: &str,
+    number: i64,
+    id: i64,
+    body: String,
+    base: Option<String>,
+) -> Result<String, String> {
+    if id <= 0 {
+        return Err("まだ送っていないコメントは編集できません".to_string());
+    }
+    let snapshot = store::read_store(app, owner, repo);
+    let number = store::real_number(&snapshot, number);
+    let body = store::rewrite_known_refs(&snapshot, &body);
+    if can_send_directly(app, owner, repo) {
+        let result = client.update_comment(owner, repo, id as u64, &body).await;
+        note_result(app, &result);
+        match result {
+            Ok(json) => {
+                if let Ok(comment) = serde_json::from_str::<Value>(&json) {
+                    let _ = store::with_store(app, owner, repo, |s| store::note_comment_edited(s, number, &comment));
+                }
+                return Ok(json);
+            }
+            Err(e) if !is_network_error(&e) => return Err(e),
+            Err(_) => {}
+        }
+    }
+    let user = current_user(app, Some(owner), Some(repo));
+    let comment = store::with_store(app, owner, repo, |s| store::enqueue_comment_edit(s, number, id, body, base, &user))?;
+    queued(app, client, owner, repo);
+    Ok(comment.to_string())
+}
+
 // --- Issue テンプレート（.github/ISSUE_TEMPLATE） ---
 
 const TEMPLATES_KEY: &str = "issue-templates";
@@ -660,6 +697,21 @@ pub async fn save_config(app: &Host, client: &GitHubClient, owner: &str, repo: &
     Ok(format!("{}を保存しました{}", kind.label, PENDING_NOTE))
 }
 
+/// 自分のニックネームを登録する（空なら外す。#267）。ログインしている人の分だけを変え、ほかの人の分は今のものを残す
+pub async fn save_nickname(app: &Host, client: &GitHubClient, owner: &str, repo: &str, nickname: &str) -> Result<String, String> {
+    let login = login_of(app, client, owner, repo).await?;
+    let now = match store::pending_config(&store::read_store(app, owner, repo), "nicknames") {
+        Some(json) => json,
+        None => match read_config_strict(client, owner, repo, "nicknames").await {
+            Ok(json) => json,
+            Err(e) if is_network_error(&e) => read_config(app, client, owner, repo, "nicknames").await?,
+            Err(e) => return Err(e),
+        },
+    };
+    let json = config::with_nickname(&now, &login, nickname)?;
+    save_config(app, client, owner, repo, "nicknames", json, Some(now)).await
+}
+
 // --- 日誌 ---
 
 #[derive(Debug, Serialize)]
@@ -762,7 +814,7 @@ async fn login_of(app: &Host, client: &GitHubClient, owner: &str, repo: &str) ->
     let json = get_current_user(app, client, Some(owner), Some(repo)).await?;
     let fetched = login(&serde_json::from_str(&json).unwrap_or(Value::Null));
     if fetched.is_empty() {
-        return Err("ログインしている人が分からないため、ノートを保存できません".into());
+        return Err("ログインしている人が分からないため、保存できません".into());
     }
     Ok(fetched)
 }
@@ -844,7 +896,7 @@ pub async fn get_current_user(app: &Host, client: &GitHubClient, owner: Option<&
 
 // --- 送信待ちの様子・送る・ぶつかったものを決める ---
 
-/// ぶつかったもの（本文・日誌のノートは、行ごとのまとめも付ける）
+/// ぶつかったもの（本文・日誌のノート・コメントは、行ごとのまとめも付ける）
 #[derive(Debug, Serialize)]
 pub struct ConflictView {
     #[serde(flatten)]
@@ -866,7 +918,7 @@ pub fn status(app: &Host, owner: &str, repo: &str) -> OfflineStatus {
         .conflicts
         .iter()
         .map(|c| {
-            let hunks = if c.field == "body" || c.field == "journal" {
+            let hunks = if matches!(c.field.as_str(), "body" | "journal" | "comment") {
                 let n = merge::normalize_newlines;
                 merge::merge_lines(&n(&c.base), &n(&c.local), &n(&c.remote))
             } else {
@@ -906,6 +958,11 @@ fn custom_op(conflict: &Conflict, value: String) -> Option<Op> {
             }
             Some(Op::UpdateIssue { number: conflict.number, changes, base: None, at, notice: None })
         }
+        // 本文（body）と分ける。まとめた文を、タスクの本文ではなく、そのコメントへ送る（#567）
+        "comment" => match &conflict.retry {
+            Some(Op::UpdateComment { number, id, .. }) => Some(Op::UpdateComment { number: *number, id: *id, body: value, base: None, at }),
+            _ => None,
+        },
         "journal" => {
             // 人のノート（4-43 #340）なら、同じ人のファイルへ
             let person = match &conflict.retry {
@@ -954,6 +1011,26 @@ pub fn resolve_conflict(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // #567: ぶつかったコメントを手で直したら、タスクの本文ではなく、そのコメントへ送る
+    #[test]
+    fn a_hand_merged_comment_goes_to_the_comment() {
+        let conflict = |retry: Option<Op>| Conflict {
+            id: 1,
+            number: 5,
+            title: String::new(),
+            field: "comment".into(),
+            local: "a".into(),
+            remote: "b".into(),
+            base: "c".into(),
+            message: String::new(),
+            kind: String::new(),
+            retry,
+        };
+        let retry = Op::UpdateComment { number: 5, id: 7, body: "a".into(), base: None, at: String::new() };
+        assert!(matches!(custom_op(&conflict(Some(retry)), "ab".into()), Some(Op::UpdateComment { number: 5, id: 7, body, base: None, .. }) if body == "ab"));
+        assert!(custom_op(&conflict(None), "ab".into()).is_none());
+    }
 
     // UT-39: 変更の履歴は { events, cached_at } の形。つながっているときの cached_at は null
     #[test]

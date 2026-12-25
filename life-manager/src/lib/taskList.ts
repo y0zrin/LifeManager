@@ -1,3 +1,4 @@
+import { nick } from "./nickname";
 import type { GitHubIssue } from "./types";
 import { dueOf } from "./due";
 import { isSectionLabel } from "./section";
@@ -142,7 +143,7 @@ function groupTitle(issue: GitHubIssue, key: Exclude<GroupKey, "none" | "tree">)
     case "field":
       return names.find(isSectionLabel) ?? NONE_TITLE.field;
     case "assignee":
-      return issue.assignees?.[0] ? tr("担当:{login}", { login: issue.assignees[0].login }) : NONE_TITLE.assignee;
+      return issue.assignees?.[0] ? tr("担当:{login}", { login: nick(issue.assignees[0].login) }) : NONE_TITLE.assignee;
     case "milestone":
       return issue.milestone ? tr("マイルストーン:{title}", { title: issue.milestone.title }) : NONE_TITLE.milestone;
   }

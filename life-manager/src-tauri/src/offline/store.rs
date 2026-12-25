@@ -48,7 +48,7 @@ pub struct Notice {
 }
 
 /// 送信待ちの 1 件。Issue の番号は、まだ GitHub に作っていない Issue なら仮の番号（-1, -2, …）
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Op {
     CreateIssue {
@@ -77,6 +77,15 @@ pub enum Op {
         at: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         notice: Option<Notice>,
+    },
+    /// 自分のコメントを編集する（#567）。id は GitHub のコメントの番号（まだ送っていないコメントは編集できない）
+    UpdateComment {
+        number: i64,
+        id: i64,
+        body: String,
+        /// 編集を始めたときの文。None なら GitHub の今の文と比べずに送る（「自分の変更で上書き」）
+        base: Option<String>,
+        at: String,
     },
     /// 設定ファイル（config/*.yaml）の一部を書き換える。kind は config::KINDS のどれか
     SaveConfig {
@@ -135,7 +144,7 @@ impl Op {
     pub fn number(&self) -> i64 {
         match self {
             Op::CreateIssue { temp, .. } => *temp,
-            Op::UpdateIssue { number, .. } | Op::CreateComment { number, .. } => *number,
+            Op::UpdateIssue { number, .. } | Op::CreateComment { number, .. } | Op::UpdateComment { number, .. } => *number,
             Op::AddSubIssue { child, .. } | Op::RemoveSubIssue { child, .. } => *child,
             _ => 0,
         }
@@ -165,7 +174,7 @@ pub struct Conflict {
     pub id: u64,
     pub number: i64,
     pub title: String,
-    /// "title" / "body" / "state" / "milestone" / "config" / "journal" / "error"
+    /// "title" / "body" / "state" / "milestone" / "config" / "journal" / "comment" / "error"
     pub field: String,
     pub local: String,
     pub remote: String,
@@ -490,6 +499,11 @@ fn apply_op(open: &mut Vec<Value>, closed: &mut Vec<Value>, op: &Op, known: &Kno
                 issue["_pending"] = json!(true);
             }
         }
+        Op::UpdateComment { number, .. } => {
+            if let Some(issue) = open.iter_mut().chain(closed.iter_mut()).find(|x| number_of(x) == Some(*number)) {
+                issue["_pending"] = json!(true);
+            }
+        }
         Op::AddSubIssue { parent, child, .. } => link_in_view(open, closed, *parent, *child, true),
         Op::RemoveSubIssue { parent, child, .. } => link_in_view(open, closed, *parent, *child, false),
         _ => {}
@@ -672,12 +686,19 @@ pub fn milestone_views(store: &RepoStore) -> (Vec<Value>, Vec<Value>) {
     (list, closed)
 }
 
-/// Issue のコメントに、送信待ちのコメントを重ねたもの
+/// Issue のコメントに、送信待ちのコメントと編集を重ねたもの
 pub fn comments_view(store: &RepoStore, number: i64, user: &Value) -> Vec<Value> {
     let mut comments = parse_list(store, &format!("comments:{}", number));
     let login = user["login"].as_str().unwrap_or("");
     let avatar = user["avatar_url"].as_str().unwrap_or("");
     for (i, op) in store.outbox.iter().enumerate() {
+        if let Op::UpdateComment { id, body, at, .. } = op {
+            if let Some(c) = comments.iter_mut().find(|c| c["id"].as_i64() == Some(*id)) {
+                c["body"] = json!(body);
+                c["updated_at"] = json!(at);
+                c["_pending"] = json!(true);
+            }
+        }
         if let Op::CreateComment { number: n, body, at, .. } = op {
             if *n == number {
                 comments.push(json!({
@@ -804,6 +825,7 @@ pub fn pending_items(store: &RepoStore) -> Vec<PendingItem> {
                 item("issue", *number, title_of(*number), &describe_changes(changes), at)
             }
             Op::CreateComment { number, at, .. } => item("issue", *number, title_of(*number), "コメントする", at),
+            Op::UpdateComment { number, at, .. } => item("issue", *number, title_of(*number), "コメントを編集する", at),
             Op::SaveConfig { kind, at, .. } => {
                 let label = config::kind(kind).map(|k| k.label).unwrap_or("設定");
                 item("config", 0, label.to_string(), "保存する", at)
@@ -916,6 +938,15 @@ pub fn enqueue_comment(store: &mut RepoStore, number: i64, body: String, user: &
     comments_view(store, number, user).pop().unwrap_or(Value::Null)
 }
 
+/// コメントの編集を並べる（#567）。base は編集を始めたときの文（なければ、今見えている文）。画面に返すコメント（編集したあと）を返す。
+/// 同じコメントの前の編集は外さない（外すと、送っている途中の 1 件が入れ替わる）。前から順に送れば、後の編集が残る
+pub fn enqueue_comment_edit(store: &mut RepoStore, number: i64, id: i64, body: String, base: Option<String>, user: &Value) -> Value {
+    let find = |s: &RepoStore| comments_view(s, number, user).into_iter().find(|c| c["id"].as_i64() == Some(id));
+    let base = base.or_else(|| find(store).and_then(|c| c["body"].as_str().map(String::from)));
+    store.outbox.push(Op::UpdateComment { number, id, body: body.clone(), base, at: now() });
+    find(store).unwrap_or_else(|| json!({ "id": id, "body": body, "user": user, "_pending": true }))
+}
+
 /// 設定の書き換えを並べる。同じ設定の前の書き換えは外し（最後のものだけを送る）、変える前の内容は最初のものを使う。
 /// 前のものを外して後ろに並べるのは、リマインダーが、先に並んでいる Issue の作成より後に送られるようにするため
 pub fn enqueue_config(store: &mut RepoStore, key: &str, json: String, base: Option<String>) {
@@ -926,7 +957,7 @@ pub fn enqueue_config(store: &mut RepoStore, key: &str, json: String, base: Opti
         Op::SaveConfig { kind, base: earlier, json: waiting, .. } if kind == key => {
             // 並んでいる変更を知らずに変えたとき（コマンドとアプリの両方で変えた）は、その分も残す（7-40）
             if let Some(seen) = seen.as_deref().filter(|s| !config::same_json(s, waiting)) {
-                json = config::merge_lists(seen, &json, waiting).unwrap_or_else(|| json.clone());
+                json = config::merge(key, seen, &json, waiting).unwrap_or_else(|| json.clone());
             }
             base = earlier.clone();
             false
@@ -1057,6 +1088,17 @@ pub fn note_comment(store: &mut RepoStore, number: i64, comment: &Value) {
     }
 }
 
+/// 編集したコメントを、手元の写しに入れる（件数は変えない。#567）
+pub fn note_comment_edited(store: &mut RepoStore, number: i64, comment: &Value) {
+    let key = format!("comments:{}", number);
+    let Some(raw) = store.reads.get(&key) else { return };
+    let mut list: Vec<Value> = serde_json::from_str(raw).unwrap_or_default();
+    if let Some(c) = list.iter_mut().find(|c| c["id"].is_i64() && c["id"] == comment["id"]) {
+        *c = comment.clone();
+        store.reads.insert(key, serde_json::to_string(&list).unwrap_or_default());
+    }
+}
+
 // --- サブイシュー（親子） ---
 
 /// 手元の写しの Issue（開いている・閉じた）のうち、pred に合うものを書き換える
@@ -1178,6 +1220,7 @@ pub fn remap(store: &mut RepoStore, temp: i64, real: i64) {
                 }
                 *body = rewrite_refs(body, temp, real);
             }
+            Op::UpdateComment { body, .. } => *body = rewrite_refs(body, temp, real),
             Op::SaveConfig { kind, json, .. } if kind == "reminders" => *json = rewrite_reminders(json, temp, real),
             Op::AddSubIssue { parent, child, .. } | Op::RemoveSubIssue { parent, child, .. } => {
                 if *parent == temp {
@@ -1237,9 +1280,34 @@ pub fn note_milestone(store: &mut RepoStore, milestone: &Value) {
     }
 }
 
+/// 送り終わった 1 件（sent）を送信待ちから外す。送っているあいだに、同じ設定・同じ日のノートが保存し直されていたら、
+/// 送った 1 件はもう並んでいない（enqueue_config・enqueue_journal_notes が外す）ので、何も外さずに false を返す（#574）
+pub fn take_sent(store: &mut RepoStore, sent: &Op) -> bool {
+    let Some(i) = store.outbox.iter().position(|op| op == sent) else { return false };
+    store.outbox.remove(i);
+    true
+}
+
+/// 送っているあいだに保存し直されたものの、比べる元を、送れた内容にする（自分の前の保存と、ぶつかったことにしない。#574）
+pub fn rebase_on_sent(store: &mut RepoStore, sent: &Op) {
+    for op in store.outbox.iter_mut() {
+        match (op, sent) {
+            (Op::SaveConfig { kind, base, .. }, Op::SaveConfig { kind: k, json, .. }) if kind == k => *base = Some(json.clone()),
+            (Op::SaveJournalNotes { date, person, base, .. }, Op::SaveJournalNotes { date: d, person: p, notes, .. }) if date == d && person == p => {
+                *base = Some(notes.clone())
+            }
+            _ => {}
+        }
+    }
+}
+
 pub fn push_conflict(store: &mut RepoStore, mut conflict: Conflict) {
     store.next_conflict += 1;
     conflict.id = store.next_conflict;
+    // コメントのように、題名を知らずに送ったものは、手元の写しから
+    if conflict.title.is_empty() && conflict.number != 0 {
+        conflict.title = find_issue(store, conflict.number).and_then(|i| i["title"].as_str().map(String::from)).unwrap_or_default();
+    }
     store.conflicts.push(conflict);
 }
 
@@ -1417,6 +1485,24 @@ mod tests {
         }
     }
 
+    // つながらない間に登録したニックネーム（#267）: 最後の 1 つだけを送り、その間にほかの人が登録した分は残る
+    #[test]
+    fn a_waiting_nickname_is_sent_last_and_keeps_the_others() {
+        let mut store = store_with(json!([]));
+        let empty = "{}".to_string();
+        store.reads.insert("config:nicknames".into(), empty.clone());
+        let first = config::with_nickname(&empty, "sato-taro", "たろう").unwrap();
+        enqueue_config(&mut store, "nicknames", first.clone(), Some(empty.clone()));
+        let second = config::with_nickname(&first, "sato-taro", "さとう").unwrap();
+        enqueue_config(&mut store, "nicknames", second, Some(first));
+        assert_eq!(pending_config(&store, "nicknames").unwrap(), r#"{"sato-taro":"さとう"}"#);
+        assert_eq!(store.outbox.len(), 1);
+        let Some(Op::SaveConfig { json, base, .. }) = store.outbox.pop() else { panic!() };
+        assert_eq!(base.as_deref(), Some("{}"));
+        let remote = r#"{"suzuki-hana":"はな"}"#;
+        assert_eq!(config::merge("nicknames", &base.unwrap(), &json, remote).unwrap(), r#"{"sato-taro":"さとう","suzuki-hana":"はな"}"#);
+    }
+
     // UT-162: 送信待ちに並んだ変更を知らずに、もう一方が変えても、どちらの分も残る（7-40）
     #[test]
     fn a_waiting_setting_keeps_what_the_other_side_changed() {
@@ -1485,6 +1571,147 @@ mod tests {
         assert_eq!(shown, vec![1, 2, 3]);
         assert!(closed.is_empty());
         assert_eq!(open.iter().find(|i| i["number"] == json!(2)).unwrap()["title"], json!("食パン"));
+    }
+
+    // #567: コメントの編集は、同じコメントに重ねる（件数は変えない）。2 回続けて編集しても、前の編集は外さずに順に並べる
+    #[test]
+    fn comment_edits_are_laid_over_the_comments_in_order() {
+        let mut store = store_with(json!([{ "number": 5, "title": "牛乳", "state": "open", "labels": [], "comments": 2 }]));
+        let me = json!({ "login": "y0zrin" });
+        let big = 5_000_000_001_i64;
+        store.reads.insert("comments:5".into(), json!([{ "id": big, "body": "届きまs", "user": me, "created_at": "a" }, { "id": 2, "body": "b", "user": { "login": "x" } }]).to_string());
+        let shown = enqueue_comment_edit(&mut store, 5, big, "届きます".into(), Some("届きまs".into()), &me);
+        assert_eq!((shown["body"].as_str(), shown["_pending"].as_bool(), shown["created_at"].as_str()), (Some("届きます"), Some(true), Some("a")));
+        // 編集を始めたときの文が分からなければ、今見えている文（前の編集のあと）と比べる
+        enqueue_comment_edit(&mut store, 5, big, "届きます！".into(), None, &me);
+        assert_eq!(store.outbox.len(), 2);
+        assert!(matches!(&store.outbox[1], Op::UpdateComment { base: Some(b), .. } if b == "届きます"));
+        let view = comments_view(&store, 5, &me);
+        assert_eq!((view.len(), view[0]["body"].as_str(), view[1]["_pending"].as_bool()), (2, Some("届きます！"), None));
+        let (open, _) = issues_view(&store);
+        assert_eq!((open[0]["comments"].as_u64(), open[0]["_pending"].as_bool()), (Some(2), Some(true)));
+        assert_eq!(pending_items(&store)[0].action, "コメントを編集する");
+        assert_eq!(store.outbox[0].number(), 5);
+
+        // 送れたら、写しの同じコメントだけを入れ替える
+        store.outbox.clear();
+        note_comment_edited(&mut store, 5, &json!({ "id": big, "body": "届きます！", "user": me }));
+        note_comment_edited(&mut store, 5, &json!({ "id": 99, "body": "ない" }));
+        let view = comments_view(&store, 5, &me);
+        assert_eq!((view.len(), view[0]["body"].as_str(), view[1]["body"].as_str()), (2, Some("届きます！"), Some("b")));
+        assert_eq!(issues_view(&store).0[0]["comments"].as_u64(), Some(2));
+
+        // 送信待ちの形で保存して、読み戻せる
+        let op = Op::UpdateComment { number: 5, id: big, body: "a".into(), base: None, at: "t".into() };
+        let back: Op = serde_json::from_str(&serde_json::to_string(&op).unwrap()).unwrap();
+        assert!(matches!(back, Op::UpdateComment { id, base: None, .. } if id == big));
+    }
+
+    // #574: 送っているあいだに同じ設定・ノートを保存し直しても、後の保存とほかの変更が残り、比べる元は送れた内容になる
+    #[test]
+    fn saving_again_while_sending_keeps_the_newer_one() {
+        let mut store = store_with(json!([{ "number": 5, "title": "牛乳", "state": "open", "labels": [], "comments": 0 }]));
+        let me = json!({ "login": "y0zrin" });
+        enqueue_journal_notes(&mut store, "2026-12-25", Some("y0zrin"), "朝".into(), Some("".into()));
+        enqueue_config(&mut store, "routines", "[1]".into(), Some("[]".into()));
+        enqueue_comment(&mut store, 5, "買った".into(), &me, None);
+
+        // 入れ替わっていなければ、その 1 件だけを外す
+        let sending = store.outbox[0].clone();
+        let mut still = store.clone();
+        assert!(take_sent(&mut still, &sending));
+        assert_eq!(still.outbox.len(), 2);
+        assert!(!take_sent(&mut still, &sending));
+
+        // 送っているあいだに書き足した
+        enqueue_journal_notes(&mut store, "2026-12-25", Some("y0zrin"), "朝と昼".into(), Some("朝".into()));
+        enqueue_journal_notes(&mut store, "2026-12-24", Some("y0zrin"), "前の日".into(), Some("a".into()));
+        assert!(!take_sent(&mut store, &sending));
+        rebase_on_sent(&mut store, &sending);
+        assert_eq!(store.outbox.len(), 4);
+        let notes: Vec<(String, Option<String>)> = store
+            .outbox
+            .iter()
+            .filter_map(|op| match op {
+                Op::SaveJournalNotes { notes, base, .. } => Some((notes.clone(), base.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(notes, [("朝と昼".to_string(), Some("朝".to_string())), ("前の日".to_string(), Some("a".to_string()))]);
+
+        // 設定も同じ
+        let sending = store.outbox[0].clone();
+        assert!(matches!(&sending, Op::SaveConfig { .. }));
+        enqueue_config(&mut store, "routines", "[1,2]".into(), Some("[1]".into()));
+        assert!(!take_sent(&mut store, &sending));
+        rebase_on_sent(&mut store, &sending);
+        assert!(matches!(store.outbox.last(), Some(Op::SaveConfig { json, base: Some(b), .. }) if json == "[1,2]" && b == "[1]"));
+        assert!(store.outbox.iter().any(|op| matches!(op, Op::CreateComment { .. })));
+    }
+
+    // #574: どの種類の変更も、ファイルから読み直したものと同じ 1 件だと分かる（分からないと外せず、同じコメントを何度も送ってしまう）
+    #[test]
+    fn every_kind_is_taken_out_after_reading_the_file_again() {
+        let mut store = store_with(json!([
+            { "number": 5, "title": "牛乳", "state": "open", "labels": [], "comments": 1 },
+            { "number": 6, "title": "卵", "state": "open", "labels": [], "comments": 0 }
+        ]));
+        let me = json!({ "login": "y0zrin" });
+        let notice = Some(Notice { message: "{issue} を作りました".into(), channels: vec!["os".into(), "discord".into()] });
+        let at = "2026-12-25T00:00:00Z".to_string();
+        enqueue_comment(&mut store, 5, "買った".into(), &me, notice.clone());
+        enqueue_config(&mut store, "routines", "[1]".into(), Some("[]".into()));
+        enqueue_journal_notes(&mut store, "2026-12-25", Some("y0zrin"), "朝".into(), None);
+        let all = Changes {
+            title: Some("t".into()),
+            body: Some("本文\r\n2 行目".into()),
+            state: Some("closed".into()),
+            labels: Some(vec!["優先:高".into(), "種別:バグ".into()]),
+            milestone: Some(0),
+            assignees: Some(vec!["a".into()]),
+            state_reason: Some("duplicate".into()),
+            duplicate_issue_id: Some(u64::MAX),
+        };
+        store.outbox.extend([
+            Op::CreateIssue { temp: -1, title: "新".into(), body: "".into(), labels: vec!["優先:高".into()], milestone: Some(-1), assignees: Some(vec![]), at: at.clone(), notice: notice.clone() },
+            Op::UpdateIssue { number: 5, changes: all.clone(), base: Some(all), at: at.clone(), notice },
+            Op::UpdateComment { number: 5, id: 8052418530, body: "直した".into(), base: Some("直しt".into()), at: at.clone() },
+            Op::GenerateJournal { date: "2026-12-25".into(), at: at.clone() },
+            Op::CreateMilestone { temp: -1, title: "α".into(), description: "".into(), due_on: Some("2026-12-31T00:00:00Z".into()), at: at.clone() },
+            Op::UpdateMilestone { number: 1, title: None, description: None, due_on: Some("".into()), state: Some("closed".into()), at: at.clone() },
+            Op::AddSubIssue { parent: 5, child: 6, replace_parent: true, at: at.clone() },
+            Op::RemoveSubIssue { parent: 5, child: 6, at },
+        ]);
+        assert_eq!(store.outbox.len(), 11);
+        let file = serde_json::to_string(&store).unwrap();
+        let sending: RepoStore = serde_json::from_str(&file).unwrap();
+        let mut now: RepoStore = serde_json::from_str(&file).unwrap();
+        for op in &sending.outbox {
+            assert!(take_sent(&mut now, op), "{:?}", op);
+        }
+        assert!(now.outbox.is_empty());
+    }
+
+    // #567: 題名を知らずに送ったもの（コメント）の知らせには、手元の写しの題名を付ける
+    #[test]
+    fn conflicts_without_a_title_take_it_from_the_copy() {
+        let mut store = store_with(json!([{ "number": 5, "title": "牛乳", "state": "open", "labels": [] }]));
+        let conflict = |number: i64, title: &str| Conflict {
+            id: 0,
+            number,
+            title: title.into(),
+            field: "comment".into(),
+            local: String::new(),
+            remote: String::new(),
+            base: String::new(),
+            message: String::new(),
+            kind: String::new(),
+            retry: None,
+        };
+        for c in [conflict(5, ""), conflict(5, "前の題"), conflict(9, ""), conflict(0, "")] {
+            push_conflict(&mut store, c);
+        }
+        assert_eq!(store.conflicts.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), ["牛乳", "前の題", "", ""]);
     }
 
     #[test]

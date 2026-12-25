@@ -1,4 +1,5 @@
 // プルリク（一覧・詳細・作る・マージ・レビュー）。GitHub とのやりとりは Rust（github/pulls.rs）が小さな形にして返す
+import { noteReplied } from "./activity";
 import { invoke } from "./invoke";
 import { tr } from "./i18n";
 
@@ -179,15 +180,18 @@ export const updatePull = (
 export const mergePull = (owner: string, repo: string, number: number, method: MergeMethod, sha: string, deleteBranch: string | null) =>
   invoke<MergeResult>("merge_pull", { owner, repo, number, method, sha, deleteBranch });
 export const reviewPull = (owner: string, repo: string, number: number, event: ReviewEvent, body: string) =>
-  invoke<void>("review_pull", { owner, repo, number, event, body });
+  invoke<void>("review_pull", { owner, repo, number, event, body }).then(() => noteReplied(owner, repo, number));
 export const commentPull = (owner: string, repo: string, number: number, body: string) =>
-  invoke<void>("comment_pull", { owner, repo, number, body });
+  invoke<void>("comment_pull", { owner, repo, number, body }).then(() => noteReplied(owner, repo, number));
+/** 会話の、自分のコメントを編集する（#567） */
+export const editPullComment = (owner: string, repo: string, commentId: number, body: string) =>
+  invoke<void>("edit_pull_comment", { owner, repo, commentId, body });
 export const commentPullLine = (
   owner: string,
   repo: string,
   number: number,
   c: { commitId: string; path: string; line: number; side: "LEFT" | "RIGHT"; body: string },
-) => invoke<void>("comment_pull_line", { owner, repo, number, ...c });
+) => invoke<void>("comment_pull_line", { owner, repo, number, ...c }).then(() => noteReplied(owner, repo, number));
 export const setPullReviewers = (owner: string, repo: string, number: number, add: string[], remove: string[]) =>
   invoke<void>("set_pull_reviewers", { owner, repo, number, add, remove });
 export const updatePullBranch = (owner: string, repo: string, number: number, headSha: string) =>

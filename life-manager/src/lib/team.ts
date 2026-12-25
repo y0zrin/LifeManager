@@ -59,6 +59,8 @@ export interface TeamOverview {
   admin: boolean;
   /** 書き込めるか（メンバーを読めるか） */
   push: boolean;
+  /** 非公開リポジトリか */
+  private: boolean;
   /** 持ち主が組織か（権限を選べる） */
   organization: boolean;
   members: Member[];

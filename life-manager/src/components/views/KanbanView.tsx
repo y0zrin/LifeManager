@@ -30,6 +30,7 @@ import { isMobile as isPhone } from "../../lib/platform";
 import { joinNames, tr, trx } from "../../lib/i18n";
 import { pauseRemoteRefresh } from "../../lib/remoteRefresh";
 import { searchKey } from "../../lib/searchKey";
+import { initialOf, nick } from "../../lib/nickname";
 
 interface KanbanViewProps {
   owner: string;
@@ -232,7 +233,7 @@ function BoardNote({ issue, look, me, working, pull, onOpenPull, onMove }: NoteP
   const overdue = days !== null && days < 0;
   const names = (issue.assignees ?? []).map((a) => a.login);
   const mine = !!me && names.includes(me);
-  const others = names.filter((n) => n !== me);
+  const others = names.filter((n) => n !== me).map(nick);
   const quest = look === "quest";
   // 番号で決まる、少しの傾き（毎回同じ）
   const tilt = (((issue.number * 37) % 7) - 3) * 0.4;
@@ -273,10 +274,10 @@ function BoardNote({ issue, look, me, working, pull, onOpenPull, onMove }: NoteP
           quest ? (
             <span className="bd-hanko">{tr("受注")}</span>
           ) : (
-            <span className="bd-magnet">{me.slice(0, 1).toUpperCase()}</span>
+            <span className="bd-magnet">{initialOf(me)}</span>
           )
         ) : others.length > 0 && !quest ? (
-          <span className="bd-magnet other">{others[0].slice(0, 1).toUpperCase()}</span>
+          <span className="bd-magnet other">{([...others[0]][0] ?? "").toUpperCase()}</span>
         ) : null}
         <span className={mine ? "bd-mine" : "bd-who"}>
           {mine ? (others.length > 0 ? tr("自分・{join}", { join: others.join(tr("・")) }) : tr("自分")) : others.length > 0 ? others.join(tr("・")) : quest ? tr("受注者 募集中") : tr("担当なし")}
@@ -684,7 +685,7 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
     const names = (issue?.assignees ?? []).map((a) => a.login);
     if (!issue || !currentUser || names.includes(currentUser)) return;
     if (names.length > 0) {
-      setDeskNote(tr("#{n} は {join} の担当です（Issue の詳細で担当を変えられます）", { n, join: names.join(tr("・")) }));
+      setDeskNote(tr("#{n} は {join} の担当です（Issue の詳細で担当を変えられます）", { n, join: names.map(nick).join(tr("・")) }));
       return;
     }
     onAssignToMe(n);
@@ -695,7 +696,7 @@ export function KanbanView({ owner, repo, issues, labels, milestones, collaborat
     if (!draggedIssue) return null;
     const names = (draggedIssue.assignees ?? []).map((a) => a.login);
     if (names.includes(currentUser)) return { ok: false, text: look === "quest" ? tr("もう受注しています") : tr("もう自分の担当です") };
-    if (names.length > 0) return { ok: false, text: tr("ほかの人（{join}）の担当です", { join: names.join(tr("・")) }) };
+    if (names.length > 0) return { ok: false, text: tr("ほかの人（{join}）の担当です", { join: names.map(nick).join(tr("・")) }) };
     return { ok: true, text: desk.drop };
   })();
   const cols = columnsOf(genre);

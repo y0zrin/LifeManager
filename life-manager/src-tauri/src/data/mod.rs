@@ -296,6 +296,16 @@ pub async fn create_comment(app: &Host, b: &Backend, owner: &str, repo: &str, nu
     };
 }
 
+pub async fn update_comment(app: &Host, b: &Backend, owner: &str, repo: &str, number: i64, id: i64, body: String, base: Option<String>) -> Result<String, String> {
+    if body.trim().is_empty() {
+        return Err("コメントを入れてください".to_string());
+    }
+    return match b {
+        Backend::GitHub(c) => offline::update_comment(app, c, owner, repo, number, id, body, base).await,
+        Backend::Local(p) => local::comments::update(p, number, id, &body),
+    };
+}
+
 pub async fn list_timeline(app: &Host, b: &Backend, owner: &str, repo: &str, number: u32) -> Result<String, String> {
     return match b {
         Backend::GitHub(c) => offline::list_timeline(app, c, owner, repo, number).await,
@@ -366,6 +376,14 @@ pub async fn save_config(app: &Host, b: &Backend, owner: &str, repo: &str, key: 
     return match b {
         Backend::GitHub(c) => offline::save_config(app, c, owner, repo, key, json, base).await,
         Backend::Local(p) => local::config::save(p, key, &json, base.as_deref()),
+    };
+}
+
+/// 自分のニックネームを登録する（空なら外す。#267）
+pub async fn save_nickname(app: &Host, b: &Backend, owner: &str, repo: &str, nickname: &str) -> Result<String, String> {
+    return match b {
+        Backend::GitHub(c) => offline::save_nickname(app, c, owner, repo, nickname).await,
+        Backend::Local(_) => Err("ローカルのみのプロジェクトでは、ニックネームは登録できません".to_string()),
     };
 }
 

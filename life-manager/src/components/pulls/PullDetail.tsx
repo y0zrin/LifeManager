@@ -26,6 +26,7 @@ import { MergeBox } from "./MergeBox";
 import { PullConversation } from "./PullConversation";
 import { PullFiles, type LineCommentDraft } from "./PullFiles";
 import { tr, trx } from "../../lib/i18n";
+import { nick } from "../../lib/nickname";
 
 type Tab = "conversation" | "files" | "commits" | "checks";
 const TABS: Tab[] = ["conversation", "files", "commits", "checks"];
@@ -240,7 +241,7 @@ export function PullDetail(props: PullDetailProps) {
     else if (url || fallback) openUrl((url || fallback)!).catch(() => {});
   };
   // 見出しの下の 1 行（だれが、どのブランチのいくつのコミットを、どこに）
-  const flow = { who: author || tr("だれか"), head: detail.head, n: detail.commits, base: detail.base };
+  const flow = { who: author ? nick(author) : tr("だれか"), head: detail.head, n: detail.commits, base: detail.base };
   const flowTags = [<b />, <code className="pr-branch" />, <code className="pr-branch" />];
   // 本文の Closes でつながる Issue（押すと開く）
   const closeLinks = (
@@ -323,9 +324,9 @@ export function PullDetail(props: PullDetailProps) {
           const verdict = detail.verdicts.approved.includes(login) ? "ok" : detail.verdicts.changes_requested.includes(login) ? "ng" : "wait";
           return (
             <span key={login} className={`pr-reviewer ${verdict}`} title={verdict === "ok" ? tr("承認しました") : verdict === "ng" ? tr("修正を依頼しました") : tr("レビューを待っています")}>
-              {verdict === "ok" ? "✔" : verdict === "ng" ? "✖" : "⏳"} {login}
+              {verdict === "ok" ? "✔" : verdict === "ng" ? "✖" : "⏳"} {nick(login)}
               {waiting.includes(login) && canPush && detail.state === "open" && (
-                <button type="button" className="pr-reviewer-x" aria-label={tr("{login} へのお願いを取り消す", { login })} onClick={() => changeReviewers([], [login])}>
+                <button type="button" className="pr-reviewer-x" aria-label={tr("{login} へのお願いを取り消す", { login: nick(login) })} onClick={() => changeReviewers([], [login])}>
                   ×
                 </button>
               )}
@@ -341,7 +342,7 @@ export function PullDetail(props: PullDetailProps) {
               <span className="pr-picker-menu" role="menu">
                 {candidates.map((c) => (
                   <button key={c.login} type="button" role="menuitem" onClick={() => changeReviewers([c.login], [])}>
-                    {c.login}
+                    {nick(c.login)}
                     {reviewed.includes(c.login) && <span className="muted">{tr("（もう一度）")}</span>}
                   </button>
                 ))}

@@ -20,6 +20,7 @@ import { PhoneBtn, PhoneRow, PhoneSeg, useHeightVar } from "./PhoneBar";
 import { PhoneHead } from "./PhoneHead";
 import { cardTags, statusLook, tagText } from "./PhoneCard";
 import { StateSheet } from "./StateSheet";
+import { nickFull } from "../../lib/nickname";
 
 interface PhoneDetailProps<K extends string> {
   issue: GitHubIssue;
@@ -100,7 +101,7 @@ export function PhoneDetail<K extends string>({
             <EstimateChip issue={issue} bare />
             {issue.milestone && <span className="idm-meta-ms">🎯 {issue.milestone.title}</span>}
             {cardTags(issue).map((l) => <span key={l.name} className="pt-tag">{tagText(l.name)}</span>)}
-            {(issue.assignees ?? []).map((a) => <Avatar key={a.login} login={a.login} url={a.avatar_url} title={a.login} className="avatar-md" />)}
+            {(issue.assignees ?? []).map((a) => <Avatar key={a.login} login={a.login} url={a.avatar_url} title={nickFull(a.login)} className="avatar-md" />)}
           </div>
           {todos.length > 0 && (
             <div className="idm-checks">

@@ -1,4 +1,5 @@
 // Issue（開いている・閉じた）の読み込みと操作。コメント・サブイシュー（親子）・テンプレート・変更の履歴・見積もりも
+import { noteReplied } from "../../lib/activity";
 import { useState, useCallback, useRef } from "react";
 import { invoke } from "../../lib/invoke";
 import { invokeWrite } from "../../lib/sending";
@@ -566,6 +567,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
         owner, repo, issueNumber, body,
         notice: eventNotice("comment_added", `💬 {issue} ${issueTitle} にコメント`),
       });
+      noteReplied(owner, repo, issueNumber);
       setStatus(tr("{issueRef} にコメントを追加{v}", { issueRef: issueRef(issueNumber), v: isPending(result) ? PENDING_NOTE : "" }));
       try {
         return JSON.parse(result as string) as GitHubComment;
@@ -575,6 +577,18 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
     } catch (e) {
       setStatus(tr("コメントを送れませんでした: ") + friendlyError(e));
       throw e;
+    }
+  }
+
+  /** 自分のコメントを編集する（#567）。base は編集を始めたときの文。できなければ、わけの文を投げる */
+  async function updateComment(issueNumber: number, commentId: number, body: string, base: string): Promise<GitHubComment> {
+    try {
+      const result = (await invoke("update_comment", { owner, repo, issueNumber, commentId, body, base })) as string;
+      setStatus(tr("{issueRef} のコメントを編集{v}", { issueRef: issueRef(issueNumber), v: isPending(result) ? PENDING_NOTE : "" }));
+      return JSON.parse(result) as GitHubComment;
+    } catch (e) {
+      // 404 は、ほかの所でコメントが消された（リポジトリが見つからない、の文にしない）
+      throw tr("コメントを編集できませんでした: ") + (String(e).startsWith("HTTP 404") ? tr("このコメントは見つかりません") : friendlyError(e));
     }
   }
 
@@ -673,7 +687,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
     closeIssue, reopenIssue, clearStatusAfterMerge, promoteIssue, changeIssueStatus, assignToMe, createIssue, createMemo, updateIssue, updateIssueBody,
     retrySending, discardSending,
     ensureEstimateLabel, setEstimate,
-    listComments, createComment,
+    listComments, createComment, updateComment,
     listIssueTemplates, addIssueTemplates,
     listTimeline, listTimelineAt,
     listSubIssues, addSubIssue, createSubIssue, removeSubIssue,

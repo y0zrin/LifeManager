@@ -65,6 +65,7 @@ import * as gitApi from "./lib/git";
 import { CommandPalette } from "./components/common/CommandPalette";
 import { IssueDetailModal } from "./components/common/IssueDetailModal";
 import { IssueIndexContext, type IssueIndex } from "./components/common/SubIssueMarks";
+import { MentionContext } from "./components/common/MentionTextarea";
 import { SyncIndicator } from "./components/common/SyncIndicator";
 import { ConflictDialog } from "./components/common/ConflictDialog";
 import { SetupView } from "./components/views/SetupView";
@@ -108,6 +109,7 @@ import type { Todo } from "./lib/activity";
 import { manualSection, openManual } from "./lib/manual";
 import { motionOn, setMotionEnabled, stepDirection, withTransition } from "./lib/motion";
 import { tr, trx, jaOf } from "./lib/i18n";
+import { nick, nicknameOf } from "./lib/nickname";
 
 /** phone: スマホの下の帯での名前（長いものは \n で 2 行に。となりとくっつかないように） */
 type NavItem = { key: ViewType; icon: string; label: string; phone?: string };
@@ -364,10 +366,18 @@ function App() {
   const [assigneeRequest, setAssigneeRequest] = useState<{ login: string; at: number } | null>(null);
   // マイルストーンの「📊 ボードでタスクを足す」: ボードをそのマイルストーンで絞って開く
   const [boardFocus, setBoardFocus] = useState<{ milestone: number; nonce: number } | null>(null);
+  // 🆘 を送った・送信待ちが変わった・送れたら、開いている詳細のコメントを読み直す
+  const [commentsVersion, setCommentsVersion] = useState(0);
   // オフラインのあいだの変更（送信待ち）。送信待ちが変わったら手元の写しで、送れたら GitHub から読み直す
   const offline = useOffline(gh.owner, gh.repo, gh.connected, {
-    onChanged: gh.reloadCached,
-    onSynced: gh.loadAll,
+    onChanged: () => {
+      setCommentsVersion((v) => v + 1);
+      return gh.reloadCached();
+    },
+    onSynced: () => {
+      setCommentsVersion((v) => v + 1);
+      return gh.loadAll();
+    },
     // 仮の番号の Issue を開いていたら、GitHub に作られた番号に切り替える
     onCreated: (temp, real) => setSelectedIssue((cur) => (cur === temp ? real : cur)),
   });
@@ -378,6 +388,7 @@ function App() {
     onFocus: () => {
       void gh.loadLabels();
       void gh.loadMilestones();
+      void gh.loadSettingsFor("names");
     },
   });
   // コマンド（lifemanager）が変えることのある、この PC のプロジェクトの一覧と作業フォルダ・開いた画面の設定（7-40）
@@ -411,6 +422,11 @@ function App() {
     [retrySending, discardSending],
   );
   // 番号で Issue を引く（カードに親の題名を出すなど）
+  // コメントの欄の @ の候補。ローカルのプロジェクトは、呼んでも知らせが届かないので出さない
+  const mentionPeople = useMemo(
+    () => (gh.isLocal ? [] : gh.collaborators.filter((c) => c.login.toLowerCase() !== gh.currentUser.toLowerCase())),
+    [gh.isLocal, gh.collaborators, gh.currentUser],
+  );
   const issueIndex = useMemo<IssueIndex>(() => {
     const byNumber = new Map<number, GitHubIssue>();
     for (const i of gh.closedIssues) byNumber.set(i.number, i);
@@ -925,8 +941,6 @@ function App() {
   }, [display.settings.closeToTray]);
   // 🆘 助けを求める（Issue の詳細・作業タブから）。いっしょに送れるものは、開いたときのもの
   const [helpFor, setHelpFor] = useState<{ number: number; title: string; context: HelpContext } | null>(null);
-  // 🆘 を送ったら、開いている詳細のコメントを読み直す
-  const [commentsVersion, setCommentsVersion] = useState(0);
   const askHelp = useCallback(async (issue: { number: number; title: string }) => {
     // 作業の画面を開いていないと、git のようすが古いことがあるので読み直す
     const st = folder && !isMobile ? await gitApi.readStatus(folder).catch(() => git.status) : null;
@@ -1200,6 +1214,7 @@ function App() {
         onClose={onClose}
         listComments={gh.listComments}
         createComment={gh.createComment}
+        updateComment={gh.updateComment}
         availableLabels={gh.visibleLabels}
         milestones={gh.milestones}
         collaborators={gh.collaborators}
@@ -1653,6 +1668,7 @@ function App() {
           {view === "insights" && gh.connected && (
             <InsightsView
               events={activity.feed?.events ?? null}
+              onAddNickname={gh.nicknamesRead && !nicknameOf(gh.currentUser) ? () => openSettings("connection", "settings-nickname") : undefined}
               me={gh.currentUser}
               today={gh.isLocal ? {
                 closedIssues: gh.closedIssues,
@@ -1832,6 +1848,7 @@ function App() {
               owner={gh.owner}
               repo={gh.repo}
               onSetupLabels={gh.setupLabels}
+              onSaveNickname={gh.saveNickname}
               onUpdateLabel={gh.updateLabel}
               onDeleteLabel={gh.deleteLabel}
               onCreateLabel={gh.createLabel}
@@ -2044,7 +2061,7 @@ function App() {
           onSend={async (body, to) => {
             const sent = await gh.createComment(helpFor.number, body);
             setCommentsVersion((v) => v + 1);
-            const who = to.map((l) => `@${l}`).join(" ");
+            const who = to.map((l) => `@${nick(l)}`).join(" ");
             // つながらないときは送信待ち（まだ呼べていない）。つながったら送る
             gh.setStatus(sent?._pending
               ? tr("🆘 {issueRef} で {who} に助けを求めるコメントは、まだ送れていません（つながったら送ります）", { issueRef: issueRef(helpFor.number), who })
@@ -2060,7 +2077,9 @@ function App() {
       <SendingContext.Provider value={sendingActions}>
         <EstimateUnitContext.Provider value={gh.estimateUnit}>
           <PhoneSlotContext.Provider value={phoneSlot}>
-            <PhoneMemoContext.Provider value={display.settings.memoButton}>{shell}</PhoneMemoContext.Provider>
+            <PhoneMemoContext.Provider value={display.settings.memoButton}>
+              <MentionContext.Provider value={mentionPeople}>{shell}</MentionContext.Provider>
+            </PhoneMemoContext.Provider>
           </PhoneSlotContext.Provider>
         </EstimateUnitContext.Provider>
       </SendingContext.Provider>

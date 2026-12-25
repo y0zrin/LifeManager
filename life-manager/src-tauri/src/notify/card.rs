@@ -77,8 +77,10 @@ fn usable_name(who: &str) -> Option<String> {
 
 fn color(event: &str) -> u32 {
     return match event {
-        "issue_closed" => 0x3fb950,
-        "issue_reopened" => 0xd29922,
+        "issue_closed" | "help_done" | "review_approved" => 0x3fb950,
+        "issue_reopened" | "review_done" | "milestone_cleared" => 0xd29922,
+        "help_asked" => 0xf85149,
+        "pull_merged" => 0xa371f7,
         "status_changed" | "todo_toggled" | "issue_updated" => 0x8b949e,
         _ => 0x4c9aff,
     };
@@ -90,7 +92,9 @@ fn weight(event: &str) -> u8 {
         "issue_updated" => 1,
         "todo_toggled" => 2,
         "status_changed" | "issue_promoted" => 3,
-        "issue_created" | "routine_created" => 4,
+        "issue_created" | "routine_created" | "line_comment" => 4,
+        "pull_merged" => 6,
+        "milestone_cleared" => 7,
         _ => 5,
     };
 }
@@ -111,9 +115,9 @@ impl Card {
         };
     }
 
-    /// 待たずに送り、ほかの操作とまとめない物（コメントと、人を呼ぶ物）
+    /// 待たずに送り、ほかの操作とまとめない物（コメントと 🆘、全員を呼ぶ物）
     pub fn urgent(&self) -> bool {
-        return self.everyone || self.lines.iter().any(|l| l.event == "comment_added");
+        return self.everyone || self.lines.iter().any(|l| matches!(l.event.as_str(), "comment_added" | "help_asked" | "help_done"));
     }
 
     pub fn by(&self, other: &Card) -> bool {
@@ -159,13 +163,13 @@ impl Card {
 }
 
 fn add_line(lines: &mut Vec<Line>, line: Line) {
-    let undoes = match line.event.as_str() {
-        "issue_reopened" => "issue_closed",
-        "issue_closed" => "issue_reopened",
-        _ => "",
+    let undoes: &[&str] = match line.event.as_str() {
+        "issue_reopened" => &["issue_closed", "milestone_cleared"],
+        "issue_closed" => &["issue_reopened"],
+        _ => &[],
     };
     // 完了にしてすぐ元に戻した（その逆も）: どちらも送らない
-    if let Some(i) = lines.iter().position(|l| l.event == undoes) {
+    if let Some(i) = lines.iter().position(|l| undoes.contains(&l.event.as_str())) {
         lines.remove(i);
         return;
     }
@@ -198,10 +202,11 @@ fn add_line(lines: &mut Vec<Line>, line: Line) {
 /// 状態の変更の、前と後の間に置く印（画面の lib/noticeText.ts と同じ）
 const ARROW: &str = " → ";
 
-/// 同じ人の操作を、1 通に何枚入れるか（1 枚は入れる）。全部が同じ操作なら一覧にするので、LIST_MAX まで
+/// 同じ人の操作を、1 通に何枚入れるか（1 枚は入れる）。初めの方が同じ操作なら、そこまでを一覧にする（LIST_MAX まで）
 pub fn fit(cards: &[&Card]) -> usize {
-    if listed(cards) {
-        return cards.len().min(LIST_MAX);
+    let same = cards.iter().take_while(|c| c.lines.len() == 1 && c.lines == cards[0].lines).count();
+    if same >= LIST_FROM {
+        return same.min(LIST_MAX);
     }
     let mut total = 0;
     let mut n = 0;
@@ -389,7 +394,16 @@ pub mod tests {
         assert_eq!(payload(&refs[..3], "r")["embeds"].as_array().unwrap().len(), 3);
         let other = card("ken", 99, "issue_created", "作成しました");
         let mixed: Vec<&Card> = refs[..11].iter().copied().chain([&other]).collect();
-        assert_eq!(fit(&mixed), EMBEDS_MAX);
+        // まとめて完了にして、最後の 1 つが別の通知になっても、同じ操作は一覧にする
+        assert_eq!(fit(&mixed), 11);
+        let others: Vec<Card> = (1..=12).map(|n| card("ken", n, "status_changed", &format!("{} → 進行中", n))).collect();
+        assert_eq!(fit(&others.iter().collect::<Vec<_>>()), EMBEDS_MAX);
+    }
+
+    #[test]
+    fn undo_also_takes_back_the_milestone() {
+        let mut c = card("ken", 12, "milestone_cleared", "完了しました");
+        assert!(!c.add(card("ken", 12, "issue_reopened", "再開しました")));
     }
 
     #[test]

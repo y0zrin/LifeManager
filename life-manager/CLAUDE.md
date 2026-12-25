@@ -96,7 +96,11 @@ src-tauri/src/
 
 ## イベント通知タイプ
 `issue_created`, `routine_created`, `issue_closed`, `issue_reopened`,
-`status_changed`, `comment_added`, `todo_toggled`, `issue_promoted`, `issue_updated`
+`status_changed`, `comment_added`, `todo_toggled`, `issue_promoted`, `issue_updated`,
+`help_asked`, `help_done`, `pull`, `review`, `release`, `milestone_cleared`
+
+- 設定はイベントごとに 送らない・送る・@everyone（`src/lib/noticeLevels.ts`。Rust は routine.rs の `discord_level`）
+- タスクの書き込みは `notice` を一緒に渡す。プルリク・レビュー・リリースは、済んだ後に `src/lib/eventNotice.ts` から送る
 
 ## コーディング規約
 - ハードコードの色・サイズは使わない → CSS変数 (`--text-primary`, `--bg-secondary` 等)

@@ -3399,21 +3399,23 @@ html.phone .settings-pane-body .gantt-color input {
   height: 32px;
 }
 
-/* イベント通知の表は、どのマスも指で押せる大きさに */
-html.phone .settings-event-row {
-  padding: 0 0 0 var(--space-sm);
+/* Discord に送るイベント: 行を押すと、下から 3 つの選択肢が出る */
+html.phone .ev-groups {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-html.phone .settings-event-row > label {
+html.phone .ev-row {
   display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  height: 48px;
-}
-
-html.phone .settings-event-header {
-  padding-right: 0;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: none;
+  text-align: left;
 }
 
 /* プロジェクトごとのトークンは、表にしないで縦に並べる */

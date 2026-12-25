@@ -1,5 +1,4 @@
 // GitHub とやりとりするフック（useGitHub と、その分け先）で共通に使うもの
-import type { EventNotificationConfig, EventNotice, EventType } from "../../lib/types";
 import { tr, jaOf } from "../../lib/i18n";
 
 /** つながらないときの変更は送信待ちに並ぶ（結果に _pending が付く）。そのときに状態の表示に添える言葉 */
@@ -26,26 +25,3 @@ export interface RepoScope {
   /** エラーを、画面に出す言葉に直す（404・401・403） */
   friendlyError: (e: unknown) => string;
 }
-
-/** イベント通知の設定が保存されていないときの決まり: 全イベント Discord のみ有効 */
-export const DEFAULT_EVENT_NOTIF_CONFIG: EventNotificationConfig = {
-  enabled: true,
-  os_for_own_actions: false,
-  events: {
-    issue_created: { enabled: true, channels: ["discord"] },
-    routine_created: { enabled: true, channels: ["os", "discord"] },
-    issue_closed: { enabled: true, channels: ["discord"] },
-    issue_reopened: { enabled: true, channels: ["discord"] },
-    status_changed: { enabled: true, channels: ["discord"] },
-    comment_added: { enabled: true, channels: ["discord"] },
-    todo_toggled: { enabled: true, channels: ["discord"] },
-    issue_promoted: { enabled: true, channels: ["discord"] },
-    issue_updated: { enabled: true, channels: ["discord"] },
-  },
-};
-
-/**
- * 操作と一緒にバックエンドへ渡す通知（Discord・OS）。GitHub に送れたときに出る（つながらないときは、つながって送れたとき）。
- * 送らない設定なら null
- */
-export type MakeEventNotice = (eventType: EventType, title: string, text: string) => EventNotice | null;

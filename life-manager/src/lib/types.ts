@@ -158,7 +158,8 @@ export interface EventNotice {
   channels: string[];
   /** Discord に送るカード（Rust の notify/card.rs の NoticeCard） */
   card: {
-    event: EventType;
+    /** 設定のイベントより細かい種類（印と色を決める。pull_merged など） */
+    event: string;
     icon: string;
     title: string;
     text: string;
@@ -252,18 +253,32 @@ export type EventType =
   | "comment_added"
   | "todo_toggled"
   | "issue_promoted"
-  | "issue_updated";
+  | "issue_updated"
+  | "help_asked"
+  | "help_done"
+  /** プルリクの作成とマージ */
+  | "pull"
+  /** レビューの依頼と結果 */
+  | "review"
+  | "release"
+  | "milestone_cleared";
 
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
-  issue_created: tr("Issue作成"),
-  routine_created: tr("ルーチン実行"),
-  issue_closed: tr("Issue完了"),
-  issue_reopened: tr("Issue再開"),
-  status_changed: tr("状態変更"),
-  comment_added: tr("コメント追加"),
-  todo_toggled: tr("チェックボックス操作"),
-  issue_promoted: tr("メモ昇華"),
-  issue_updated: tr("Issue編集"),
+  issue_created: tr("タスクの作成"),
+  routine_created: tr("ルーチンの作成"),
+  issue_closed: tr("完了"),
+  issue_reopened: tr("再開"),
+  status_changed: tr("状態の変更"),
+  comment_added: tr("コメント"),
+  todo_toggled: tr("Todo のチェック"),
+  issue_promoted: tr("メモをタスクに変更"),
+  issue_updated: tr("タスクの編集"),
+  help_asked: tr("🆘 助けて"),
+  help_done: tr("🆘 解決"),
+  pull: tr("プルリクの作成とマージ"),
+  review: tr("レビューの依頼と結果"),
+  release: tr("リリース"),
+  milestone_cleared: tr("マイルストーンの達成"),
 };
 
 /** ボードのジャンル（タブ）: 未整理（整理して、やることを決める）・着手済み（やっていることを追う）・確認待ち（確かめて、終わらせる） */

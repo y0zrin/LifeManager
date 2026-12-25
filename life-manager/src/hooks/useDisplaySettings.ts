@@ -13,10 +13,10 @@ export type SidebarPosition = "left" | "right" | "top" | "bottom";
 
 export const SIDEBAR_POSITIONS: SidebarPosition[] = ["left", "right", "top", "bottom"];
 
-/** メモのボタン（📝）を置く角。hidden はボタンを出さない（Ctrl+M だけで開く） */
-export type MemoButtonPosition = "top-right" | "bottom-right" | "top-left" | "bottom-left" | "hidden";
+/** メモのボタン（📝）を置く所。bar は上のバーの 🔔 の隣（PC だけ）、hidden はボタンを出さない（Ctrl+M だけで開く） */
+export type MemoButtonPosition = "bar" | "top-right" | "bottom-right" | "top-left" | "bottom-left" | "hidden";
 
-export const MEMO_BUTTON_POSITIONS: MemoButtonPosition[] = ["top-right", "bottom-right", "top-left", "bottom-left", "hidden"];
+export const MEMO_BUTTON_POSITIONS: MemoButtonPosition[] = ["bar", "top-right", "bottom-right", "top-left", "bottom-left", "hidden"];
 
 /** 画面の動き。ふつう = 動いた向きで種類を変える（縦・横・奥行き）、少なめ = うすく出るだけ */
 export type MotionLevel = "normal" | "reduced";
@@ -47,11 +47,13 @@ export interface DisplaySettings {
 }
 
 const STORAGE_KEY = "display-settings";
+/** 保存した設定の形。2 = メモのボタンのはじめの場所が、左下から上のバーになった後（#607） */
+const SAVED_FORM = 2;
 const DEFAULTS: DisplaySettings = {
   branchStyle: "label",
   sidebarPosition: "left",
   // スマホは右下（親指が届き、中身の大事な左側にかぶらない。#205）
-  memoButton: isMobile ? "bottom-right" : "bottom-left",
+  memoButton: isMobile ? "bottom-right" : "bar",
   motion: "normal",
   theme: "chalk",
   ganttColors: DEFAULT_BAR_COLORS,
@@ -92,6 +94,17 @@ function loadQuietTime(saved: unknown): QuietTime {
   return { on: q.on === true, from: time(q.from, DEFAULTS.quietTime.from), to: time(q.to, DEFAULTS.quietTime.to) };
 }
 
+/**
+ * メモのボタンの場所。前は左下がはじめの場所で、一覧に重なっていたので、左下のままの PC は上のバーに移す（#607）。
+ * 前の保存では「はじめのまま」と「自分で左下を選んだ」を見分けられない。移した後に左下を選び直したら、そのまま使う
+ */
+export function memoButtonFrom(saved: { memoButton?: unknown; form?: unknown }, mobile: boolean): MemoButtonPosition {
+  const at = saved.memoButton as MemoButtonPosition;
+  if (!MEMO_BUTTON_POSITIONS.includes(at)) return mobile ? "bottom-right" : "bar";
+  if (mobile) return at === "bar" ? "bottom-right" : at;
+  return at === "bottom-left" && !(Number(saved.form) >= 2) ? "bar" : at;
+}
+
 /** 保存してある表示の設定（起動のはじめにテーマを当てるのにも使う） */
 export function loadDisplaySettings(): DisplaySettings {
   try {
@@ -99,7 +112,7 @@ export function loadDisplaySettings(): DisplaySettings {
     return {
       branchStyle: saved.branchStyle === "line" ? "line" : DEFAULTS.branchStyle,
       sidebarPosition: SIDEBAR_POSITIONS.includes(saved.sidebarPosition) ? saved.sidebarPosition : DEFAULTS.sidebarPosition,
-      memoButton: MEMO_BUTTON_POSITIONS.includes(saved.memoButton) ? saved.memoButton : DEFAULTS.memoButton,
+      memoButton: memoButtonFrom(saved, isMobile),
       motion: saved.motion === "reduced" ? "reduced" : DEFAULTS.motion,
       theme: [saved.theme, saved.boardLook, localStorage.getItem(OLD_BOARD_LOOK_KEY)].find(isTheme) ?? DEFAULTS.theme,
       ganttColors: loadGanttColors(saved.ganttColors),
@@ -139,7 +152,7 @@ export function useDisplaySettings() {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, form: SAVED_FORM }));
       } catch {
         // 保存できなくても表示は切り替わる
       }

@@ -12914,6 +12914,31 @@ form.team-me .team-row-main {
   height: 0;
 }
 
+/* 上のバー（PC のはじめの場所。#607）: ボタンはバーの中（.topbar-memo）にあり、欄はバーのすぐ下に開く */
+.memo-fab-wrap.at-bar {
+  top: calc(var(--edge-top) - 2px);
+  right: calc(var(--edge-right) + var(--fab-gap));
+  height: 0;
+}
+
+.at-bar > .memo-fab,
+.at-bar > .memo-fab-tip {
+  display: none;
+}
+
+/* 窓が細くて上のバーがないときは、右下に出す */
+@media (max-width: 639px) {
+  .memo-fab-wrap.at-bar {
+    top: auto;
+    bottom: calc(var(--edge-bottom) + var(--fab-gap));
+    height: var(--fab-size);
+  }
+
+  .at-bar > .memo-fab {
+    display: grid;
+  }
+}
+
 /* ほかの欄で文字を打っているあいだは、近いほうの画面の端（上か下）へよける。
    選んでまとめて変えている（下の帯が出ている）あいだは、下の角のボタンもよける */
 .memo-fab-wrap.away.at-bottom-left,
@@ -12951,6 +12976,18 @@ form.team-me .team-row-main {
 .at-top-right .memo-pop,
 .at-bottom-right .memo-pop {
   right: 0;
+}
+
+.at-bar .memo-pop {
+  top: 10px;
+  right: 0;
+}
+
+@media (max-width: 639px) {
+  .at-bar .memo-pop {
+    top: auto;
+    bottom: calc(100% + 12px);
+  }
 }
 
 .at-hidden .memo-pop {
@@ -23542,6 +23579,22 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
+}
+
+.topbar-memo {
+  min-width: 38px;
+  min-height: 32px;
+  padding: 3px 8px;
+  border: 1px solid var(--accent-green-hover);
+  border-radius: var(--radius-md);
+  background: var(--accent-green);
+  font-size: var(--font-md);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.topbar-memo:hover {
+  background: var(--accent-green-hover);
 }
 
 .topbar-help:hover {

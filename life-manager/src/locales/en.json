@@ -4128,5 +4128,19 @@
  "通知を追加": "Add notification",
  "通知の設定を読めませんでした: {0}": "Couldn't read the notification settings: {0}",
  "通知を送りました": "Notification sent",
- "今は該当するタスクがないので、送りませんでした": "Nothing was sent because no tasks match right now"
+ "今は該当するタスクがないので、送りませんでした": "Nothing was sent because no tasks match right now",
+ "{n} 件": "{n}",
+ "1 時間後に出す": "Remind in 1 hour",
+ "答える": "Answer",
+ "レビューする": "Review",
+ "{name} が助けを求めています": "{name} is asking for help",
+ "{name} が 🆘 を解決にしました": "{name} marked 🆘 as solved",
+ "{name} があなたに引き継ぎました": "{name} handed this over to you",
+ "{name} があなたを担当にしました": "{name} assigned you",
+ "{name} があなたの名前を出しました": "{name} mentioned you",
+ "{name} がコメントしました": "{name} commented",
+ "{name} のプルリクのレビューを頼まれています": "Your review is requested on {name}'s pull request",
+ "{name} が修正を頼んでいます": "{name} requested changes",
+ "{name} が承認しました": "{name} approved",
+ "{name}: {text}": "{name}: {text}"
 }

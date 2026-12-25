@@ -21,6 +21,7 @@ import {
   type PullFile,
   type PullRepoInfo,
 } from "../../lib/pulls";
+import type { StartWith } from "../../lib/notices";
 import { notifyLineComment, notifyReviewAsked } from "../../lib/eventNotice";
 import { CommitDetail } from "../git/CommitDetail";
 import { MergeBox } from "./MergeBox";
@@ -57,11 +58,14 @@ interface PullDetailProps {
   onFixLocally?: (pull: Detail) => void;
   /** Actions のその実行を開く（チェックの「ログを見る」） */
   onOpenRun: (runId: number, jobId?: number | null) => void;
+  /** 通知の「レビューする」「返事を書く」から開いた時: 変更されたファイルか、書く欄に移る（移ったら onStarted） */
+  start?: StartWith | null;
+  onStarted?: () => void;
 }
 
 /** プルリクの詳細: 見出し・レビューをお願いする人・会話 / 変更されたファイル / コミット */
 export function PullDetail(props: PullDetailProps) {
-  const { owner, repo, number, currentUser, collaborators, info, issueTitle, onOpenIssue, onBack, onChanged, onMerged, onFixLocally, onOpenRun } = props;
+  const { owner, repo, number, currentUser, collaborators, info, issueTitle, onOpenIssue, onBack, onChanged, onMerged, onFixLocally, onOpenRun, start, onStarted } = props;
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [files, setFiles] = useState<PullFile[] | null>(null);
@@ -116,6 +120,16 @@ export function PullDetail(props: PullDetailProps) {
     loadDetail();
     loadRest();
   }, [loadDetail, loadRest]);
+
+  // 会話の書く欄は、読み込みが終わってから出るので、移る相手を持っておく
+  const [replyTo, setReplyTo] = useState<StartWith | null>(null);
+  const clearReply = useCallback(() => setReplyTo(null), []);
+  useEffect(() => {
+    if (!start || start.number !== number) return;
+    setTab(start.what === "review" ? "files" : "conversation");
+    setReplyTo(start.what === "reply" ? start : null);
+    onStarted?.();
+  }, [start, number, onStarted]);
 
   // マージできるかを GitHub が調べているあいだは、少し待って読み直す
   useEffect(() => {
@@ -396,6 +410,8 @@ export function PullDetail(props: PullDetailProps) {
             onOpenFiles={openFiles}
             onOpenCommit={(hash, subject, author, date) => setCommit({ hash, subject, author, date })}
             onChanged={reload}
+            replyTo={replyTo}
+            onReplied={clearReply}
             footer={
               <MergeBox
                 owner={owner}

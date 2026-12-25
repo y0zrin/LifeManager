@@ -1,9 +1,10 @@
 import { nickMentions } from "../../lib/nickname";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { NOTICE_COLORS, NOTICE_LABELS, dayHead, hhmm, noticeGroups, type Notice } from "../../lib/notices";
+import { NOTICE_COLORS, NOTICE_LABELS, dayHead, groupNotices, hhmm, noticeAction, noticeGroups, noticeLine, type Notice } from "../../lib/notices";
 import { parseHelp } from "../../lib/help";
 import { isEscape } from "../../lib/keys";
 import { HelpContextBox } from "./HelpParts";
+import { NoticeFace } from "./NoticeFace";
 import { tr } from "../../lib/i18n";
 
 interface NoticesDrawerProps {
@@ -11,7 +12,8 @@ interface NoticesDrawerProps {
   notices: Notice[];
   /** ローカルのプロジェクトか（起きない知らせの絞り込みを出さない） */
   local?: boolean;
-  onOpen: (n: Notice) => void;
+  /** act なら、ボタンの操作（返事を書く・レビューする・答える）まで進む */
+  onOpen: (n: Notice, act: boolean) => void;
   onClose: () => void;
 }
 
@@ -30,12 +32,13 @@ function byDay(list: Notice[]): { day: string; items: Notice[] }[] {
 
 /**
  * 🔔 通知（上のバーの右から出る欄）: 届いた知らせを日ごとに残す（60 日まで。この PC に）。種類で絞れる。
- * 押すと、そのときの詳しい中身（助けてのメッセージ・添えたようす）と「開く ›」。未読の数は出さない
+ * 同じ日の、同じタスク・プルリクの通知は 1 行にまとめる（#591）。
+ * 押すと、そのときの詳しい中身（助けてのメッセージ・添えたようす）と、返事を書く・開く。未読の数は出さない
  */
 export function NoticesDrawer({ notices, local = false, onOpen, onClose }: NoticesDrawerProps) {
   const groups = noticeGroups(local);
   const [group, setGroup] = useState("all");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
   const [box, setBox] = useState<CSSProperties>({});
   const ref = useRef<HTMLElement | null>(null);
 
@@ -105,37 +108,48 @@ export function NoticesDrawer({ notices, local = false, onOpen, onClose }: Notic
                 {head.rel && <span className="nt-day-rel">{head.rel}</span>}
               </h3>
               <ul>
-                {items.map((n) => {
-                  const open = openId === n.id;
-                  const help = n.kind === "help" && n.detail ? parseHelp(n.detail) : null;
+                {groupNotices(items).map((g) => {
+                  const [n] = g.items;
+                  const many = g.items.length > 1;
+                  const key = `${day}:${g.key}`;
+                  const open = openKey === key;
+                  const act = noticeAction(n);
                   return (
-                    <li key={n.id} className={`nt-item${open ? " open" : ""}`} style={{ "--k": NOTICE_COLORS[n.kind] } as CSSProperties}>
-                      <button type="button" className="nt-item-sum" onClick={() => setOpenId(open ? null : n.id)} aria-expanded={open}>
+                    <li key={key} className={`nt-item${open ? " open" : ""}`} style={{ "--k": NOTICE_COLORS[n.kind] } as CSSProperties}>
+                      <button type="button" className="nt-item-sum" onClick={() => setOpenKey(open ? null : key)} aria-expanded={open}>
                         <span className="nt-item-time">{hhmm(n.at)}</span>
-                        <span className="nt-item-ic" aria-hidden="true">{n.icon}</span>
+                        <NoticeFace notice={n} />
                         <span className="nt-item-main">
-                          <b>{n.title}</b>
-                          {n.body && <span>{n.body.split("\n")[0]}</span>}
+                          <b>{many ? n.ref ?? n.title : n.title}{many && <small className="nt-item-count">{tr("{n} 件", { n: g.items.length })}</small>}</b>
+                          {many ? <span>{noticeLine(n)}</span> : <>
+                            {n.who && n.ref && <span>{n.ref}</span>}
+                            {n.body && <span>{n.body.split("\n")[0]}</span>}
+                          </>}
                         </span>
                         <span className="nt-item-car" aria-hidden="true">{open ? "⌄" : "›"}</span>
                       </button>
                       {open && (
                         <div className="nt-item-detail">
-                          <div className="nt-item-kind">{NOTICE_LABELS[n.kind]}</div>
-                          {help ? (
-                            <>
-                              {help.message && <div className="nt-item-msg">{nickMentions(help.message)}</div>}
-                              <HelpContextBox items={help.items} log={help.log} title={tr("いっしょに送られたもの")} />
-                            </>
-                          ) : n.detail ? (
-                            <div className="nt-item-msg">{nickMentions(n.detail)}</div>
+                          {many ? (
+                            <ul className="nt-item-lines">
+                              {g.items.map((x) => (
+                                <li key={x.id}>
+                                  <div className="nt-item-line"><time>{hhmm(x.at)}</time><span aria-hidden="true">{x.icon}</span><span>{noticeLine(x)}</span></div>
+                                  {x.kind === "help" && <NoticeMessage notice={x} />}
+                                </li>
+                              ))}
+                            </ul>
                           ) : (
-                            n.body && <div className="nt-item-note">{n.body}</div>
+                            <>
+                              <div className="nt-item-kind">{NOTICE_LABELS[n.kind]}</div>
+                              <NoticeMessage notice={n} />
+                            </>
                           )}
                           {n.target && (
-                            <button type="button" className="btn-primary nt-item-open" onClick={() => onOpen(n)}>
-                              {tr("開く ›")}
-                            </button>
+                            <div className="nt-item-buttons">
+                              {act && <button type="button" className="btn-primary" onClick={() => onOpen(n, true)}>{act}</button>}
+                              <button type="button" className={act ? "btn-sm" : "btn-primary"} onClick={() => onOpen(n, false)}>{tr("開く ›")}</button>
+                            </div>
                           )}
                         </div>
                       )}
@@ -149,4 +163,19 @@ export function NoticesDrawer({ notices, local = false, onOpen, onClose }: Notic
       </div>
     </aside>
   );
+}
+
+/** 通知の詳しい中身: 🆘 はメッセージと添えたようす、ほかは書いた文 */
+function NoticeMessage({ notice: n }: { notice: Notice }) {
+  const help = n.kind === "help" && n.detail ? parseHelp(n.detail) : null;
+  if (help) {
+    return (
+      <>
+        {help.message && <div className="nt-item-msg">{nickMentions(help.message)}</div>}
+        <HelpContextBox items={help.items} log={help.log} title={tr("いっしょに送られたもの")} />
+      </>
+    );
+  }
+  if (n.detail) return <div className="nt-item-msg">{nickMentions(n.detail)}</div>;
+  return n.body ? <div className="nt-item-note">{n.body}</div> : null;
 }

@@ -82,10 +82,17 @@ export function NoticeApp() {
 
   const close = useCallback((id: string) => setNotices((list) => list.filter((n) => n.id !== id)), []);
   const open = useCallback(
+    (n: Notice, act: boolean) => {
+      close(n.id);
+      if (n.target) void emitTo("main", "lm-notice-open", { ...n, act }).catch(() => {});
+      void invoke("focus_main").catch(() => {});
+    },
+    [close],
+  );
+  const later = useCallback(
     (n: Notice) => {
       close(n.id);
-      if (n.target) void emitTo("main", "lm-notice-open", n).catch(() => {});
-      void invoke("focus_main").catch(() => {});
+      void emitTo("main", "lm-notice-later", n).catch(() => {});
     },
     [close],
   );
@@ -97,7 +104,7 @@ export function NoticeApp() {
 
   return (
     <div ref={boxRef} className={`nt-window c-${corner.current}`}>
-      <NoticeToasts notices={notices.slice(0, MAX_SHOWN)} more={Math.max(0, notices.length - MAX_SHOWN)} onOpen={open} onClose={close} onOpenHistory={openHistory} />
+      <NoticeToasts notices={notices.slice(0, MAX_SHOWN)} more={Math.max(0, notices.length - MAX_SHOWN)} onOpen={open} onClose={close} onLater={later} onOpenHistory={openHistory} />
     </div>
   );
 }

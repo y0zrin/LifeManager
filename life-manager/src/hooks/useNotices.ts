@@ -12,6 +12,7 @@ import {
   milestoneNotice,
   newNoticeId,
   noticeFromTodo,
+  noticeKeyOf,
   noticeStoreKey,
   planNotices,
   readNoticeStore,
@@ -23,12 +24,15 @@ import {
   type NoticeCorner,
   type QuietTime,
 } from "../lib/notices";
+import { addLater, loadLater, saveLater, takeDue } from "../lib/noticeLater";
 import { tr } from "../lib/i18n";
 
 /** 知らせたものの鍵（この PC に。ログインとリポジトリごと） */
 const NOTIFIED_KEEP = 500;
 /** 読み込みが落ち着くのを待つ（プルリクの承認・チェックは、ヒストリーのあとから届く） */
 const SETTLE_MS = 3000;
+/** 「1 時間後に出す」の時刻が来たかを見る間隔 */
+const LATER_CHECK_MS = 20_000;
 
 function loadNotified(repo: string): string[] {
   return readNoticeStore("notified", repo).filter((k): k is string => typeof k === "string");
@@ -59,8 +63,10 @@ export function useNotices(o: {
   muted: string[];
   /** 窓を出さない時間（設定 → 通知） */
   quiet: QuietTime;
-  /** 知らせの「開く」（その Issue・プルリク・Actions・画面へ） */
-  onOpen: (n: Notice) => void;
+  /** 知らせの「開く」（その Issue・プルリク・Actions・画面へ）。act なら、「返事を書く」などのボタンで開いた */
+  onOpen: (n: Notice, act: boolean) => void;
+  /** その人の画像の URL */
+  avatarOf: (login: string) => string | undefined;
   /** 通知の窓の「ほか N 件」（りれきを開く） */
   onOpenHistory: () => void;
 }) {
@@ -82,6 +88,8 @@ export function useNotices(o: {
   onOpen.current = o.onOpen;
   const onOpenHistory = useRef(o.onOpenHistory);
   onOpenHistory.current = o.onOpenHistory;
+  const avatarOf = useRef(o.avatarOf);
+  avatarOf.current = o.avatarOf;
   // この起動で、そのリポジトリのはじめの知らせをしたか（はじめは、たまっていたものを 1 つにまとめる）
   const started = useRef(new Set<string>());
 
@@ -91,15 +99,19 @@ export function useNotices(o: {
     setDot(false);
   }, [repo, me]);
 
+  /** 窓かアプリの中に出す */
+  const pop = useCallback(async (n: Notice) => {
+    if (!isMobile && corner.current !== "off" && (await sendToNoticeWindow(n))) return;
+    setToasts((list) => [n, ...list.filter((t) => t.key !== n.key)]);
+  }, []);
+
   /** 知らせる（りれきに残し、窓かアプリの中に出す）。popup = false の時と、窓を出さない時間は、りれきと 🔔 の点だけ */
   const deliver = useCallback(async (n: Notice, popup = true) => {
     if (isMuted(n.kind, rules.current.muted)) return;
     setHistory(saveNotice(n.repo, n));
     setDot(true);
-    if (!popup || isQuiet(rules.current.quiet)) return;
-    if (!isMobile && corner.current !== "off" && (await sendToNoticeWindow(n))) return;
-    setToasts((list) => [n, ...list.filter((t) => t.key !== n.key)]);
-  }, []);
+    if (popup && !isQuiet(rules.current.quiet)) await pop(n);
+  }, [pop]);
 
   // 「あなたがすること」に新しく出てきたもの（落ち着くのを待ってから）
   useEffect(() => {
@@ -119,13 +131,40 @@ export function useNotices(o: {
       if (first && rest.length > 1) {
         void deliver(summaryNotice(shown.current, fresh.length, repo));
       } else {
-        for (const todo of [...rest].reverse()) void deliver(noticeFromTodo(todo, repo));
+        for (const todo of [...rest].reverse()) void deliver(noticeFromTodo(todo, repo, avatarOf.current));
       }
       // 🆘 は、まとめずに 1 つずつ（いちばん上に）
-      for (const todo of [...helps].reverse()) void deliver(noticeFromTodo(todo, repo));
+      for (const todo of [...helps].reverse()) void deliver(noticeFromTodo(todo, repo, avatarOf.current));
     }, SETTLE_MS);
     return () => window.clearTimeout(t);
   }, [todos, enabled, repo, me, pullsSettled, deliver]);
+
+  // 「1 時間後に出す」: 時刻が来たら、もう一度出す（りれきには残っているので、窓だけ）。窓を出さない時間のあいだは待つ
+  const later = useCallback((n: Notice) => {
+    setToasts((list) => list.filter((t) => t.id !== n.id));
+    saveLater(me, addLater(loadLater(me), n, Date.now()));
+  }, [me]);
+  const now = useRef({ repo, todos, pullsSettled });
+  now.current = { repo, todos, pullsSettled };
+  useEffect(() => {
+    if (!enabled || !me) return;
+    const t = window.setInterval(() => {
+      const list = loadLater(me);
+      if (list.length === 0 || isQuiet(rules.current.quiet)) return;
+      const { show, rest } = takeDue(list, Date.now(), (n) => {
+        if (isMuted(n.kind, rules.current.muted)) return "gone";
+        const c = now.current;
+        // ほかのリポジトリの様子は分からないので、そのまま出す
+        if (n.repo !== c.repo) return "show";
+        if (c.todos?.some((todo) => noticeKeyOf(todo.key) === n.key)) return "show";
+        return c.todos && c.pullsSettled ? "gone" : "wait";
+      });
+      if (rest.length === list.length) return;
+      saveLater(me, rest);
+      for (const n of show) void pop(n);
+    }, LATER_CHECK_MS);
+    return () => window.clearInterval(t);
+  }, [enabled, me, pop]);
 
   // マイルストーンの達成（アプリの中では大きく祝うので、窓を隠している・ほかの窓を使っているときだけ出す）
   useEffect(() => {
@@ -138,11 +177,14 @@ export function useNotices(o: {
     return () => window.removeEventListener(MILESTONE_CLEAR_EVENT, on);
   }, [repo, deliver]);
 
-  // 通知の窓の「開く」「ほか N 件」
+  // 通知の窓の「開く」「1 時間後に出す」「ほか N 件」
+  const laterNow = useRef(later);
+  laterNow.current = later;
   useEffect(() => {
     if (isMobile) return;
     const offs = [
-      listen<Notice>("lm-notice-open", (e) => onOpen.current(e.payload)),
+      listen<Notice & { act?: boolean }>("lm-notice-open", (e) => onOpen.current(e.payload, !!e.payload.act)),
+      listen<Notice>("lm-notice-later", (e) => laterNow.current(e.payload)),
       listen("lm-notice-history", () => onOpenHistory.current()),
     ];
     return () => {
@@ -171,5 +213,5 @@ export function useNotices(o: {
     setToasts((list) => [n, ...list]);
   }, [repo]);
 
-  return { history, dot, clearDot: useCallback(() => setDot(false), []), toasts, closeToast, clearToasts, test };
+  return { history, dot, clearDot: useCallback(() => setDot(false), []), toasts, closeToast, clearToasts, later, test };
 }

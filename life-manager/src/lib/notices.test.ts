@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMuted, isQuiet, NOTICE_SWITCHES, noticeFromTodo, noticeGroups, planNotices } from "./notices";
+import { canComeLater, groupNotices, isMuted, isQuiet, NOTICE_SWITCHES, noticeAction, noticeFromTodo, noticeGroups, noticeLine, planNotices, summaryNotice } from "./notices";
 
 // UT-100: ローカルのプロジェクトの通知では、起きない知らせの絞り込みを出さない（7-7 #419）
 describe("担当のタスクへのコメント", () => {
@@ -58,5 +58,43 @@ describe("自分への通知の設定（#588）", () => {
     expect([at(8), at(9), at(12, 29), at(12, 30)].map((t) => isQuiet(noon, t))).toEqual([false, true, true, false]);
     expect(isQuiet({ ...night, on: false }, at(23))).toBe(false);
     expect(isQuiet({ on: true, from: "10:00", to: "10:00" }, at(3))).toBe(true);
+  });
+});
+
+describe("操作した人の顔と、通知のボタン（#591）", () => {
+  const ref = { kind: "issue" as const, number: 12, title: "敵の AI を作る" };
+  const todo = (key: string, more: object = {}) => ({ key, icon: "💬", tone: "" as const, parts: [ref, " の文"], at: "2026-12-25T04:39:00Z", target: { kind: "issue" as const, number: 12 }, order: 6, ...more });
+
+  it("操作した人がいれば、短い題・顔・どのタスクかに分ける", () => {
+    const n = noticeFromTodo(todo("comment:c1", { who: ["ken"], detail: "5m でどう？\n2 行目" }), "o/r", (login) => `https://example.com/${login}.png`);
+    expect([n.title, n.who, n.avatar]).toEqual(["ken がコメントしました", "ken", "https://example.com/ken.png"]);
+    expect(n.ref).toContain("#12 敵の AI を作る");
+    expect(noticeLine(n)).toBe("ken: 5m でどう？");
+  });
+
+  it("承認した人が何人かいれば、名前を並べる", () => {
+    expect(noticeFromTodo(todo("approved:12:x", { who: ["ken", "hana"] }), "o/r").title).toBe("ken、hana が承認しました");
+  });
+
+  it("人のいない通知（期限など）は、今までの題のまま", () => {
+    const n = noticeFromTodo(todo("due:12:2026-12-25:today"), "o/r");
+    expect(n.who).toBeUndefined();
+    expect(n.title).toContain("の文");
+  });
+
+  it("ボタンは、コメントは返事、レビューはレビュー、🆘 は答える。ほかは開くだけ", () => {
+    const act = (key: string) => noticeAction(noticeFromTodo(todo(key, { who: ["ken"] }), "o/r"));
+    expect(["comment:1", "mention:1", "review:1:x", "help:1", "assigned:1", "due:1:x:today"].map(act)).toEqual(["返事を書く", "返事を書く", "レビューする", "答える", null, null]);
+  });
+
+  it("起動した時のまとめは、1 時間後に出せない", () => {
+    expect(canComeLater(noticeFromTodo(todo("comment:1"), "o/r"))).toBe(true);
+    expect(canComeLater(summaryNotice(3, 2, "o/r"))).toBe(false);
+  });
+
+  it("りれきでは、同じタスクの通知を、いちばん新しい所にまとめる", () => {
+    const n = (key: string, number: number) => noticeFromTodo({ ...todo(key), target: { kind: "issue" as const, number } }, "o/r");
+    const groups = groupNotices([n("comment:3", 12), n("comment:2", 14), n("assigned:1", 12), summaryNotice(3, 2, "o/r")]);
+    expect(groups.map((g) => g.items.map((x) => x.key))).toEqual([["comment:3", "assigned:1"], ["comment:2"], [expect.any(String)]]);
   });
 });

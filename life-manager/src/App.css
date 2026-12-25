@@ -23416,15 +23416,48 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   }
 }
 
-.nt-toast-ic {
+/* 通知の顔: 操作した人の画像と、右下に種類の印。人のいない通知は、種類の印だけ */
+.nt-face,
+.nt-face-ic {
   flex: none;
-  width: 36px;
-  height: 36px;
+  position: relative;
+  width: var(--face, 36px);
+  height: var(--face, 36px);
+}
+
+.nt-face-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  font-size: calc(var(--face, 36px) * 0.42);
+}
+
+.nt-face-kind {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  width: calc(var(--face, 36px) * 0.55);
+  height: calc(var(--face, 36px) * 0.55);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--face, 36px) * 0.3);
+  line-height: 1;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-default);
+}
+
+.nt-face-ic {
   border-radius: 10px;
   display: grid;
   place-items: center;
-  font-size: 18px;
+  font-size: calc(var(--face, 36px) * 0.5);
   background: color-mix(in srgb, var(--k, var(--accent-blue)) 18%, transparent);
+}
+
+.nt-item {
+  --face: 30px;
 }
 
 .nt-toast-body {
@@ -23452,6 +23485,15 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   text-decoration: underline;
 }
 
+.nt-toast-ref {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .nt-toast-text {
   margin-top: 4px;
   color: var(--text-muted);
@@ -23470,6 +23512,7 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .nt-toast-actions .btn-primary,
@@ -23480,6 +23523,7 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
 
 .nt-toast-when {
   margin-left: auto;
+  white-space: nowrap;
   color: var(--text-faint);
   font-size: var(--font-xs);
 }
@@ -23736,17 +23780,6 @@ html.notice-window #root {
   font-variant-numeric: tabular-nums;
 }
 
-.nt-item-ic {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  font-size: 15px;
-  background: color-mix(in srgb, var(--k) 18%, transparent);
-}
-
 .nt-item-main {
   flex: 1;
   min-width: 0;
@@ -23784,6 +23817,57 @@ html.notice-window #root {
   color: var(--text-secondary);
   font-size: var(--font-sm);
   line-height: 1.6;
+}
+
+/* まとめた通知の数 */
+.nt-item-count {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  color: var(--text-muted);
+  font-size: var(--font-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nt-item-lines {
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nt-item-lines > li {
+  padding: 6px 0;
+}
+
+.nt-item-lines > li + li {
+  border-top: 1px solid var(--border-default);
+}
+
+.nt-item-line {
+  display: flex;
+  gap: 8px;
+}
+
+.nt-item-line time {
+  flex: none;
+  width: 38px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.nt-item-line span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nt-item-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
 }
 
 .nt-item-kind {

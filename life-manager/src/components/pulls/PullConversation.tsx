@@ -4,7 +4,8 @@ import { CommentEditor, useCommentEdit } from "../common/CommentEditor";
 import { isMyPlainComment } from "../../lib/comments";
 import { usePhone } from "../../hooks/usePhone";
 import { withMention } from "../../lib/mention";
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import type { StartWith } from "../../lib/notices";
 import {
   ago,
   commentPull,
@@ -36,6 +37,9 @@ interface PullConversationProps {
   onChanged: () => void;
   /** 会話のいちばん下（マージの箱） */
   footer?: ReactNode;
+  /** 通知の「返事を書く」から開いた時: 書く欄に移る（移ったら onReplied） */
+  replyTo?: StartWith | null;
+  onReplied?: () => void;
 }
 
 /** 本文の #45 を押せるようにする（知っている Issue だけ） */
@@ -97,7 +101,7 @@ function group(events: PullEvent[]): Item[] {
 
 /** 会話（本文・変更の要約・コメント・レビュー・出来事）と、書く欄 */
 export function PullConversation(props: PullConversationProps) {
-  const { owner, repo, pull, currentUser, files, issueTitle, onOpenIssue, onOpenFiles, onOpenCommit, onChanged, footer } = props;
+  const { owner, repo, pull, currentUser, files, issueTitle, onOpenIssue, onOpenFiles, onOpenCommit, onChanged, footer, replyTo, onReplied } = props;
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +125,14 @@ export function PullConversation(props: PullConversationProps) {
       ta.scrollIntoView({ block: "nearest" });
     });
   }
+
+  // 通知の「返事を書く」から開いた時
+  useEffect(() => {
+    if (!replyTo) return;
+    reply(replyTo.to ?? currentUser);
+    onReplied?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replyTo]);
 
   // 自分のコメントの編集（#567）。読み直すまでのあいだは、送った文を出す（from は編集する前の文。読み直して変わっていたら、新しい方を出す）
   const [edited, setEdited] = useState<Record<number, { from: string; to: string }>>({});

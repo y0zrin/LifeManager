@@ -45,7 +45,7 @@ import { useSendingCount } from "./lib/sending";
 import { SendingBird, SendingContext } from "./components/common/Sending";
 import { Buncho } from "./components/common/Buncho";
 import type { HelpContext } from "./lib/help";
-import type { Notice } from "./lib/notices";
+import { noticeAction, type Notice, type StartWith } from "./lib/notices";
 import type { PullDetail } from "./lib/pulls";
 import { GitToolbar } from "./components/git/GitToolbar";
 import { GitNotices } from "./components/git/GitNotices";
@@ -897,7 +897,15 @@ function App() {
   // 通知（🔔 のりれきと、アプリの窓の外の 通知の窓）。「開く」で、その Issue・プルリク・Actions・画面へ
   const [noticesOpen, setNoticesOpen] = useState(false);
   const closeNotices = useCallback(() => setNoticesOpen(false), []);
-  const openNotice = useCallback((n: Notice) => {
+  const [startWith, setStartWith] = useState<StartWith | null>(null);
+  const clearStart = useCallback(() => setStartWith(null), []);
+  // 詳細を開けなかった時に、あとで開いた時まで持ち越さない
+  useEffect(() => {
+    if (!startWith) return;
+    const t = window.setTimeout(clearStart, 5000);
+    return () => window.clearTimeout(t);
+  }, [startWith, clearStart]);
+  const openNotice = useCallback((n: Notice, act: boolean) => {
     setNoticesOpen(false);
     // ほかのリポジトリの知らせなら、そのリポジトリに切り替えて、ヒストリー（あなたがすること）を出す
     if (n.repo && n.repo !== `${gh.owner}/${gh.repo}`) {
@@ -913,8 +921,11 @@ function App() {
     else if (t.kind === "view") {
       const next = t.view;
       if (ALL_NAV_ITEMS.some((item) => item.key === next)) setView(next as ViewType);
-    } else if (t.kind === "pull") openPull(t.number);
-    else openIssue(t.number);
+    } else {
+      if (act && noticeAction(n)) setStartWith({ number: t.number, what: n.kind === "review" ? "review" : "reply", to: n.who });
+      if (t.kind === "pull") openPull(t.number);
+      else openIssue(t.number);
+    }
   }, [gh, openIssue, openPull, openRun, setView]);
   const notices = useNotices({
     repo: gh.owner ? `${gh.owner}/${gh.repo}` : "",
@@ -928,6 +939,7 @@ function App() {
     muted: display.settings.mutedNotices,
     quiet: display.settings.quietTime,
     onOpen: openNotice,
+    avatarOf: (login) => gh.collaborators.find((c) => c.login.toLowerCase() === login.toLowerCase())?.avatar_url,
     onOpenHistory: () => setNoticesOpen(true),
   });
   const { clearDot: clearNoticeDot, clearToasts: clearNoticeToasts } = notices;
@@ -1240,6 +1252,8 @@ function App() {
         me={gh.currentUser}
         onAskHelp={gh.isLocal ? undefined : (i) => void askHelp(i)}
         commentsVersion={commentsVersion}
+        start={startWith?.number === issueObj.number ? startWith : null}
+        onStarted={clearStart}
       />
     );
   }
@@ -1560,6 +1574,8 @@ function App() {
               onFixLocally={folder && git.status ? fixPullLocally : undefined}
               localBranch={git.status?.branch ?? null}
               onOpenRun={openRun}
+              start={startWith}
+              onStarted={clearStart}
             />
           )}
 
@@ -1906,11 +1922,12 @@ function App() {
           <NoticeToasts
             notices={notices.toasts.slice(0, 3)}
             more={Math.max(0, notices.toasts.length - 3)}
-            onOpen={(n) => {
+            onOpen={(n, act) => {
               notices.closeToast(n.id);
-              openNotice(n);
+              openNotice(n, act);
             }}
             onClose={notices.closeToast}
+            onLater={notices.later}
             onOpenHistory={() => setNoticesOpen(true)}
           />
         </div>

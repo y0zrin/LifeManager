@@ -7,4 +7,6 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- いちばん上（時計や電池の所）の背景 -->
+    <color name="status_bar">#FF0D1117</color>
 </resources>

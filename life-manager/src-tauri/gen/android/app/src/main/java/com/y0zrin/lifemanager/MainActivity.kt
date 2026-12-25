@@ -7,9 +7,8 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : TauriActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.parseColor("#0d1117")
 
-        // 端末ごとの実際のシステムバー高さを取得し、コンテンツをずらす
+        // 端末ごとの実際のシステムバー高さを取得し、コンテンツをずらす（空いた所の色は themes.xml の windowBackground）
         val contentView = findViewById<android.view.View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(contentView) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())

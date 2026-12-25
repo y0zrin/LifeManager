@@ -48,7 +48,7 @@ pub struct Notice {
 }
 
 /// 送信待ちの 1 件。Issue の番号は、まだ GitHub に作っていない Issue なら仮の番号（-1, -2, …）
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Op {
     CreateIssue {
@@ -1283,9 +1283,7 @@ pub fn note_milestone(store: &mut RepoStore, milestone: &Value) {
 /// 送り終わった 1 件（sent）を送信待ちから外す。送っているあいだに、同じ設定・同じ日のノートが保存し直されていたら、
 /// 送った 1 件はもう並んでいない（enqueue_config・enqueue_journal_notes が外す）ので、何も外さずに false を返す（#574）
 pub fn take_sent(store: &mut RepoStore, sent: &Op) -> bool {
-    let text = |op: &Op| serde_json::to_string(op).unwrap_or_default();
-    let sent = text(sent);
-    let Some(i) = store.outbox.iter().position(|op| text(op) == sent) else { return false };
+    let Some(i) = store.outbox.iter().position(|op| op == sent) else { return false };
     store.outbox.remove(i);
     true
 }
@@ -1649,6 +1647,49 @@ mod tests {
         rebase_on_sent(&mut store, &sending);
         assert!(matches!(store.outbox.last(), Some(Op::SaveConfig { json, base: Some(b), .. }) if json == "[1,2]" && b == "[1]"));
         assert!(store.outbox.iter().any(|op| matches!(op, Op::CreateComment { .. })));
+    }
+
+    // #574: どの種類の変更も、ファイルから読み直したものと同じ 1 件だと分かる（分からないと外せず、同じコメントを何度も送ってしまう）
+    #[test]
+    fn every_kind_is_taken_out_after_reading_the_file_again() {
+        let mut store = store_with(json!([
+            { "number": 5, "title": "牛乳", "state": "open", "labels": [], "comments": 1 },
+            { "number": 6, "title": "卵", "state": "open", "labels": [], "comments": 0 }
+        ]));
+        let me = json!({ "login": "y0zrin" });
+        let notice = Some(Notice { message: "{issue} を作りました".into(), channels: vec!["os".into(), "discord".into()] });
+        let at = "2026-12-25T00:00:00Z".to_string();
+        enqueue_comment(&mut store, 5, "買った".into(), &me, notice.clone());
+        enqueue_config(&mut store, "routines", "[1]".into(), Some("[]".into()));
+        enqueue_journal_notes(&mut store, "2026-12-25", Some("y0zrin"), "朝".into(), None);
+        let all = Changes {
+            title: Some("t".into()),
+            body: Some("本文\r\n2 行目".into()),
+            state: Some("closed".into()),
+            labels: Some(vec!["優先:高".into(), "種別:バグ".into()]),
+            milestone: Some(0),
+            assignees: Some(vec!["a".into()]),
+            state_reason: Some("duplicate".into()),
+            duplicate_issue_id: Some(u64::MAX),
+        };
+        store.outbox.extend([
+            Op::CreateIssue { temp: -1, title: "新".into(), body: "".into(), labels: vec!["優先:高".into()], milestone: Some(-1), assignees: Some(vec![]), at: at.clone(), notice: notice.clone() },
+            Op::UpdateIssue { number: 5, changes: all.clone(), base: Some(all), at: at.clone(), notice },
+            Op::UpdateComment { number: 5, id: 8052418530, body: "直した".into(), base: Some("直しt".into()), at: at.clone() },
+            Op::GenerateJournal { date: "2026-12-25".into(), at: at.clone() },
+            Op::CreateMilestone { temp: -1, title: "α".into(), description: "".into(), due_on: Some("2026-12-31T00:00:00Z".into()), at: at.clone() },
+            Op::UpdateMilestone { number: 1, title: None, description: None, due_on: Some("".into()), state: Some("closed".into()), at: at.clone() },
+            Op::AddSubIssue { parent: 5, child: 6, replace_parent: true, at: at.clone() },
+            Op::RemoveSubIssue { parent: 5, child: 6, at },
+        ]);
+        assert_eq!(store.outbox.len(), 11);
+        let file = serde_json::to_string(&store).unwrap();
+        let sending: RepoStore = serde_json::from_str(&file).unwrap();
+        let mut now: RepoStore = serde_json::from_str(&file).unwrap();
+        for op in &sending.outbox {
+            assert!(take_sent(&mut now, op), "{:?}", op);
+        }
+        assert!(now.outbox.is_empty());
     }
 
     // #567: 題名を知らずに送ったもの（コメント）の知らせには、手元の写しの題名を付ける

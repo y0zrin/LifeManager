@@ -1,4 +1,4 @@
-//! Actions（自動で動くビルドやテスト）と、GitHub のセキュリティのお知らせ
+//! Actions（自動で動くビルドやテスト）と、GitHub のセキュリティのアラート
 use super::issue::{explain, written};
 use crate::cli::project::Project;
 use crate::cli::spec::{flag, many, one, usage, Args, Danger, Fail, Reply, Spec, REPO};
@@ -97,7 +97,7 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "actions security",
         words: &[],
-        about: "GitHub のセキュリティのお知らせ（Dependabot・コードスキャン）を表示する",
+        about: "GitHub のセキュリティのアラート（Dependabot・コードスキャン）を表示する",
         opts: &[REPO],
         danger: Danger::Read,
         covers: &[],

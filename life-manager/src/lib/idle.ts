@@ -80,7 +80,7 @@ function check() {
   apply(document.hidden || !document.hasFocus());
 }
 
-/** 時計と見張りを始める（メインの窓だけ。おしらせの窓は、いつも前面にないので使わない） */
+/** 時計と見張りを始める（メインの窓だけ。通知の窓は、いつも前面にないので使わない） */
 export function startIdleWatch() {
   window.addEventListener("focus", check);
   window.addEventListener("blur", () => window.setTimeout(check, 120));

@@ -40,7 +40,7 @@ impl Changes {
     }
 }
 
-/// 送れたあとに出すお知らせ（Discord・OS）。message の「{issue}」は、送ったあとの Issue の番号（#12）にして、Issue へのリンクを付ける
+/// 送れたあとに出す通知（Discord・OS）。message の「{issue}」は、送ったあとの Issue の番号（#12）にして、Issue へのリンクを付ける
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Notice {
     pub message: String,

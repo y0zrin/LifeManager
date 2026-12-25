@@ -45,7 +45,7 @@ export const DEFAULT_EVENT_NOTIF_CONFIG: EventNotificationConfig = {
 };
 
 /**
- * 操作と一緒にバックエンドへ渡すお知らせ（Discord・OS）。GitHub に送れたときに出る（つながらないときは、つながって送れたとき）。
+ * 操作と一緒にバックエンドへ渡す通知（Discord・OS）。GitHub に送れたときに出る（つながらないときは、つながって送れたとき）。
  * message の「{issue}」は送れたあとの番号（#12）になり、Issue へのリンクが付く
  */
 export type MakeEventNotice = (eventType: EventType, message: string) => EventNotice | null;

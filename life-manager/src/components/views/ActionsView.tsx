@@ -216,7 +216,7 @@ export function ActionsView({ owner, repo, actions, onOpenPull, focus, onFocusHa
     setSetupError(null);
     try {
       await enableDependabot(owner, repo);
-      setNotice(tr("🛡 Dependabot のお知らせを有効にしました"));
+      setNotice(tr("🛡 Dependabot アラートを有効にしました"));
       window.setTimeout(reload, 3000);
     } catch (e) {
       setSetupError(String(e));
@@ -251,7 +251,7 @@ export function ActionsView({ owner, repo, actions, onOpenPull, focus, onFocusHa
         node: (
           <>
             <span className="ac-setup-text">
-              {trx("🛡 <0>Dependabot のお知らせが止まっています。</0>", undefined, [<b />])}
+              {trx("🛡 <0>Dependabot アラートが止まっています。</0>", undefined, [<b />])}
               {!overview.can_admin && tr(" 有効にできるのは管理者です。")}
             </span>
             <span className="ac-setup-actions">

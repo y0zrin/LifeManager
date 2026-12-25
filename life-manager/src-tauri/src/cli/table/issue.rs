@@ -133,7 +133,7 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "issue ask-help",
         words: &["番号"],
-        about: "タスクで助けを求める（🆘 のコメントを書く。呼ばれた人のアプリに知らせが出る）",
+        about: "タスクで助けを求める（🆘 のコメントを書く。呼ばれた人のアプリに通知が出る）",
         opts: &[REPO, many("--to", "名前", "呼ぶ人（lifemanager project members で表示する）"), one("--body", "本文", "困っていること"), BODY_FILE],
         danger: Danger::Write,
         covers: &[],
@@ -143,7 +143,7 @@ pub const TABLE: &[Spec] = &[
         name: "issue help-done",
         words: &["番号"],
         about: "助けを求めたことが解決したと書く（✅ のコメント）",
-        opts: &[REPO, many("--to", "名前", "知らせる人")],
+        opts: &[REPO, many("--to", "名前", "助けを求める相手")],
         danger: Danger::Write,
         covers: &[],
         run: |a| Box::pin(help(a, false)),

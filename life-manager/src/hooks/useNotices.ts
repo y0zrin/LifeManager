@@ -1,5 +1,5 @@
-// おしらせ（アプリの中の通知）: 「あなたがすること」に新しく出てきたものと、マイルストーンの達成を知らせ、りれきに残す。
-// PC では、アプリの窓の外の「おしらせの窓」（選んだ角）に出す。出さない設定のときは、アプリの中の右上に出す
+// 通知（アプリの中の通知）: 「あなたがすること」に新しく出てきたものと、マイルストーンの達成を知らせ、りれきに残す。
+// PC では、アプリの窓の外の「通知の窓」（選んだ角）に出す。出さない設定のときは、アプリの中の右上に出す
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import type { Todo } from "../lib/activity";
@@ -54,7 +54,7 @@ export function useNotices(o: {
   corner: NoticeCorner;
   /** 知らせの「開く」（その Issue・プルリク・Actions・画面へ） */
   onOpen: (n: Notice) => void;
-  /** おしらせの窓の「ほか N 件」（りれきを開く） */
+  /** 通知の窓の「ほか N 件」（りれきを開く） */
   onOpenHistory: () => void;
 }) {
   const { repo, todos, enabled, me, pullsSettled } = o;
@@ -65,7 +65,7 @@ export function useNotices(o: {
   const [history, setHistory] = useState<Notice[]>(() => loadNotices(repo));
   // 新しい知らせが来たときだけ、🔔 に小さな点（未読の数は出さない）
   const [dot, setDot] = useState(false);
-  // アプリの中に出している知らせ（おしらせの窓を出さない設定のとき）
+  // アプリの中に出している知らせ（通知の窓を出さない設定のとき）
   const [toasts, setToasts] = useState<Notice[]>([]);
   const corner = useRef(o.corner);
   corner.current = o.corner;
@@ -125,7 +125,7 @@ export function useNotices(o: {
     return () => window.removeEventListener(MILESTONE_CLEAR_EVENT, on);
   }, [repo, deliver]);
 
-  // おしらせの窓の「開く」「ほか N 件」
+  // 通知の窓の「開く」「ほか N 件」
   useEffect(() => {
     if (isMobile) return;
     const offs = [
@@ -149,7 +149,7 @@ export function useNotices(o: {
       kind: "summary",
       icon: "🔔",
       tone: "",
-      title: tr("おしらせはここに出ます"),
+      title: tr("通知はここに出ます"),
       body: tr("× か「開く」で消えます。出す角は 設定 → 通知 で変えられます"),
       at: new Date().toISOString(),
       repo,

@@ -3,7 +3,7 @@ import * as git from "../lib/git";
 import type { GitBranch, GitRun, GitStash, GitStatus } from "../lib/types";
 import { tr, listSep } from "../lib/i18n";
 
-/** 画面の右下に出すお知らせ */
+/** 画面の右下に出す通知 */
 export interface GitNotice {
   id: number;
   kind: "ok" | "error";
@@ -28,7 +28,7 @@ export type GitResult = { ok: true; run: GitRun } | { ok: false; message: string
 export interface GitExecOptions {
   /** 成功しても知らせない（ステージのように何度も行う操作） */
   quiet?: boolean;
-  /** 失敗をお知らせに出さない（ダイアログの中に出すとき） */
+  /** 失敗を通知に出さない（ダイアログの中に出すとき） */
   inlineError?: boolean;
   /** 失敗の知らせを、git のメッセージを見て変える（ことばの言いかえと、続けてできること。#233） */
   failNotice?: (message: string) => Partial<Pick<GitNotice, "text" | "output" | "action">> | undefined;

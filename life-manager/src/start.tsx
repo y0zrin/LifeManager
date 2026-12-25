@@ -16,7 +16,7 @@ const display = loadDisplaySettings();
 applyTheme(display.theme);
 applyStageMotion(stageMoves(display));
 
-// 同じ中身（index.html）を、窓の名前で出し分ける: notice = アプリの窓の外の「おしらせ」の小さな窓
+// 同じ中身（index.html）を、窓の名前で出し分ける: notice = アプリの窓の外の「通知」の小さな窓
 function windowLabel(): string {
   try {
     return getCurrentWindow().label;
@@ -35,7 +35,7 @@ if (!isNotice && currentLang() !== "ja") void invoke("set_tray_labels", { open: 
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    {/* 舞台（画面の後ろの、テーマの光と動く粒）。おしらせの窓には出さない */}
+    {/* 舞台（画面の後ろの、テーマの光と動く粒）。通知の窓には出さない */}
     {!isNotice && <StageFx />}
     <ErrorBoundary>{isNotice ? <NoticeApp /> : <App />}</ErrorBoundary>
   </React.StrictMode>,

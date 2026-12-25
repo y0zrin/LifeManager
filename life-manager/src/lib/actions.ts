@@ -1,4 +1,4 @@
-// Actions（実行・ジョブ・ログ・もう一度実行・手で実行）と、セキュリティのお知らせ。
+// Actions（実行・ジョブ・ログ・もう一度実行・手で実行）と、セキュリティのアラート。
 // 「解決する順の山」の積み方（どれを先に直すか）は、このファイルの buildStack にまとめる
 import { nick } from "./nickname";
 import { invoke } from "./invoke";
@@ -256,7 +256,7 @@ export type SetupItem = "workflow" | "dependabot" | "code";
 
 export const SETUP_ITEMS: { key: SetupItem; label: string; about: string }[] = [
   { key: "workflow", label: tr("ワークフローを置く"), about: tr("ワークフローがないとき、ひな形から置くのを勧めます") },
-  { key: "dependabot", label: tr("Dependabot のお知らせ"), about: tr("止まっているとき、有効にするのを勧めます") },
+  { key: "dependabot", label: tr("Dependabot アラート"), about: tr("止まっているとき、有効にするのを勧めます") },
   { key: "code", label: tr("コードスキャン"), about: tr("公開のリポジトリで使っていないとき、勧めます") },
 ];
 
@@ -348,7 +348,7 @@ export interface StackCard {
   kind: "run" | "dependabot" | "code";
   title: string;
   why: string;
-  /** 失敗し始めた日時・お知らせが出た日時（同じ色の中で、古いものほど上） */
+  /** 失敗し始めた日時・通知が出た日時（同じ色の中で、古いものほど上） */
   since: string | null;
   /** 続けて失敗した回数 */
   streak: number;
@@ -403,7 +403,7 @@ export const SEVERITY_LABELS: Record<string, string> = {
  * - 🟠 早めに: 開いているプルリクのブランチの失敗（マージを止める）、セキュリティ「高」
  * - 🟡 手が空いたら: ほかのブランチの失敗、セキュリティ「中・低」
  * - ● 待つだけ: 実行中・順番待ち（失敗のあとにもう一度動いているものは、失敗の方に「もう一度動いています」と出す）
- * - 同じ色の中は、失敗し始めた（お知らせが出た）のが古いものほど上
+ * - 同じ色の中は、失敗し始めた（通知が出た）のが古いものほど上
  * - 消したブランチ・30 日以上動いていないブランチ・フォークから来た実行は入れない
  */
 export function buildStack(ov: ActionsOverview, now = Date.now()): Stack {

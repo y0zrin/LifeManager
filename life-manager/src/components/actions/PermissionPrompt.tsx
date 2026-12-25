@@ -102,7 +102,7 @@ export function PermissionPrompt({ owner, currentUser, need, message, onRetry, c
             </button>
           )}
         </div>
-        <p className="muted">{tr("承認の知らせが届いていないときは、Life Manager の作り手が権限を足したあとに届きます。")}</p>
+        <p className="muted">{tr("承認の通知が届いていないときは、Life Manager の作り手が権限を足したあとに届きます。")}</p>
       </>
     );
   } else {

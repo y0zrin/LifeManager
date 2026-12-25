@@ -1,5 +1,5 @@
-//! アプリの窓の外に出す「おしらせ」の小さな窓と、インジケーター（タスクトレイ）。
-//! おしらせの窓は、枠なし・透明・いつも手前・タスクバーに出ない・入力を奪わない。中身（index.html）は同じで、窓の名前（notice）で出し分ける。
+//! アプリの窓の外に出す「通知」の小さな窓と、インジケーター（タスクトレイ）。
+//! 通知の窓は、枠なし・透明・いつも手前・タスクバーに出ない・入力を奪わない。中身（index.html）は同じで、窓の名前（notice）で出し分ける。
 //! 高さは知らせの数に合わせて変え、知らせがなければ画面の外へ退ける。出す角（右上・右下・左上・左下）は設定で選ぶ。
 //! 窓は隠さない（隠した窓を出し直すと、Windows では入力の場所〔フォーカス〕を取ってしまうので、出したまま動かすだけにする）
 //! メインの窓の × は、設定でインジケーターに残す（はじめはこれ）か、終了する。スマホ版では、どれも何もしない
@@ -13,7 +13,7 @@ use tauri::Manager;
 pub const NOTICE_LABEL: &str = "notice";
 #[cfg(desktop)]
 const MAIN_LABEL: &str = "main";
-/// おしらせの窓の幅（画面の点。拡大率は掛ける）と、画面の端からの間
+/// 通知の窓の幅（画面の点。拡大率は掛ける）と、画面の端からの間
 #[cfg(desktop)]
 const NOTICE_WIDTH: f64 = 440.0;
 #[cfg(desktop)]
@@ -40,7 +40,7 @@ pub fn show_main(app: &AppHandle) {
 pub fn show_main(_app: &AppHandle) {}
 
 /// WebView2 に、見えているかを伝える。隠した・最小化した窓では false にして、描くのを止める
-/// （wry は窓を隠しても見えている扱いのまま描き続ける。false のあいだも JavaScript は動く〔おしらせの問い合わせは続く〕。
+/// （wry は窓を隠しても見えている扱いのまま描き続ける。false のあいだも JavaScript は動く〔通知の問い合わせは続く〕。
 /// 隠れているページと同じ扱いになり、アニメーションは止まり、タイマーはゆっくりになる）
 #[cfg(windows)]
 pub fn set_webview_visible(w: &tauri::WebviewWindow, visible: bool) {
@@ -52,7 +52,7 @@ pub fn set_webview_visible(w: &tauri::WebviewWindow, visible: bool) {
 #[cfg(all(desktop, not(windows)))]
 pub fn set_webview_visible(_w: &tauri::WebviewWindow, _visible: bool) {}
 
-/// 起動したときに: おしらせの窓（隠しておく）・インジケーター・メインの窓の × の扱い
+/// 起動したときに: 通知の窓（隠しておく）・インジケーター・メインの窓の × の扱い
 #[cfg(desktop)]
 pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -61,7 +61,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
 
     // はじめから出しておく（画面の外に。入力の場所を取らないよう、出すのはこの 1 回だけ）
     let notice = WebviewWindowBuilder::new(app, NOTICE_LABEL, WebviewUrl::App("index.html".into()))
-        .title("Life Manager のおしらせ")
+        .title("Life Manager の通知")
         .inner_size(NOTICE_WIDTH, 120.0)
         .position(PARKED as f64, PARKED as f64)
         .decorations(false)
@@ -76,7 +76,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
         .focusable(false)
         .visible(true)
         .build()?;
-    // おしらせの窓は閉じない（ほかのアプリから閉じる知らせが来ても残す。アプリを終えるときは、いっしょに消える）
+    // 通知の窓は閉じない（ほかのアプリから閉じる知らせが来ても残す。アプリを終えるときは、いっしょに消える）
     notice.on_window_event(|event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
@@ -116,10 +116,10 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
                         let _ = w.hide();
                         set_webview_visible(&w, false);
                     }
-                    // はじめて残したときは、どこに残ったかを知らせる（おしらせの窓が出す）
+                    // はじめて残したときは、どこに残ったかを知らせる（通知の窓が出す）
                     let _ = handle.emit_to(NOTICE_LABEL, "lm-to-tray", ());
                 } else {
-                    // おしらせの窓が残っていると終わらないので、アプリごと終える
+                    // 通知の窓が残っていると終わらないので、アプリごと終える
                     handle.exit(0);
                 }
             }
@@ -137,8 +137,8 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// おしらせの窓の高さを中身に合わせ、選んだ角に置く（0 なら画面の外へ退ける）。height は画面の点（CSS の px）。
-/// スマホにはおしらせの窓がないので、何もしない
+/// 通知の窓の高さを中身に合わせ、選んだ角に置く（0 なら画面の外へ退ける）。height は画面の点（CSS の px）。
+/// スマホには通知の窓がないので、何もしない
 #[cfg(not(desktop))]
 #[tauri::command]
 pub fn notice_fit(_app: AppHandle, _height: f64, _corner: String) -> Result<(), String> {
@@ -177,7 +177,7 @@ pub fn notice_fit(app: AppHandle, height: f64, corner: String) -> Result<(), Str
     Ok(())
 }
 
-/// おしらせの「開く」: メインの窓を前に出す
+/// 通知の「開く」: メインの窓を前に出す
 #[tauri::command]
 pub fn focus_main(app: AppHandle) {
     show_main(&app);

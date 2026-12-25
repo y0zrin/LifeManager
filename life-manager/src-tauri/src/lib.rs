@@ -979,7 +979,7 @@ async fn create_issue(
 }
 
 /// issue_number が負の数なら、まだ GitHub に送っていない Issue（仮の番号）。
-/// notice は GitHub に送れたときに出すお知らせ（「{issue}」は番号に置き換わる）
+/// notice は GitHub に送れたときに出す通知（「{issue}」は番号に置き換わる）
 #[tauri::command]
 async fn update_issue(
     app: Host,
@@ -1730,12 +1730,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Session::default())
         .setup(|app| {
-            // おしらせの窓・インジケーターを作れなくても、アプリは起動する（知らせはアプリの中に出す）
+            // 通知の窓・インジケーターを作れなくても、アプリは起動する（知らせはアプリの中に出す）
             #[cfg(desktop)]
             if let Err(e) = notice_window::setup(app) {
-                eprintln!("おしらせの窓を用意できませんでした: {e}");
+                eprintln!("通知の窓を用意できませんでした: {e}");
             }
-            // 窓と、その中の枠（メディアビューワーの PDF など）が、外のページへ移らないようにする（メインの窓とおしらせの窓）
+            // 窓と、その中の枠（メディアビューワーの PDF など）が、外のページへ移らないようにする（メインの窓と通知の窓）
             #[cfg(windows)]
             for w in tauri::Manager::webview_windows(app).values() {
                 frame_guard::guard(w);

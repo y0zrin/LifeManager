@@ -783,7 +783,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
       </div>
 
       <div className="idm-grp">
-        <small className="idm-grp-title">{tr("知らせ")}</small>
+        <small className="idm-grp-title">{tr("通知")}</small>
         {row(
           "reminder",
           tr("リマインダー"),

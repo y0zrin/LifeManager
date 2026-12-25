@@ -21,7 +21,7 @@ export function parseDiff(text: string, withFiles = false): DiffRow[] {
       rows.push({ kind: "h", text: line });
     } else if (!inHunk) {
       if (line.startsWith("Binary files")) rows.push({ kind: "note", text: tr("バイナリファイルのため、中身は表示しません") });
-      // バックエンドからのお知らせ（大きいファイルなど）
+      // バックエンドからの通知（大きいファイルなど）
       else if (line.startsWith("（")) rows.push({ kind: "note", text: line });
     } else if (line.startsWith("+")) {
       rows.push({ kind: "a", text: line });

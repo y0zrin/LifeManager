@@ -468,7 +468,7 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
                     true // config未読み込みならデフォルト
                 };
                 let message = format!("📋 ルーチンIssue作成: {}", title);
-                // Discord へのお知らせは、GitHub に作れたあとに出す（つながらないときは、つながって作れたとき）
+                // Discord への通知は、GitHub に作れたあとに出す（つながらないときは、つながって作れたとき）
                 let notice = send_discord.then(|| Notice { message: message.clone(), channels: vec!["discord".to_string()] });
 
                 // つながらないときは送信待ちに並べる（仮の番号で一覧に出る）

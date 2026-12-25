@@ -321,7 +321,7 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
                           type="button"
                           className="btn-sm"
                           disabled={resolving !== null}
-                          title={tr("「解決しました」のコメントを残し、助けを求めた人と呼ばれた人に知らせます")}
+                          title={tr("「解決しました」のコメントを残し、助けを求めた人と呼ばれた人に通知します")}
                           onClick={() => {
                             setResolving(c.id);
                             onResolveHelp(c).finally(() => setResolving(null));

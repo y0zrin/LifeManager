@@ -82,7 +82,7 @@ interface SettingsViewProps {
   initialPane?: SettingsPane;
   /** 開いたときに見せる区切り（ボードの「⚙ 区画の設定」・ガントの「⚙ 色の設定」から） */
   initialSection?: string;
-  /** 通知 の「ためしに出す」（おしらせを 1 つ出す） */
+  /** 通知 の「ためしに出す」（通知を 1 つ出す） */
   onTestNotice?: () => void;
   /** GitHub へ移したローカルのプロジェクトを、GitHub のプロジェクトとして開く（4-9 #163） */
   onOpenMigrated?: (owner: string, repo: string, root: string) => Promise<void>;
@@ -135,13 +135,13 @@ const MILESTONE_BAR_OPTIONS: { value: MilestoneBar; label: string; note: string 
   { value: "hp", label: tr("HP（減る）"), note: tr("残りの量を HP にして、終えた分だけ減ります。前に見たときより減った分が「−2pt」と飛びます") },
 ];
 
-// おしらせの窓を出す角（画面の絵の、窓の場所）
+// 通知の窓を出す角（画面の絵の、窓の場所）
 const NOTICE_CORNER_OPTIONS: { value: NoticeCorner; label: string; note: string; box: { x: number; y: number } | null }[] = [
   { value: "top-right", label: tr("右上"), note: tr("はじめはこれ"), box: { x: 27, y: 5 } },
   { value: "bottom-right", label: tr("右下"), note: "", box: { x: 27, y: 21 } },
   { value: "top-left", label: tr("左上"), note: "", box: { x: 5, y: 5 } },
   { value: "bottom-left", label: tr("左下"), note: "", box: { x: 5, y: 21 } },
-  { value: "off", label: tr("アプリの中だけ"), note: tr("窓の外には出さず、アプリの右上に出します。窓を閉じているあいだの知らせは 🔔 のりれきで見られます"), box: null },
+  { value: "off", label: tr("アプリの中だけ"), note: tr("窓の外には出さず、アプリの右上に出します。窓を閉じているあいだの通知は 🔔 のりれきで見られます"), box: null },
 ];
 
 const MEMO_BUTTON_OPTIONS: { value: MemoButtonPosition; label: string; note: string; dot: { cx: number; cy: number } | null }[] = [
@@ -172,8 +172,8 @@ const hintTip = (text: string) => (LEAN ? text : undefined);
 
 // 「<0>名前</0><1>説明</1>」の選ぶもの（訳した文）。PC は名前だけを出し、説明は選ぶものの title にする
 const CHOICES = {
-  trayKeep: tr("<0>インジケーターに残す（はじめはこれ）</0><1>画面の右下のインジケーター（タスクトレイ）に残り、おしらせを出し続けます。終えるときはアイコンを右クリック →「終了する」</1>"),
-  trayQuit: tr("<0>終了する</0><1>閉じているあいだはおしらせも出ません</1>"),
+  trayKeep: tr("<0>インジケーターに残す（はじめはこれ）</0><1>画面の右下のインジケーター（タスクトレイ）に残り、通知を出し続けます。終えるときはアイコンを右クリック →「終了する」</1>"),
+  trayQuit: tr("<0>終了する</0><1>閉じているあいだは通知も出ません</1>"),
   branchLabel: tr("<0>ラベル</0><1>Sourcetree と同じ。ブランチ名はコミットの横に付きます</1>"),
   branchLine: tr("<0>線</0><1>ブランチごとに 1 本の線。いつ切られたかが分かります</1>"),
   motionNormal: tr("<0>ふつう（はじめはこれ）</0><1>動いた向きで動きが変わります。縦に並んだものは上下、横に並んだもの（タブ・横の帯）は左右、作業 ⇄ ブランチ ⇄ 全体図 とカード ⇄ 詳細 は寄る・引く</1>"),
@@ -546,13 +546,13 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
       {/* === 通知ペイン === */}
       {activePane === "notifications" && <>
 
-      {/* アプリのおしらせ（PC だけ。アプリの窓の外の小さな窓と、× でインジケーターに残す） */}
+      {/* アプリの通知（PC だけ。アプリの窓の外の小さな窓と、× でインジケーターに残す） */}
       {!isMobile && (
       <div className="form-card">
         {/* この区分は PC だけ。説明は見出しの title（#318） */}
         <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}
-          title={tr("担当になった・レビューを頼まれた・名前を呼ばれた・修正を頼まれた・承認された・期限が近い・チェックや Actions の失敗・🆘 助けを求められた・マイルストーンの達成を、画面の角の小さな窓に出します（× か「開く」まで残ります）。届いた知らせは上のバーの 🔔 に 60 日残ります。")}>
-          {tr("アプリのおしらせ")}
+          title={tr("担当になった・レビューを頼まれた・名前を呼ばれた・修正を頼まれた・承認された・期限が近い・チェックや Actions の失敗・🆘 助けを求められた・マイルストーンの達成を、画面の角の小さな窓に出します（× か「開く」まで残ります）。届いた通知は上のバーの 🔔 に 60 日残ります。")}>
+          {tr("アプリの通知")}
         </h3>
         <div className="settings-subtitle">{tr("出す場所")}</div>
         <div className="display-opts pos-opts">
@@ -1110,7 +1110,7 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
       {!isMobile && (
         <div className="form-card" id="settings-update">
           <h3 className="settings-section-title" style={{ marginBottom: "var(--space-sm)" }}
-            title={tr("起動したときにも確かめます。新しいバージョンがあると、画面の上にお知らせが出ます。")}>
+            title={tr("起動したときにも確かめます。新しいバージョンがあると、画面の上に通知が出ます。")}>
             {tr("バージョン")}
           </h3>
           <div className="update-row">

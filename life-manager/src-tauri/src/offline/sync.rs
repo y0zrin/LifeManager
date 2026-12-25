@@ -45,7 +45,7 @@ struct Done {
     conflicts: Vec<Conflict>,
     /// 手元の写しに入れるもの（キー → 内容）
     reads: Vec<(String, String)>,
-    /// GitHub を実際に書き換えたときの Issue の番号（お知らせに使う）
+    /// GitHub を実際に書き換えたときの Issue の番号（通知に使う）
     notify: Option<i64>,
 }
 
@@ -602,7 +602,7 @@ pub async fn flush(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -
                 if let Some((temp, real)) = created {
                     store::notify_created(app, owner, repo, temp, real);
                 }
-                // GitHub を書き換えられたら、お知らせを出す（送れたあとの番号で）
+                // GitHub を書き換えられたら、通知を出す（送れたあとの番号で）
                 if let (Some(number), Some(notice)) = (notify, op.notice()) {
                     super::deliver_notice(app, owner, repo, notice, number).await;
                 }

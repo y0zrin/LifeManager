@@ -1,4 +1,4 @@
-// おしらせ（アプリの中の通知）: 知らせの形・りれき（この PC に、日ごとに 60 日まで）・おしらせの窓への送り方。
+// 通知（アプリの中の通知）: 知らせの形・りれき（この PC に、日ごとに 60 日まで）・通知の窓への送り方。
 // 未読・既読は持たない（片付ける受信箱にしない）。新しい知らせが来たことだけ、🔔 に小さな点で出す
 import { emitTo } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -35,7 +35,7 @@ export interface Notice {
   target?: NoticeTarget;
 }
 
-/** 種類ごとの色（おしらせの窓・りれきの左の線） */
+/** 種類ごとの色（通知の窓・りれきの左の線） */
 export const NOTICE_COLORS: Record<NoticeKind, string> = {
   help: "var(--accent-red)",
   helped: "var(--accent-green-hover)",
@@ -245,7 +245,7 @@ export function saveNotice(repo: string, notice: Notice): Notice[] {
   return next;
 }
 
-/** おしらせの窓に送る（デスクトップ）。窓がなければ false（起動のときに作れなかったときは、アプリの中に出す） */
+/** 通知の窓に送る（デスクトップ）。窓がなければ false（起動のときに作れなかったときは、アプリの中に出す） */
 export async function sendToNoticeWindow(notice: Notice): Promise<boolean> {
   try {
     const win = await WebviewWindow.getByLabel("notice").catch(() => undefined);

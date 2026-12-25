@@ -168,8 +168,8 @@ fn invitation(i: &Value) -> Value {
 }
 
 async fn overview(p: &Project) -> Result<Value, Fail> {
-    let (_, s, o, r) = p.parts();
-    Ok(parse(&crate::team_overview(s, o, r).await.map_err(explain)?)?)
+    let (h, s, o, r) = p.parts();
+    Ok(parse(&crate::team_overview(h, s, o, r).await.map_err(explain)?)?)
 }
 
 /// 登録されているニックネーム（{"ログイン名":"ニックネーム"}）

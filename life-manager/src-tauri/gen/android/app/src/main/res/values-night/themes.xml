@@ -5,5 +5,7 @@
         <item name="android:windowBackground">@color/status_bar</item>
         <item name="android:statusBarColor">@color/status_bar</item>
         <item name="android:windowLightStatusBar">false</item>
+        <!-- Galaxy では、この色を決めておかないと、ライトモードで起動した時に下の「戻る」などのボタンが暗くなり、背景に重なって見えない -->
+        <item name="android:navigationBarColor">@color/status_bar</item>
     </style>
 </resources>

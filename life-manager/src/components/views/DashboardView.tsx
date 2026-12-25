@@ -1,3 +1,4 @@
+import { labelInk } from "../../lib/labelInk";
 import { Fragment, useState, useRef, useEffect, useMemo, useContext, useCallback, type ReactNode } from "react";
 import type { BoardColumn, GitHubIssue, GitHubLabel, GitHubMilestone, GitHubUser, WriteFailure } from "../../lib/types";
 import { IssueCard } from "../common/IssueCard";
@@ -797,7 +798,7 @@ export function DashboardView({
                 else setIssueSelectedLabels([...issueSelectedLabels, l.name]);
               }}
               style={{
-                color: parseInt(l.color, 16) > 0x7fffff ? "#000" : "#fff",
+                color: labelInk(l.color),
                 backgroundColor: `#${l.color}`,
               }}
             >

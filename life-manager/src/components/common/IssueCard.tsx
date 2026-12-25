@@ -154,7 +154,7 @@ export function IssueCard({
           <strong>{issue.title}</strong>
           <IssueSendState issue={issue} />
           {issue.milestone && (
-            <span style={{ color: "var(--text-muted)", fontSize: "var(--font-xs)", marginLeft: "8px" }}
+            <span style={{ color: "var(--text-muted)", fontSize: "var(--font-xs)", marginLeft: "8px", display: "inline-block", whiteSpace: "nowrap" }}
               title={lean ? tr("マイルストーン") : undefined}>
               {lean ? issue.milestone.title : `📌 ${issue.milestone.title}`}
             </span>

@@ -1107,7 +1107,7 @@ export function GanttView({
                     )}
                     {/* 進みは、途中のときだけ出す（0% は始める前・100% は線で消してある。#316） */}
                     {task.progressValue > 0 && task.progressValue < 100 && (
-                      <span style={{ color: "var(--text-faint)", flexShrink: 0, fontSize: "10px" }}>
+                      <span style={{ color: "var(--text-faint)", flexShrink: 0, fontSize: "var(--font-xs)" }}>
                         {task.progressValue}%
                       </span>
                     )}

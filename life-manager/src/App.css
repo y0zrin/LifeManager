@@ -30,7 +30,7 @@
   --text-primary: #e6edf3;
   --text-secondary: #c9d1d9;
   --text-muted: #8b949e;
-  --text-faint: #484f58;
+  --text-faint: #7e858d;
 
   /* Colors - Accent */
   --accent-blue: #58a6ff;
@@ -253,7 +253,7 @@
   --text-primary: #1f2328;
   --text-secondary: #333a42;
   --text-muted: #59636e;
-  --text-faint: #8c959f;
+  --text-faint: #697179;
   --accent-blue: #0969da;
   --accent-blue-bg: #0969da1a;
   --accent-teal: #1b7c83;
@@ -360,7 +360,7 @@
   --text-primary: #f4e7c9;
   --text-secondary: #e3d1a8;
   --text-muted: #b59d74;
-  --text-faint: #7d6547;
+  --text-faint: #978264;
   --accent-blue: #e7b24a;
   --accent-blue-bg: #e7b24a24;
   --accent-teal: #6cc4b0;
@@ -466,7 +466,7 @@
   --text-primary: #e8ecff;
   --text-secondary: #c6cdf0;
   --text-muted: #9aa3c7;
-  --text-faint: #4b5582;
+  --text-faint: #7a82a8;
   --accent-blue: #8ab4ff;
   --accent-blue-bg: #8ab4ff26;
   --accent-teal: #5fd4d4;
@@ -571,8 +571,8 @@
   --border-subtle: #ebe5d6;
   --text-primary: #2a2620;
   --text-secondary: #3d3830;
-  --text-muted: #6b6457;
-  --text-faint: #a39a88;
+  --text-muted: #645d51;
+  --text-faint: #716a5d;
   --accent-blue: #1a6cc9;
   --accent-blue-bg: #1a6cc91a;
   --accent-teal: #127a82;
@@ -677,8 +677,8 @@
   --border-subtle: #f6dde6;
   --text-primary: #3a2830;
   --text-secondary: #4d3540;
-  --text-muted: #8a6a76;
-  --text-faint: #c0a0ac;
+  --text-muted: #745863;
+  --text-faint: #806670;
   --accent-blue: #c2386b;
   --accent-blue-bg: #c2386b1a;
   --accent-teal: #1f8a7a;
@@ -793,7 +793,7 @@
   --text-primary: #efe8e0;
   --text-secondary: #d3cbd3;
   --text-muted: #aaa1b6;
-  --text-faint: #6d6580;
+  --text-faint: #8a8295;
   --accent-blue: #b9a7dc;
   --accent-blue-bg: #b9a7dc26;
   --accent-teal: #8fc3c4;
@@ -898,8 +898,8 @@
   --border-subtle: #dbe8f5;
   --text-primary: #1d2b3a;
   --text-secondary: #2c3d50;
-  --text-muted: #5d7189;
-  --text-faint: #9aabbf;
+  --text-muted: #4e6076;
+  --text-faint: #5d6c7e;
   --accent-blue: #2a74c2;
   --accent-blue-bg: #2a74c21a;
   --accent-teal: #1a7f8e;
@@ -1014,8 +1014,8 @@
   --border-subtle: #f6e8d6;
   --text-primary: #262222;
   --text-secondary: #3d3632;
-  --text-muted: #7a6f66;
-  --text-faint: #b8a898;
+  --text-muted: #6d635c;
+  --text-faint: #7b7066;
   --accent-blue: #e0303e;
   --accent-blue-bg: #ff4d5a1a;
   --accent-teal: #1f8a7a;
@@ -1132,8 +1132,8 @@
   --border-subtle: #e0e4e0;
   --text-primary: #232826;
   --text-secondary: #333a37;
-  --text-muted: #68716c;
-  --text-faint: #a3aba6;
+  --text-muted: #575f5b;
+  --text-faint: #646b67;
   --accent-blue: #2e5d4b;
   --accent-blue-bg: #2e5d4b1a;
   --accent-teal: #2f7d74;
@@ -4434,7 +4434,7 @@ html.vt-pick.vt-up::view-transition-new(task-detail) { animation-name: vt-from-t
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 400;
   color: var(--text-muted);
 }
@@ -4448,7 +4448,7 @@ html.vt-pick.vt-up::view-transition-new(task-detail) { animation-name: vt-from-t
   border-radius: 9px;
   background: var(--accent-red);
   color: var(--text-on-accent);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 18px;
   text-align: center;
 }
@@ -6117,7 +6117,7 @@ button:hover {
 .gantt-est {
   flex-shrink: 0;
   margin-left: 0;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 16px;
 }
 
@@ -6127,14 +6127,14 @@ button:hover {
   border: 1px dashed var(--text-muted);
   border-radius: 10px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 16px;
 }
 
 .gantt-none {
   flex-shrink: 0;
   color: var(--text-faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .gantt-tentative-pop {
@@ -6314,7 +6314,7 @@ button:hover {
   flex-shrink: 0;
   border-radius: 9px;
   padding: 0 6px;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 16px;
   color: var(--bg-primary);
 }
@@ -6392,7 +6392,7 @@ button:hover {
   bottom: 3px;
   transform: translateX(-50%);
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -6411,7 +6411,7 @@ button:hover {
   transform: translateX(-50%);
   padding: 0 5px;
   border-radius: 7px;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 14px;
   white-space: nowrap;
 }
@@ -6595,7 +6595,7 @@ button:hover {
   padding-left: 3px;
   border-radius: 0 3px 3px 0;
   color: var(--text-on-accent);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 13px;
   white-space: nowrap;
@@ -6850,7 +6850,7 @@ button:hover {
   background: var(--bg-tertiary);
 }
 
-.suggestion-state { font-size: 10px; flex-shrink: 0; }
+.suggestion-state { font-size: 11px; flex-shrink: 0; }
 .suggestion-state--open { color: var(--accent-green); }
 .suggestion-state--closed { color: var(--text-faint); }
 .suggestion-number { color: var(--text-muted); flex-shrink: 0; }
@@ -7348,7 +7348,7 @@ button:hover {
   border-radius: 4px;
   color: #fff;
   font-family: var(--font-family);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
   box-shadow: 0 1px 2px #0005;
@@ -7376,7 +7376,7 @@ button:hover {
   border-radius: 3px;
   background: #ffffff40;
   color: #c62828;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   transform: rotate(14deg);
 }
@@ -7390,7 +7390,7 @@ button:hover {
   border: 2px solid #c62828;
   border-radius: 50%;
   color: #c62828;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   transform: rotate(-12deg);
 }
@@ -9127,7 +9127,11 @@ html.stage-still .desk-buncho::after {
 }
 
 .ticket-label {
-  font-size: 10px;
+  /* ラベルの色をそのまま字に使うと、明るいテーマの黄色や水色が読めないので、字の色を混ぜる */
+  color: color-mix(in srgb, var(--label) 45%, var(--text-primary));
+  background: color-mix(in srgb, var(--label) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--label) 45%, transparent);
+  font-size: 11px;
   padding: 1px 6px;
   border-radius: 10px;
   font-weight: 500;
@@ -11592,7 +11596,7 @@ form.team-me .team-row-main {
 
 .analytics-weeks small {
   color: var(--text-faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .analytics .created {
@@ -12201,6 +12205,13 @@ form.team-me .team-row-main {
 .w-banner code {
   color: var(--accent-blue);
   font-family: var(--font-mono);
+}
+
+/* チェックボックスとラジオボタン（Windows の既定は 13px で押しにくい。詳細度 0 なので、個別の指定が優先） */
+:where(input[type="checkbox"], input[type="radio"]) {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
 .chk {
@@ -14566,7 +14577,7 @@ form.team-me .team-row-main {
 
 .chk-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
   gap: 4px 12px;
 }
 
@@ -15862,7 +15873,9 @@ form.team-me .team-row-main {
   top: 0;
   z-index: 3;
   background: var(--bg-primary);
-  border-bottom: 1px solid var(--border-subtle);
+  /* 全体図は中央に寄るので、見出しの帯は左右の端まで伸ばす */
+  box-shadow: 0 0 0 100vmax var(--bg-primary);
+  clip-path: inset(0 -100vmax);
 }
 
 .lh {
@@ -18445,7 +18458,7 @@ button.lh:hover {
   top: -16px;
   right: 2px;
   color: var(--accent-blue);
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -19470,8 +19483,8 @@ button.lh:hover {
 }
 
 .pace-mode button {
-  min-height: 0;
-  padding: 1px 10px;
+  min-height: 24px;
+  padding: 1px 12px;
   border: none;
   border-radius: 0;
   background: var(--bg-tertiary);
@@ -19550,14 +19563,14 @@ button.lh:hover {
 
 .pace-bar-v {
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .pace-bar-t {
   max-width: 100%;
   overflow: hidden;
   color: var(--text-faint);
-  font-size: 10px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -19606,7 +19619,7 @@ button.lh:hover {
 
 .pace-hist small {
   color: var(--text-faint);
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -19693,7 +19706,7 @@ button.lh:hover {
 
 .bd-label {
   fill: var(--text-faint);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .bd-over {
@@ -19708,7 +19721,7 @@ button.lh:hover {
 
 .bd-deadline-text {
   fill: var(--accent-red);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .bd-ideal {
@@ -19739,7 +19752,7 @@ button.lh:hover {
 
 .bd-proj-text {
   fill: var(--chart-closed);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .bd-proj-text--late {
@@ -19753,12 +19766,12 @@ button.lh:hover {
 
 .bd-today-text {
   fill: var(--chart-created);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .bd-add-text {
   fill: var(--accent-yellow);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 /* 図の中の文字は、線と重なっても読めるように、地の色でふちどる */
@@ -20501,8 +20514,10 @@ html.vt-tab .pr-tab-body {
 .pr-reviewer.ok { border-color: var(--accent-green-hover); color: var(--accent-green-hover); }
 .pr-reviewer.ng { border-color: var(--accent-red); color: var(--accent-red); }
 .pr-reviewer-x {
-  min-height: 0;
-  padding: 0 2px;
+  min-width: 22px;
+  min-height: 22px;
+  margin: -4px -6px -4px 0;
+  padding: 0;
   border: none;
   background: none;
   color: var(--text-muted);
@@ -22841,7 +22856,7 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   bottom: 2px;
   left: 4px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   text-shadow: 0 0 2px var(--bg-primary);
 }
 
@@ -23189,7 +23204,7 @@ html.vt-filter .ac-items { view-transition-name: pulls-items; }
   border-radius: var(--radius-sm);
   background: var(--mv-hint-bg);
   color: var(--mv-hint-text);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .af-kind.sprite {
@@ -26648,7 +26663,7 @@ button.jv-plan:hover {
   flex: none;
   padding: 0 7px;
   border-radius: 8px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -26864,12 +26879,12 @@ button.jv-plan:hover {
 
 .jv2 .jc-bar {
   height: 15px;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 15px;
 }
 
 .jv2 .jc-ms {
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 14px;
 }
 
@@ -27317,7 +27332,7 @@ button.jv-plan:hover {
   position: absolute;
   top: 1px;
   right: 2px;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .jc-dots {
@@ -27345,7 +27360,7 @@ button.jv-plan:hover {
   right: 0;
   bottom: 1px;
   left: 0;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
 }
 
@@ -27582,7 +27597,7 @@ button.jv-plan:hover {
   height: 15px;
   border: 1px solid var(--border-default);
   border-radius: 50%;
-  font-size: 10px;
+  font-size: 11px;
   font-style: normal;
 }
 

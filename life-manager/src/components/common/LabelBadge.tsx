@@ -1,3 +1,4 @@
+import { labelInk } from "../../lib/labelInk";
 import type { CSSProperties } from "react";
 import { tr, labelText, labelValueText } from "../../lib/i18n";
 /**
@@ -24,7 +25,7 @@ export function LabelBadge({ name, color, short = false }: { name: string; color
         borderRadius: "10px",
         fontSize: "11px",
         fontWeight: 600,
-        color: parseInt(color, 16) > 0x7fffff ? "#000" : "#fff",
+        color: labelInk(color),
         backgroundColor: `#${color}`,
         "--label": `#${color}`,
       } as CSSProperties}

@@ -1872,6 +1872,7 @@ function App() {
               localFolder={folder}
               onOpenWork={() => setView("work")}
               eventNotifConfig={gh.eventNotifConfig}
+              eventNotifRead={gh.eventNotifRead}
               onSaveEventNotifConfig={gh.saveEventNotifConfig}
               login={gh.currentUser}
               boardConfig={gh.boardConfig}

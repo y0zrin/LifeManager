@@ -9,7 +9,7 @@ import { keepSame } from "../../lib/keepSame";
 import { cachedNicknames, cacheNicknames, rememberNickname, setNicknames, type Nicknames } from "../../lib/nickname";
 import type { BoardConfig, EventNotificationConfig, NotificationSchedule, Reminder, Routine } from "../../lib/types";
 import { setEventNotifier, type MakeEventNotice } from "../../lib/eventNotice";
-import { levelOf } from "../../lib/noticeLevels";
+import { levelOf, type EventConfigRead } from "../../lib/noticeLevels";
 import { pendingNote, type RepoScope } from "./shared";
 import { tr, translateMessage } from "../../lib/i18n";
 import { buildNotice, type NoticeWho } from "../../lib/noticeText";
@@ -26,15 +26,18 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope, me: Notic
   const viewsRead = useRef("[]");
   // 見積もりの単位（config/estimate.yaml。チームで一つ）
   const [estimateUnit, setEstimateUnit] = useState<EstimateUnit>(DEFAULT_UNIT);
-  // イベント通知の設定と、それを読んだリポジトリ（切り替えた直後に、前のリポジトリの設定で送らないように）
-  const [eventNotif, setEventNotif] = useState<{ scope: string; config: EventNotificationConfig | null }>({ scope: "", config: null });
+  // イベント通知の設定と、それを読んだリポジトリ（切り替えた直後に、前のリポジトリの設定で送らないように）。config が null なら、まだ保存していない
+  const [eventNotif, setEventNotif] = useState<{ scope: string; config: EventNotificationConfig | null; error?: string }>({ scope: "", config: null });
   // メンバーのニックネーム（config/members.yaml）。画面は lib/nickname の nick() で出すので、ここの値は描き直すために持つ。
   // read は、このリポジトリの分を読み終えたか（読むまでは、前に読んだものを出す）
   const [nicknames, setNicknameState] = useState<{ names: Nicknames; read: boolean }>({ names: {}, read: false });
   const scope = `${owner}/${repo}`;
   const scopeNow = useRef(scope);
   scopeNow.current = scope;
-  const eventNotifConfig = eventNotif.scope === scope ? eventNotif.config : null;
+  const eventNotifHere = eventNotif.scope === scope ? eventNotif : null;
+  const eventNotifConfig = eventNotifHere?.config ?? null;
+  // 読む前と読めなかった時は、設定を変えられない（保存すると、チームの設定を既定で上書きする）
+  const eventNotifRead: EventConfigRead = !eventNotifHere ? "loading" : eventNotifHere.error !== undefined ? { error: eventNotifHere.error } : "ok";
   // 保存した時刻。書いた直後は、GitHub から古い内容が返ることがある
   const savedAt = useRef(0);
 
@@ -93,9 +96,11 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope, me: Notic
     try {
       const result = await invoke("get_event_notification_config", { owner, repo });
       const config = JSON.parse(result as string) as EventNotificationConfig | null;
-      setEventNotif(keepSame({ scope: `${owner}/${repo}`, config }));
+      if (scopeNow.current === `${owner}/${repo}`) setEventNotif(keepSame({ scope: `${owner}/${repo}`, config }));
     } catch (e) {
       console.error(e);
+      // 前に読めていれば、それを使い続ける
+      if (scopeNow.current === `${owner}/${repo}`) setEventNotif((cur) => (cur.scope === `${owner}/${repo}` && cur.error === undefined ? cur : { scope: `${owner}/${repo}`, config: null, error: String(e) }));
     }
   }, [owner, repo]);
 
@@ -156,7 +161,9 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope, me: Notic
 
   const eventNotice: MakeEventNotice = (event, title, text, more) => {
     const level = levelOf(eventNotifConfig, event);
-    return level === "off" ? null : buildNotice(more?.event ?? event, { title, text, url: more?.url, everyone: level === "everyone" }, me);
+    // 設定を読めていない間は、全員を呼ばない
+    const everyone = level === "everyone" && eventNotifRead === "ok";
+    return level === "off" ? null : buildNotice(more?.event ?? event, { title, text, url: more?.url, everyone }, me);
   };
   setEventNotifier(owner, repo, eventNotice);
 
@@ -352,7 +359,7 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope, me: Notic
   }
 
   return {
-    routines, notificationSchedules, reminders, boardConfig, savedViews, estimateUnit, eventNotifConfig, nicknamesRead: nicknames.read,
+    routines, notificationSchedules, reminders, boardConfig, savedViews, estimateUnit, eventNotifConfig, eventNotifRead, nicknamesRead: nicknames.read,
     loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadEventNotifConfig, loadSavedViews, loadEstimateConfig, loadNicknames,
     clear, eventNotice, justSaved,
     saveRoutines, sendNotification, addReminder, removeReminder, saveNotificationSchedules, saveEventNotifConfig,

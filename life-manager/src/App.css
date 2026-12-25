@@ -17365,6 +17365,11 @@ button.lh:hover {
   gap: var(--space-md) 28px;
 }
 
+.ev-wait {
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}
+
 .ev-groups h4 {
   margin: 0;
   font-size: var(--font-sm);

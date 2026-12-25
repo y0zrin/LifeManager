@@ -1,4 +1,5 @@
 // Issue（開いている・閉じた）の読み込みと操作。コメント・サブイシュー（親子）・テンプレート・変更の履歴・見積もりも
+import { noteReplied } from "../../lib/activity";
 import { useState, useCallback, useRef } from "react";
 import { invoke } from "../../lib/invoke";
 import { invokeWrite } from "../../lib/sending";
@@ -566,6 +567,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
         owner, repo, issueNumber, body,
         notice: eventNotice("comment_added", `💬 {issue} ${issueTitle} にコメント`),
       });
+      noteReplied(owner, repo, issueNumber);
       setStatus(tr("{issueRef} にコメントを追加{v}", { issueRef: issueRef(issueNumber), v: isPending(result) ? PENDING_NOTE : "" }));
       try {
         return JSON.parse(result as string) as GitHubComment;

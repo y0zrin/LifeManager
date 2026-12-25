@@ -323,10 +323,28 @@ export interface Todo {
 
 const MENTION_DAYS = 14;
 
+/** 自分がコメントを送った合図。GitHub の出来事に出るのは遅れることがあるので、「〜にコメントしました」はこの合図で先に消す */
+export const REPLIED_EVENT = "lm-replied";
+export interface RepliedDetail {
+  /** owner/repo */
+  repoKey: string;
+  number: number;
+}
+export function noteReplied(owner: string, repo: string, number: number) {
+  window.dispatchEvent(new CustomEvent<RepliedDetail>(REPLIED_EVENT, { detail: { repoKey: `${owner}/${repo}`, number } }));
+}
+
+/** 書いたコメントか（直した・消したは入れない）。本文のあるレビューのコメントも入れる。承認・修正の依頼は、別に出すので入れない */
+const isNewComment = (e: ActivityEvent) =>
+  (!e.action || e.action === "created") &&
+  (e.type === "IssueCommentEvent" || e.type === "PullRequestReviewCommentEvent" || (e.type === "PullRequestReviewEvent" && e.review_state === "commented" && !!e.body));
+
 /**
  * 「あなたがすること」を集める:
  * 自分のプルリクのチェックの失敗・修正を頼まれた、レビューを頼まれた、担当の Issue の期限（3 日以内・過ぎた）、
- * 自分のプルリクが承認された（マージできる）、自分がプッシュしたブランチの Actions の失敗、名前を呼ばれた・担当になった（14 日以内）
+ * 自分のプルリクが承認された（マージできる）、自分がプッシュしたブランチの Actions の失敗、名前を呼ばれた・担当になった、
+ * 担当の Issue・自分のプルリクにコメントが付いた（ここから後ろは 14 日以内）。
+ * 同じ見分け方が、コマンドの activity todo（src-tauri/src/cli/table/team.rs の todos）にもある
  */
 export function buildTodos(o: {
   me: string;
@@ -336,6 +354,10 @@ export function buildTodos(o: {
   issues: GitHubIssue[];
   events: ActivityEvent[];
   stack: Stack | null;
+  /** 担当の Issue・自分のプルリクへのコメントは、この時刻より後のものを出す（この機能が入る前のコメントを、更新した時にまとめて知らせない） */
+  commentsSince?: number;
+  /** アプリから返事を書いた番号と、その時に読んでいた中でいちばん新しいコメントの時刻 */
+  replied?: Record<number, string>;
   now?: number;
 }): Todo[] {
   const { me } = o;
@@ -408,8 +430,7 @@ export function buildTodos(o: {
     const target = { kind: (e.pull || e.type.startsWith("PullRequest") ? "pull" : "issue") as "pull" | "issue", number: e.number };
     const ref: Part = { kind: target.kind, number: e.number, title: e.title };
     // コメントは、書いたとき（created）だけ。直した・消したで、また知らせない
-    const isComment = (e.type === "IssueCommentEvent" || e.type === "PullRequestReviewCommentEvent") && (!e.action || e.action === "created");
-    if (isComment && e.body && mentionsMe(e)) {
+    if (isNewComment(e) && e.body && mentionsMe(e)) {
       // 助けを求める（🆘）と、その解決（✅）は、名前を呼ばれたとは別に、目立つように。あとで解決になった 🆘 は出さない
       if (e.body.includes(HELP_MARK)) {
         if ((doneAt.get(e.number) ?? "") > e.at) continue;
@@ -426,6 +447,36 @@ export function buildTodos(o: {
     if (e.type === "IssuesEvent" && e.action === "assigned" && same(e.assignee, me) && !handedBy.has(`${e.number}:${e.actor}`)) {
       out.push({ key: `assigned:${e.id}`, icon: "👤", tone: "", parts: sentence("{actor} が {ref} の担当をあなたにしました", { actor: actorPart(e.actor), ref }), at: e.at, target, order: 7 });
     }
+  }
+
+  // 担当の Issue・自分のプルリクに付いたコメント（名前を呼ばれていなくても）。番号ごとに、いちばん新しいコメントの 1 行だけ。
+  // 自分が最後に書いた時・担当になった時より前のものは出さない
+  const myIssues = new Set(o.issues.filter((i) => i.state !== "closed" && i.assignees.some((a) => same(a.login, me))).map((i) => i.number));
+  const myPulls = new Set((o.pulls ?? []).filter((p) => same(p.user, me)).map((p) => p.number));
+  const latest = new Map<number, ActivityEvent>();
+  const after = new Map<number, string>(Object.entries(o.replied ?? {}).map(([n, at]) => [Number(n), at]));
+  for (const e of o.events) {
+    if (!e.number) continue;
+    const comment = isNewComment(e);
+    if (comment ? same(e.actor, me) : e.type === "IssuesEvent" && e.action === "assigned" && same(e.assignee, me)) {
+      if ((after.get(e.number) ?? "") < e.at) after.set(e.number, e.at);
+    } else if (comment && !/\[bot\]$/i.test(e.actor) && (latest.get(e.number)?.at ?? "") < e.at) {
+      latest.set(e.number, e);
+    }
+  }
+  for (const [n, e] of latest) {
+    const pull = myPulls.has(n);
+    if (!pull && !myIssues.has(n)) continue;
+    const at = Date.parse(e.at);
+    if (e.at <= (after.get(n) ?? "") || at < (o.commentsSince ?? 0) || now - at > MENTION_DAYS * 86400000) continue;
+    // 名前を呼ばれたコメントは、上で出している
+    if (mentionsMe(e)) continue;
+    const kind = pull || e.pull ? "pull" : "issue";
+    const ref: Part = { kind, number: n, title: e.title };
+    const parts = pull
+      ? sentence("{actor} が、あなたのプルリク {ref} にコメントしました", { actor: actorPart(e.actor), ref })
+      : sentence("{actor} が、担当の {ref} にコメントしました", { actor: actorPart(e.actor), ref });
+    out.push({ key: `comment:${e.id}`, icon: "💬", tone: "", parts, detail: e.body || undefined, at: e.at, target: { kind, number: n }, order: 6 });
   }
 
   return out.sort((a, b) => a.order - b.order || (b.at ?? "").localeCompare(a.at ?? ""));

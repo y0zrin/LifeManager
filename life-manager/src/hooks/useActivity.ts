@@ -1,6 +1,6 @@
 // ヒストリー（チームの動き）と「あなたがすること」を読む。サイドバーの数とおしらせのため、画面を開いていなくても 2 分ごとに読む
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { activityFeed, buildTodos, type ActivityFeed } from "../lib/activity";
+import { activityFeed, buildTodos, REPLIED_EVENT, type ActivityFeed, type RepliedDetail } from "../lib/activity";
 import { pullVerdicts, type Verdicts } from "../lib/pulls";
 import { commitsChecks, type CheckSummary, type Stack } from "../lib/actions";
 import type { GitHubIssue } from "../lib/types";
@@ -15,6 +15,23 @@ function loadSeen(key: string): string[] {
   }
 }
 
+/**
+ * 担当のタスク・自分のプルリクへのコメントを出し始めた時（この機能の入ったバージョンを、この端末で初めて開いた時）。
+ * それより前のコメントは出さない
+ */
+const COMMENTS_SINCE = (() => {
+  const key = "comments-since";
+  const now = Date.now();
+  try {
+    const known = Number(localStorage.getItem(key));
+    if (known > 0) return known;
+    localStorage.setItem(key, String(now));
+  } catch {
+    // 覚えられないときは、起動してからのコメントを出す
+  }
+  return now;
+})();
+
 export function useActivity(
   owner: string,
   repo: string,
@@ -27,6 +44,10 @@ export function useActivity(
   const [feed, setFeed] = useState<ActivityFeed | null>(null);
   const [verdicts, setVerdicts] = useState<Record<string, Verdicts>>({});
   const [checks, setChecks] = useState<Record<string, CheckSummary>>({});
+  // アプリから返事を書いた番号（buildTodos の replied）
+  const [replied, setReplied] = useState<Record<number, string>>({});
+  const events = useRef<ActivityFeed["events"]>([]);
+  events.current = feed?.events ?? [];
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   // プルリクと、自分のプルリクの承認・修正の依頼・チェックまで読めたか（おしらせが、消えたものの覚えを外してよいか）
@@ -80,9 +101,23 @@ export function useActivity(
     setFeed(null);
     setVerdicts({});
     setChecks({});
+    setReplied({});
     setPullsSettled(false);
     setError(null);
   }, [load]);
+
+  // 返事を書いたら、読み直すのを待たずに「〜にコメントしました」を消す。
+  // PC の時計は GitHub とずれることがあるので、今の時刻ではなく、読んでいるコメントの時刻で覚える
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { repoKey, number } = (e as CustomEvent<RepliedDetail>).detail;
+      if (repoKey !== target.current) return;
+      const at = events.current.reduce((max, x) => (x.number === number && x.at > max ? x.at : max), "");
+      if (at) setReplied((r) => ({ ...r, [number]: at }));
+    };
+    window.addEventListener(REPLIED_EVENT, on);
+    return () => window.removeEventListener(REPLIED_EVENT, on);
+  }, []);
 
   useEffect(() => {
     if (enabled) load();
@@ -108,8 +143,8 @@ export function useActivity(
   }, [feed, issues]);
 
   const all = useMemo(
-    () => buildTodos({ me, pulls: filled?.pulls ?? null, verdicts, checks, issues, events: filled?.events ?? [], stack }),
-    [me, filled, verdicts, checks, issues, stack],
+    () => buildTodos({ me, pulls: filled?.pulls ?? null, verdicts, checks, issues, events: filled?.events ?? [], stack, commentsSince: COMMENTS_SINCE, replied }),
+    [me, filled, verdicts, checks, issues, stack, replied],
   );
   const todos = useMemo(() => all.filter((t) => !seen.includes(t.key)), [all, seen]);
 

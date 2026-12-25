@@ -105,7 +105,7 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "activity todo",
         words: &[],
-        about: "自分がすること（頼まれたレビュー・期限の近い担当のタスク・失敗したチェック・🆘・名前を呼ばれたコメントなど）を、急ぐ順に表示する",
+        about: "自分がすること（頼まれたレビュー・期限の近い担当のタスク・失敗したチェック・🆘・名前を呼ばれたコメント・担当のタスクや自分のプルリクに付いたコメントなど）を、急ぐ順に表示する",
         opts: &[REPO],
         danger: Danger::Read,
         covers: &[],
@@ -495,7 +495,14 @@ fn todos(w: &Work) -> Vec<Value> {
     }
 
     let body = |e: &Value| e["body"].as_str().unwrap_or("").to_string();
-    let is_comment = |e: &Value| matches!(e["type"].as_str(), Some("IssueCommentEvent" | "PullRequestReviewCommentEvent")) && (e["action"].is_null() || e["action"] == "created");
+    let is_comment = |e: &Value| {
+        let written = match e["type"].as_str() {
+            Some("IssueCommentEvent" | "PullRequestReviewCommentEvent") => true,
+            Some("PullRequestReviewEvent") => e["review_state"] == "commented" && !body(e).is_empty(),
+            _ => false,
+        };
+        written && (e["action"].is_null() || e["action"] == "created")
+    };
     let solved = |e: &Value| {
         w.events.iter().any(|x| x["type"] == "IssueCommentEvent" && x["number"] == e["number"] && body(x).contains("<!-- lm:help-done -->") && x["at"].as_str() > e["at"].as_str())
     };
@@ -529,6 +536,23 @@ fn todos(w: &Work) -> Vec<Value> {
         if e["type"] == "IssuesEvent" && e["action"] == "assigned" && same(&e["assignee"]) && !handed_too() {
             push(7, "assigned", format!("@{} が {} の担当を自分にした", who, title(e)), n, at, Value::Null);
         }
+    }
+    // 担当の Issue・自分のプルリクに付いたコメント（番号ごとに、いちばん新しい 1 つ）。自分が最後に書いた時・担当になった時より前のものは出さない
+    let time = |e: &Value| e["at"].as_str().unwrap_or("").to_string();
+    let assigned_to_me = |e: &Value| e["type"] == "IssuesEvent" && e["action"] == "assigned" && same(&e["assignee"]);
+    let is_bot = |e: &Value| e["actor"].as_str().is_some_and(|a| a.to_lowercase().ends_with("[bot]"));
+    let my_pulls = w.pulls.iter().filter(|p| same(&p["user"])).map(|p| (&p["number"], true));
+    let my_issues = w.issues.iter().filter(|i| i["assignees"].as_array().into_iter().flatten().any(same)).map(|i| (&i["number"], false));
+    for (n, pull) in my_pulls.chain(my_issues) {
+        let here = || w.events.iter().filter(|e| e["number"] == *n);
+        let after = here().filter(|e| if is_comment(e) { same(&e["actor"]) } else { assigned_to_me(e) }).map(time).max().unwrap_or_default();
+        let Some(e) = here().filter(|e| is_comment(e) && !same(&e["actor"]) && !is_bot(e)).max_by_key(|e| time(e)) else { continue };
+        let called = e["mentions"].as_array().into_iter().flatten().any(|m| *m == me);
+        if called || time(e) <= after || !recent(&e) {
+            continue;
+        }
+        let what = if pull { "自分のプルリク" } else { "担当の" };
+        push(6, "comment", format!("@{} が{} {} にコメントした", e["actor"].as_str().unwrap_or(""), what, title(e)), n, &e["at"], json!(body(e)));
     }
     out.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1["at"].as_str().unwrap_or("").cmp(a.1["at"].as_str().unwrap_or(""))));
     out.into_iter().map(|(_, v)| v).collect()
@@ -683,12 +707,28 @@ mod tests {
             comment(24, "a", at(3, 0), "@me どう？", &["me"]),
             comment(25, "a", at(15, 0), "@me 古い", &["me"]),
             comment(26, "me", at(1, 0), "@me 自分", &["me"]),
+            // 担当の #10: 続いたコメントは新しい 1 つ。ボットは数えない
+            comment(10, "a", at(4, 1), "どうする？", &[]),
+            comment(10, "b", at(4, 2), "こうする？", &[]),
+            comment(10, "github-actions[bot]", at(4, 3), "通った", &[]),
+            // 担当の #11: 自分が返事を書いた後。#12: 担当になる前。#13: ほかの人の担当
+            comment(11, "a", at(2, 1), "どうする？", &[]),
+            comment(11, "me", at(2, 2), "こうする", &[]),
+            comment(12, "a", at(2, 1), "だれか", &[]),
+            json!({ "type": "IssuesEvent", "action": "assigned", "number": 12, "title": "t", "actor": "me", "assignee": "me", "at": at(1, 0) }),
+            comment(13, "a", at(2, 1), "どうする？", &[]),
+            // 自分のプルリク #2: 本文のあるレビューのコメント。#3: 承認は、コメントとしては出さない
+            json!({ "type": "PullRequestReviewEvent", "action": "created", "review_state": "commented", "number": 2, "title": "t", "actor": "b", "at": at(5, 0), "body": "全体は", "mentions": [] }),
+            json!({ "type": "PullRequestReviewEvent", "action": "created", "review_state": "approved", "number": 3, "title": "t", "actor": "b", "at": at(5, 0), "body": "よい", "mentions": [] }),
         ];
         let failing = vec![json!({ "id": 9, "name": "ビルド", "branch": "dev", "actor": "me", "created_at": at(1, 0) }), json!({ "id": 8, "name": "x", "branch": "y", "actor": "me", "pulls": [2] })];
         let got = todos(&Work { me: "me", pulls: &pulls, verdicts: &verdicts, checks: &checks, issues: &issues, events: &events, failing: &failing, now });
         let kinds: Vec<String> = got.iter().map(|t| format!("{} {}", t["kind"].as_str().unwrap(), t["number"])).collect();
-        assert_eq!(kinds, ["help 20", "checks 2", "changes 2", "due 10", "review 1", "due 11", "approved 3", "run null", "handover 22", "mention 24", "assigned 23"]);
+        assert_eq!(kinds, ["help 20", "checks 2", "changes 2", "due 10", "review 1", "due 11", "approved 3", "run null", "handover 22", "mention 24", "comment 10", "comment 2", "assigned 23"]);
         assert_eq!(got[3]["what"], "担当の #10 仕事 の期限が 2 日過ぎている");
+        assert_eq!(got[10]["what"], "@b が担当の #10 t にコメントした");
+        assert_eq!(got[10]["detail"], "こうする？");
+        assert_eq!(got[11]["what"], "@b が自分のプルリク #2 t にコメントした");
     }
 
     #[test]

@@ -251,6 +251,9 @@ fn ready_to_run() -> bool {
     };
 }
 
+/// 共有している Discord のつなぎ先を読み直す間隔
+const SHARE_CHECK: Duration = Duration::from_secs(600);
+
 async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
     // 使っているトークンと、そのクライアント（プロジェクトの切り替え・トークンの入れ替え・ログアウトに、毎回合わせる）
     let mut current: Option<(String, GitHubClient)> = None;
@@ -260,6 +263,7 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
     let mut cached_notif_config: Option<NotificationConfig> = None;
     let mut cached_reminder_config: Option<ReminderConfig> = None;
     let mut last_config_fetch = Instant::now() - Duration::from_secs(600);
+    let mut last_share_check: Option<((String, String), Instant)> = None;
     let mut last_check_minute: Option<(u32, u32)> = None;
     let mut force_refresh = false;
 
@@ -326,6 +330,14 @@ async fn run_scheduler_loop(app: Host, refresh: Arc<Notify>) {
                 cached_notif_config = Some(NotificationConfig { notifications, event_notifications });
             }
             last_config_fetch = Instant::now();
+        }
+
+        // チームで共有している Discord のつなぎ先（リポジトリを公開に変えていないかも、ここで見る）
+        if let Backend::GitHub(client) = b {
+            if last_share_check.as_ref().map_or(true, |(project, at)| Some(project) != last_project.as_ref() || at.elapsed() > SHARE_CHECK) {
+                crate::notify::share::refresh(client, &owner, &repo).await;
+                last_share_check = last_project.clone().map(|project| (project, Instant::now()));
+            }
         }
 
         // 通知スケジュール評価

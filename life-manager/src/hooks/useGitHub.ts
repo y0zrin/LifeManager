@@ -168,7 +168,6 @@ export function useGitHub() {
     // リマインダー
     reminders: settings.reminders, addReminder: settings.addReminder, removeReminder: settings.removeReminder, loadReminders,
     // Discord Webhook
-    setDiscordWebhook: settings.setDiscordWebhook, loadDiscordWebhook: settings.loadDiscordWebhook, testDiscordWebhook: settings.testDiscordWebhook,
     // ボード設定
     boardConfig: settings.boardConfig, saveBoardConfig: settings.saveBoardConfig, loadBoardConfig,
     // タスク一覧の保存した見方

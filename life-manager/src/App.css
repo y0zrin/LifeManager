@@ -17275,9 +17275,19 @@ button.lh:hover {
   background: var(--text-on-accent);
 }
 
+.nc-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+}
+
 /* Discord のつなぎ先 */
 .dc-now {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   margin-bottom: var(--space-md);
@@ -17303,7 +17313,7 @@ button.lh:hover {
 }
 
 .dc-text {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
 }
 
@@ -17314,6 +17324,7 @@ button.lh:hover {
 }
 
 .dc-text small {
+  display: block;
   color: var(--text-muted);
   font-size: var(--font-xs);
 }
@@ -17324,7 +17335,7 @@ button.lh:hover {
 
 .dc-buttons {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -17344,18 +17355,77 @@ button.lh:hover {
 
 .dc-how {
   flex-basis: 100%;
-  color: var(--text-muted);
-  font-size: var(--font-xs);
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+  line-height: 1.8;
 }
 
-.dc-how summary {
+.dc-q {
+  min-width: 32px;
+}
+
+.dc-share {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: var(--font-sm);
+}
+
+/* 解除してよいか聞く行 */
+.dc-ask {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-default);
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+}
+
+.dc-ask > span {
+  flex: 1;
+}
+
+/* 「⋯」の操作の一覧 */
+.more-menu {
+  position: relative;
+}
+
+.more-menu-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 170px;
+  padding: var(--space-xs);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-popover);
+}
+
+.more-menu-pop > button {
+  display: block;
+  width: 100%;
+  padding: 6px var(--space-sm);
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-primary);
+  font-size: var(--font-md);
+  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.dc-how ol {
-  margin-top: 6px;
-  padding-left: 18px;
-  line-height: 1.8;
+.more-menu-pop > button:hover {
+  background: var(--bg-tertiary);
 }
 
 /* Discord に送るイベント（#587）: PC は 送らない・送る・@everyone の表、スマホは行を押して選ぶ */

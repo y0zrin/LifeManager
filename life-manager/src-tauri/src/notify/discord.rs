@@ -2,6 +2,7 @@
 //! 操作の通知は少し待ってから送り、その間に続けて行った操作を 1 通にまとめる（中身は card.rs）。
 //! Webhook の URL を知っている人は、誰でもそのチャンネルに書き込める。なので、URL はエラーの文にも記録にも出さない
 use super::card::{self, Card, NoticeCard};
+use super::share;
 use crate::host::Host;
 use reqwest::Client;
 use serde_json::{json, Value};
@@ -38,12 +39,12 @@ pub fn clean_webhook(text: &str) -> Option<String> {
     return Some(format!("https://{}/api/webhooks/{}/{}{}", host, id, token, thread.unwrap_or_default()));
 }
 
-/// プロジェクトの Webhook の URL（なければ None）
+/// プロジェクトの Webhook の URL（なければ None）。チームで共有している物があれば、それを使う
 pub fn load_webhook_url_for_project(owner: &str, repo: &str) -> Option<String> {
-    let key = format!("project-discord-{}/{}", owner, repo);
-    let entry = crate::credential::CredentialEntry::new("life-manager", &key).ok()?;
-    return entry.get_password().ok().map(|url| url.trim().to_string()).filter(|url| !url.is_empty());
+    return share::choose(share::shared_copy(owner, repo), share::own_url(owner, repo));
 }
+
+pub const NOT_CONNECTED: &str = "Discord の Webhook URL が入っていません。設定 → 通知 の Discord で入れてください";
 
 // --- 1 回送る ---
 
@@ -102,13 +103,17 @@ fn client() -> &'static Client {
 async fn post(url: &str, payload: &Value) -> Result<(), SendError> {
     let mut target = reqwest::Url::parse(url).map_err(|_| SendError::BadUrl)?;
     target.query_pairs_mut().append_pair("wait", "true");
-    let response = client().post(target).json(payload).send().await.map_err(|e| {
+    return ask(client().post(target).json(payload)).await.map(|_| ());
+}
+
+async fn ask(request: reqwest::RequestBuilder) -> Result<reqwest::Response, SendError> {
+    let response = request.send().await.map_err(|e| {
         eprintln!("Discord につながりませんでした: {}", e.without_url());
         SendError::Network
     })?;
     let status = response.status();
     if status.is_success() {
-        return Ok(());
+        return Ok(response);
     }
     let header = response.headers().get("Retry-After").and_then(|v| v.to_str().ok()).and_then(|s| s.parse::<f64>().ok());
     let body: Value = response.json().await.unwrap_or_default();
@@ -137,6 +142,39 @@ async fn post_or_plain(url: &str, payload: &Value) -> Result<(), SendError> {
         p.remove("avatar_url");
     }
     return post(url, &plain).await;
+}
+
+/// Webhook の名前と、送り先のチャンネルのアドレス
+pub struct WebhookPlace {
+    pub name: String,
+    pub link: Option<String>,
+}
+
+/// Discord に、Webhook の情報を聞く（チャンネルには何も届かない）。返事にはトークンが入っているので、いる物だけを取り出す
+pub async fn look_up(url: &str) -> Result<WebhookPlace, SendError> {
+    let response = ask(client().get(bare(url)?)).await?;
+    let info: Value = response.json().await.map_err(|_| SendError::Network)?;
+    return Ok(place_of(&info, url));
+}
+
+fn place_of(info: &Value, url: &str) -> WebhookPlace {
+    let id = |v: &Value| v.as_str().filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())).map(|s| s.to_string());
+    // スレッドに送る URL なら、スレッドを開く
+    let thread = url.split_once("thread_id=").map(|(_, t)| t.to_string());
+    let link = id(&info["guild_id"]).zip(thread.or_else(|| id(&info["channel_id"]))).map(|(guild, channel)| format!("https://discord.com/channels/{}/{}", guild, channel));
+    return WebhookPlace { name: info["name"].as_str().unwrap_or_default().to_string(), link };
+}
+
+/// Webhook を Discord から削除する。元に戻せない
+pub async fn remove(url: &str) -> Result<(), SendError> {
+    return ask(client().delete(bare(url)?)).await.map(|_| ());
+}
+
+/// スレッドの指定を除いた URL
+fn bare(url: &str) -> Result<reqwest::Url, SendError> {
+    let mut target = reqwest::Url::parse(url).map_err(|_| SendError::BadUrl)?;
+    target.set_query(None);
+    return Ok(target);
 }
 
 /// 今すぐ送って、届いたかを返す（テスト送信・日報。コマンドは送り終わる前に終わるので、順番待ちには入れない）
@@ -447,7 +485,7 @@ pub fn forget_error(owner: &str, repo: &str) {
 
 /// 送れなかった通知を、今の Webhook でもう一度送る。送る数を返す
 pub fn resend(owner: &str, repo: &str) -> Result<usize, String> {
-    let url = load_webhook_url_for_project(owner, repo).ok_or("Discord の Webhook URL が入っていません。設定 → 通知 の Discord で入れてください")?;
+    let url = load_webhook_url_for_project(owner, repo).ok_or(NOT_CONNECTED)?;
     forget_error(owner, repo);
     let unsent = locked(&discord().health).get_mut(&place(owner, repo)).map(|h| std::mem::take(&mut h.unsent)).unwrap_or_default();
     let n = unsent.len();
@@ -467,6 +505,17 @@ mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::sync::Arc;
+
+    #[test]
+    fn the_channel_can_be_opened() {
+        let url = "https://discord.com/api/webhooks/123/abc";
+        let info = json!({ "id": "123", "token": "abc", "name": "作品", "guild_id": "10", "channel_id": "20" });
+        let place = place_of(&info, url);
+        assert_eq!((place.name.as_str(), place.link.as_deref()), ("作品", Some("https://discord.com/channels/10/20")));
+        assert_eq!(place_of(&info, &format!("{}?thread_id=30", url)).link.as_deref(), Some("https://discord.com/channels/10/30"));
+        assert_eq!(place_of(&json!({ "name": "x", "guild_id": "../x", "channel_id": "20" }), url).link, None);
+        assert_eq!(bare(&format!("{}?thread_id=30", url)).unwrap().as_str(), url);
+    }
 
     #[test]
     fn only_discord_webhooks_are_accepted() {

@@ -1856,9 +1856,7 @@ function App() {
               onCreateLabel={gh.createLabel}
               notificationSchedules={gh.notificationSchedules}
               onSaveNotificationSchedules={gh.saveNotificationSchedules}
-              onSetDiscordWebhook={gh.setDiscordWebhook}
-              onLoadDiscordWebhook={gh.loadDiscordWebhook}
-              onTestDiscordWebhook={gh.testDiscordWebhook}
+              onStatus={setStatus}
               projects={gh.projects}
               onOpenAddRepo={() => setAddRepoOpen(true)}
               onTokensChanged={gh.loadAll}

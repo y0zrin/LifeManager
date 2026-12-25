@@ -184,6 +184,7 @@ async fn report(args: Args) -> Result<Reply, Fail> {
 async fn send(args: Args) -> Result<Reply, Fail> {
     let p = Project::open(&args)?;
     let text = my_report(&p, &args).await?;
+    p.refresh_discord().await;
     let done = crate::send_daily_report(p.owner.clone(), p.repo.clone(), text.clone()).await?;
     Ok(Reply::json(json!({ "sent": true, "report": text })).text(text).note(done))
 }

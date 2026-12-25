@@ -812,7 +812,7 @@ pub async fn get_journal_notes(app: &Host, client: &GitHubClient, owner: &str, r
 }
 
 /// ログインしている人のログイン名（覚えたものがあれば、それ。なければ GitHub に聞く）
-async fn login_of(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
+pub(crate) async fn login_of(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
     let login = |user: &Value| user["login"].as_str().unwrap_or("").to_string();
     let known = login(&current_user(app, Some(owner), Some(repo)));
     if !known.is_empty() {

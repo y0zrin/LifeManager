@@ -328,42 +328,11 @@ export function useRepoSettings({ owner, repo, setStatus }: RepoScope, me: Notic
     return () => void off.then((stop) => stop()).catch(() => {});
   }, [setStatus]);
 
-  async function setDiscordWebhook(webhookUrl: string) {
-    try {
-      const result = await invoke("set_discord_webhook", { owner, repo, webhookUrl });
-      setStatus(result as string);
-    } catch (e) {
-      setStatus(tr("エラー: ") + e);
-      throw e;
-    }
-  }
-
-  async function loadDiscordWebhook(): Promise<string> {
-    try {
-      const result = await invoke("load_discord_webhook", { owner, repo });
-      return result as string;
-    } catch (e) {
-      console.error("Discord Webhook読み込みエラー:", e);
-      return "";
-    }
-  }
-
-  async function testDiscordWebhook(webhookUrl: string) {
-    try {
-      const result = await invoke("test_discord_webhook", { webhookUrl });
-      setStatus(result as string);
-    } catch (e) {
-      setStatus(tr("Discordテスト送信エラー: ") + e);
-      throw e;
-    }
-  }
-
   return {
     routines, notificationSchedules, reminders, boardConfig, savedViews, estimateUnit, eventNotifConfig, eventNotifRead, nicknamesRead: nicknames.read,
     loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadEventNotifConfig, loadSavedViews, loadEstimateConfig, loadNicknames,
     clear, eventNotice, justSaved,
     saveRoutines, sendNotification, addReminder, removeReminder, saveNotificationSchedules, saveEventNotifConfig,
     saveBoardConfig, saveSavedViews, saveEstimateUnit, saveNickname,
-    setDiscordWebhook, loadDiscordWebhook, testDiscordWebhook,
   };
 }

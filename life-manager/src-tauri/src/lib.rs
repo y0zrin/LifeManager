@@ -194,7 +194,7 @@ async fn local_migrate(
     // Discord の Webhook はこの PC にプロジェクトごとに置いてあるので、移した先にまだなければ写す（通知の設定は config で移る）
     if notify::discord::load_webhook_url_for_project(&owner, &repo).is_none() {
         if let Some(url) = notify::discord::load_webhook_url_for_project(local::LOCAL_OWNER, &name) {
-            let _ = set_discord_webhook(owner.clone(), repo.clone(), url);
+            let _ = notify::share::set_own(&owner, &repo, Some(&url));
         }
     }
     return Ok(serde_json::json!({ "owner": owner, "repo": repo, "tasks": progress.tasks.len(), "kept": progress.kept }).to_string());
@@ -352,6 +352,10 @@ async fn switch_project(
     // プロジェクト専用のトークン → なければいつものトークン
     let client = client_for(&owner, &repo)
         .ok_or_else(|| String::from("トークンがありません。GitHub にログインするか、設定 → 接続 でトークンを入れてください。"))?;
+
+    // 開いてすぐの操作もチームの Discord に通知できるように、共有しているつなぎ先を読んでおく
+    let (reader, o, r) = (client.clone(), owner.clone(), repo.clone());
+    tauri::async_runtime::spawn(async move { notify::share::refresh(&reader, &o, &r).await });
 
     // GitHubClientを更新
     let mut guard = state.lock().await;
@@ -1626,38 +1630,76 @@ async fn save_saved_views(
 
 // --- Discord Webhook（プロジェクト別対応） ---
 
+/// このプロジェクトの GitHub（ローカルのプロジェクトとログインしていない時は None）
+async fn project_client(state: &Session, owner: &str) -> Option<GitHubClient> {
+    return if local::is_local(owner) { None } else { state.lock().await.clone() };
+}
+
+/// 今のつなぎ先（{ source: none・own・shared, by, name, link, gone, private, can_write, can_share, exposed }）。URL は返さない
 #[tauri::command]
-fn set_discord_webhook(owner: String, repo: String, webhook_url: String) -> Result<String, String> {
-    let key = format!("project-discord-{}/{}", owner, repo);
-    let entry = Entry::new("life-manager", &key).map_err(|e| e.to_string())?;
-    if webhook_url.trim().is_empty() {
-        // 空文字で保存 → Webhook解除
-        let _ = entry.delete_credential();
-        notify::discord::forget_error(&owner, &repo);
-        return Ok("Discord Webhook URLを解除しました".to_string());
+async fn discord_connection(state: Session, owner: String, repo: String) -> Result<String, String> {
+    let client = project_client(&state, &owner).await;
+    return Ok(notify::share::connection(client.as_ref(), &owner, &repo).await.to_string());
+}
+
+/// 貼られた URL を確認して、保存して、テストの通知を送る。share なら、チームで共有する（非公開のリポジトリだけ。#271）
+#[tauri::command]
+async fn discord_connect(app: Host, state: Session, owner: String, repo: String, webhook_url: String, share: bool) -> Result<String, String> {
+    if share {
+        let (client, login) = client_and_login(&app, &state, &owner, &repo).await?;
+        notify::share::connect(Some((&client, &login)), &owner, &repo, &webhook_url).await?;
+    } else {
+        notify::share::connect(None, &owner, &repo, &webhook_url).await?;
     }
-    let url = notify::discord::clean_webhook(&webhook_url).ok_or_else(|| notify::discord::SendError::BadUrl.to_string())?;
-    entry.set_password(&url).map_err(|e| e.to_string())?;
+    return Ok("Discord とつないで、テストの通知を送りました".to_string());
+}
+
+async fn client_and_login(app: &Host, state: &Session, owner: &str, repo: &str) -> Result<(GitHubClient, String), String> {
+    let client = project_client(state, owner).await.ok_or("トークンがありません。GitHub にログインするか、設定 → 接続 でトークンを入れてください。")?;
+    let login = offline::login_of(app, &client, owner, repo).await?;
+    return Ok((client, login));
+}
+
+/// この端末に保存している Webhook を、チームで共有する
+#[tauri::command]
+async fn discord_share(app: Host, state: Session, owner: String, repo: String) -> Result<String, String> {
+    let (client, login) = client_and_login(&app, &state, &owner, &repo).await?;
+    notify::share::share_own(&client, &login, &owner, &repo).await?;
+    return Ok("Discord のつなぎ先を、チームで共有しました".to_string());
+}
+
+#[tauri::command]
+async fn discord_disconnect(state: Session, owner: String, repo: String) -> Result<String, String> {
+    let client = project_client(&state, &owner).await;
+    notify::share::disconnect(client.as_ref(), &owner, &repo).await?;
+    return Ok("Discord Webhook URLを解除しました".to_string());
+}
+
+/// Webhook の URL をクリップボードにコピーする（共有できないリポジトリで、メンバーに渡すため）。
+/// Android は Rust から書けないので、画面の側でコピーするために URL を返す
+#[tauri::command]
+fn discord_copy_url(owner: String, repo: String) -> Result<Option<String>, String> {
+    let url = notify::discord::load_webhook_url_for_project(&owner, &repo).ok_or(notify::discord::NOT_CONNECTED)?;
+    if cfg!(target_os = "android") {
+        return Ok(Some(url));
+    }
+    write_clipboard(url)?;
+    return Ok(None);
+}
+
+/// 公開のリポジトリに URL が残っている Webhook を、Discord から削除する
+#[tauri::command]
+async fn discord_delete_exposed(state: Session, owner: String, repo: String) -> Result<String, String> {
+    let client = project_client(&state, &owner).await.ok_or("トークンがありません。GitHub にログインするか、設定 → 接続 でトークンを入れてください。")?;
+    notify::share::delete_exposed(&client, &owner, &repo).await?;
+    return Ok("Webhook を Discord から削除しました".to_string());
+}
+
+#[tauri::command]
+async fn test_discord_webhook(owner: String, repo: String) -> Result<String, String> {
+    let url = notify::discord::load_webhook_url_for_project(&owner, &repo).ok_or(notify::discord::NOT_CONNECTED)?;
+    notify::discord::send_now(&url, notify::card::TEST_TEXT).await?;
     notify::discord::forget_error(&owner, &repo);
-    return Ok("Discord Webhook URLを保存しました".to_string());
-}
-
-#[tauri::command]
-fn load_discord_webhook(owner: String, repo: String) -> Result<String, String> {
-    let key = format!("project-discord-{}/{}", owner, repo);
-    if let Ok(entry) = Entry::new("life-manager", &key) {
-        if let Ok(url) = entry.get_password() {
-            if !url.is_empty() {
-                return Ok(url);
-            }
-        }
-    }
-    return Ok(String::new());
-}
-
-#[tauri::command]
-async fn test_discord_webhook(webhook_url: String) -> Result<String, String> {
-    notify::discord::send_now(&webhook_url, notify::card::TEST_TEXT).await?;
     return Ok("Discord にテスト通知を送りました".to_string());
 }
 
@@ -1697,7 +1739,7 @@ fn fit_report(text: &str) -> String {
 #[tauri::command]
 async fn send_daily_report(owner: String, repo: String, text: String) -> Result<String, String> {
     let Some(url) = notify::discord::load_webhook_url_for_project(&owner, &repo) else {
-        return Err("Discord の Webhook URL が入っていません。設定 → 通知 の Discord で入れてください".to_string());
+        return Err(notify::discord::NOT_CONNECTED.to_string());
     };
     notify::discord::send_now(&url, &fit_report(&text)).await?;
     return Ok("日報を Discord に送りました".to_string());
@@ -1862,8 +1904,12 @@ pub fn run() {
             save_estimate_config,
             get_nicknames,
             save_nickname,
-            set_discord_webhook,
-            load_discord_webhook,
+            discord_connection,
+            discord_connect,
+            discord_share,
+            discord_disconnect,
+            discord_copy_url,
+            discord_delete_exposed,
             test_discord_webhook,
             send_event_notice,
             discord_state,

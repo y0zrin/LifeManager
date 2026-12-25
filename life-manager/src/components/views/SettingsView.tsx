@@ -43,9 +43,8 @@ interface SettingsViewProps {
   onCreateLabel: (name: string, color: string, description: string) => Promise<void>;
   notificationSchedules: NotificationSchedule[];
   onSaveNotificationSchedules: (schedules: NotificationSchedule[]) => Promise<void>;
-  onSetDiscordWebhook: (webhookUrl: string) => Promise<void>;
-  onLoadDiscordWebhook: () => Promise<string>;
-  onTestDiscordWebhook: (webhookUrl: string) => Promise<void>;
+  /** 操作の結果を上のバーに出す */
+  onStatus: (message: string) => void;
   projects: Project[];
   /** リポジトリを追加（左上のリポジトリの一覧と同じウィザード）を開く */
   onOpenAddRepo: () => void;
@@ -173,7 +172,7 @@ function ChoiceText({ t }: { t: string }) {
 }
 const choiceTip = (t: string) => (LEAN ? slotText(t, 1) ?? undefined : undefined);
 
-export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabels, onSaveNickname, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onSetDiscordWebhook, onLoadDiscordWebhook, onTestDiscordWebhook, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, eventNotifRead, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
+export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabels, onSaveNickname, onUpdateLabel, onDeleteLabel, onCreateLabel, notificationSchedules, onSaveNotificationSchedules, onStatus, projects, onOpenAddRepo, onTokensChanged, onSignOut, displaySettings, onChangeDisplaySettings, estimateUnit, onSaveEstimateUnit, onOpenSetup, setupVersion, localFolder, onOpenWork, eventNotifConfig, eventNotifRead, onSaveEventNotifConfig, login, boardConfig, onSaveBoardConfig, update, onCheckUpdate, onRunUpdate, initialPane, initialSection, onTestNotice, onOpenMigrated, onMigrated }: SettingsViewProps) {
   const local = isLocalProject(owner);
   const name = projectName(owner, repo);
   const panes = local ? LOCAL_PANES : PANES;
@@ -421,8 +420,7 @@ export function SettingsView({ onOpenAccounts, labels, owner, repo, onSetupLabel
 
       {/* 自分への通知（PC だけ。#588） */}
       {!isMobile && <MyNotices settings={displaySettings} onChange={onChangeDisplaySettings} onTest={onTestNotice} />}
-      <DiscordCard key={`${owner}/${repo}`} owner={owner} repo={repo} local={local} config={eventNotifConfig} configRead={eventNotifRead} onSaveConfig={onSaveEventNotifConfig}
-        onSetWebhook={onSetDiscordWebhook} onLoadWebhook={onLoadDiscordWebhook} onTestWebhook={onTestDiscordWebhook} />
+      <DiscordCard key={`${owner}/${repo}`} owner={owner} repo={repo} local={local} config={eventNotifConfig} configRead={eventNotifRead} onSaveConfig={onSaveEventNotifConfig} onStatus={onStatus} />
       <TimedNotices schedules={notificationSchedules} local={local} onSave={onSaveNotificationSchedules} />
 
       </>}

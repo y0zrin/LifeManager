@@ -87,6 +87,38 @@ export function noticeGroups(local: boolean): typeof NOTICE_GROUPS {
   return NOTICE_GROUPS.filter((g) => !GITHUB_ONLY_GROUPS.includes(g.key));
 }
 
+/** 自分への通知の種類（設定 → 通知 で、種類ごとに止められる。#588） */
+export const NOTICE_SWITCHES: { key: string; label: string; kinds: NoticeKind[] }[] = [
+  { key: "help", label: tr("🆘 助けて"), kinds: ["help", "helped"] },
+  { key: "assigned", label: tr("担当"), kinds: ["assigned"] },
+  { key: "mention", label: tr("名前を呼ばれた"), kinds: ["mention"] },
+  { key: "comment", label: tr("コメント"), kinds: ["comment"] },
+  { key: "review", label: tr("レビュー"), kinds: ["review"] },
+  { key: "verdict", label: tr("修正と承認"), kinds: ["changes", "approved"] },
+  { key: "due", label: tr("期限"), kinds: ["due"] },
+  { key: "fail", label: tr("チェックの失敗"), kinds: ["checks", "run"] },
+  { key: "milestone", label: tr("達成"), kinds: ["milestone"] },
+];
+
+/** 止めている種類の通知か */
+export function isMuted(kind: NoticeKind, muted: string[]): boolean {
+  return NOTICE_SWITCHES.some((s) => muted.includes(s.key) && s.kinds.includes(kind));
+}
+
+/** 窓を出さない時間（「22:00」〜「08:00」のように、日をまたげる） */
+export interface QuietTime {
+  on: boolean;
+  from: string;
+  to: string;
+}
+
+/** 今が、窓を出さない時間か。始まりと終わりが同じなら一日中 */
+export function isQuiet(q: QuietTime, now = new Date()): boolean {
+  if (!q.on) return false;
+  const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  return q.from < q.to ? time >= q.from && time < q.to : time >= q.from || time < q.to;
+}
+
 /** 知らせの窓を出す角（出さない = アプリの中だけ） */
 export type NoticeCorner = "top-right" | "bottom-right" | "top-left" | "bottom-left" | "off";
 export const NOTICE_CORNERS: NoticeCorner[] = ["top-right", "bottom-right", "top-left", "bottom-left", "off"];
@@ -127,6 +159,7 @@ export function partsText(parts: Part[]): string {
 
 function kindOfTodo(key: string): NoticeKind {
   const head = key.split(":")[0];
+  if (head === "handover") return "assigned";
   const known: NoticeKind[] = ["help", "helped", "assigned", "review", "mention", "comment", "changes", "approved", "checks", "due", "run"];
   return (known as string[]).includes(head) ? (head as NoticeKind) : "mention";
 }

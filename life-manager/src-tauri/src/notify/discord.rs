@@ -274,6 +274,8 @@ fn payload_of(batch: &[Item]) -> Value {
 #[derive(Default)]
 struct Health {
     error: Option<SendError>,
+    /// 送れなかった時刻（ISO）
+    at: Option<String>,
     /// もう送らない URL（削除された物）
     dead: Option<String>,
     unsent: Vec<Item>,
@@ -376,6 +378,7 @@ impl Discord {
             let h = health.entry(key).or_default();
             h.dead = (error == SendError::Gone).then_some(url);
             h.error = Some(error.clone());
+            h.at = Some(chrono::Utc::now().to_rfc3339());
             h.unsent.len()
         };
         app.emit("discord-failed", json!({ "owner": owner, "repo": repo, "kind": error.kind(), "message": error.to_string(), "unsent": unsent }));
@@ -430,7 +433,8 @@ pub fn state(owner: &str, repo: &str) -> Value {
     let health = locked(&discord().health);
     let h = health.get(&place(owner, repo));
     let error = h.and_then(|h| h.error.as_ref());
-    return json!({ "kind": error.map(|e| e.kind()), "message": error.map(|e| e.to_string()), "unsent": h.map_or(0, |h| h.unsent.len()) });
+    let at = error.and(h.and_then(|h| h.at.as_ref()));
+    return json!({ "kind": error.map(|e| e.kind()), "message": error.map(|e| e.to_string()), "at": at, "unsent": h.map_or(0, |h| h.unsent.len()) });
 }
 
 /// Webhook を入れ直した時・テスト送信が届いた時に、前の失敗を消す（送れなかった物は残す）

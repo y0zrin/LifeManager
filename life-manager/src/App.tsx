@@ -925,6 +925,8 @@ function App() {
     pullsSettled: activity.pullsSettled,
     enabled: gh.connected && !isMobile && !initializing,
     corner: display.settings.noticeCorner,
+    muted: display.settings.mutedNotices,
+    quiet: display.settings.quietTime,
     onOpen: openNotice,
     onOpenHistory: () => setNoticesOpen(true),
   });

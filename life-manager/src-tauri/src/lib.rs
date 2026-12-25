@@ -785,27 +785,35 @@ async fn create_my_repo(state: Session, name: String, private: bool) -> Result<S
     })
 }
 
-/// 設定 → チーム に出すもの。自分の権限（管理者・書き込み）、組織のリポジトリか、メンバー、送った招待（管理者だけ）
+/// 設定 → 接続 のメンバーの欄に出すもの。自分の権限（管理者・書き込み）、組織のリポジトリか、メンバー、送った招待（管理者だけ）。
+/// つながらないときは、前に読んだものを返す（自分のニックネームを登録できるように。#267）
 #[tauri::command]
-async fn team_overview(state: Session, owner: String, repo: String) -> Result<String, String> {
+async fn team_overview(app: Host, state: Session, owner: String, repo: String) -> Result<String, String> {
     crate::data::github_only(&owner)?;
     let client = current_client(&state).await?;
-    let info = parse_json(&client.get_repo(&owner, &repo).await?)?;
+    return offline::read_through(&app, &owner, &repo, "team_overview", read_team(&client, &owner, &repo)).await;
+}
+
+async fn read_team(client: &GitHubClient, owner: &str, repo: &str) -> Result<String, String> {
+    let info = parse_json(&client.get_repo(owner, repo).await?)?;
     let admin = info["permissions"]["admin"].as_bool().unwrap_or(false);
     let push = info["permissions"]["push"].as_bool().unwrap_or(false);
     let organization = info["owner"]["type"].as_str() == Some("Organization");
-    // 読めないものがあっても、読めたものは出す（トークンの権限が足りないときなど）
+    // 読めないものがあっても、読めたものは出す（トークンの権限が足りないときなど）。
+    // 途中でつながらなくなったときは、欠けたものを覚えないように、全体を読めなかったことにする
     let (members, members_error) = if push {
-        match client.list_collaborators(&owner, &repo).await {
+        match client.list_collaborators(owner, repo).await {
             Ok(text) => (parse_json(&text)?, None),
+            Err(e) if github::client::is_network_error(&e) => return Err(e),
             Err(e) => (serde_json::json!([]), Some(token_permission_message(&e, "メンバーを読むこと"))),
         }
     } else {
         (serde_json::json!([]), None)
     };
     let (invitations, invitations_error) = if admin {
-        match client.list_repo_invitations(&owner, &repo).await {
+        match client.list_repo_invitations(owner, repo).await {
             Ok(text) => (parse_json(&text)?, None),
+            Err(e) if github::client::is_network_error(&e) => return Err(e),
             Err(e) => (serde_json::Value::Null, Some(token_permission_message(&e, "招待すること・送った招待を読むこと"))),
         }
     } else {

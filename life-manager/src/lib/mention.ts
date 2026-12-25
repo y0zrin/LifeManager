@@ -59,3 +59,10 @@ export function applyMention(text: string, token: MentionToken, login: string): 
   const name = `@${login}${/^[ 　]/.test(after) ? "" : " "}`;
   return { text: text.slice(0, token.start) + name + after, caret: token.start + login.length + 2 };
 }
+
+/** 返事の書き始め: 文の頭に「@ユーザー名 」を入れる（もう呼んでいる時と、ボットのコメントには入れない） */
+export function withMention(text: string, login: string): string {
+  if (/\[bot\]$/i.test(login)) return text;
+  const called = new RegExp(`(^|[^A-Za-z0-9_.+/@-])@${login}(?![A-Za-z0-9_/-])`, "i").test(text);
+  return called ? text : `@${login} ${text}`;
+}

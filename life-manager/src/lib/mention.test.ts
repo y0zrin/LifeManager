@@ -1,6 +1,6 @@
 // コメントの欄の @ の候補（#565）
 import { afterEach, describe, expect, it } from "vitest";
-import { applyMention, mentionAt, mentionCandidates } from "./mention";
+import { applyMention, mentionAt, mentionCandidates, withMention } from "./mention";
 import { setNicknames } from "./nickname";
 
 const team = ["suzuki-hana", "tanaka-ken", "kenji2"].map((login) => ({ login }));
@@ -57,5 +57,15 @@ describe("applyMention", () => {
   it("続きの文は残し、空白は重ねない", () => {
     expect(applyMention("@ke どう？", mentionAt("@ke どう？", 3)!, "ken")).toEqual({ text: "@ken どう？", caret: 5 });
     expect(applyMention("@keどう？", mentionAt("@keどう？", 3)!, "ken")).toEqual({ text: "@ken どう？", caret: 5 });
+  });
+});
+
+describe("withMention（返事の書き始め）", () => {
+  it("頭に @ を入れ、書きかけの文は残す。もう呼んでいれば重ねない", () => {
+    expect(withMention("", "tanaka-ken")).toBe("@tanaka-ken ");
+    expect(withMention("どう？", "tanaka-ken")).toBe("@tanaka-ken どう？");
+    expect(withMention("@Tanaka-Ken どう？", "tanaka-ken")).toBe("@Tanaka-Ken どう？");
+    expect(withMention("どう？", "github-actions[bot]")).toBe("どう？");
+    expect(withMention("@tanaka-ken2 どう？", "tanaka-ken")).toBe("@tanaka-ken @tanaka-ken2 どう？");
   });
 });

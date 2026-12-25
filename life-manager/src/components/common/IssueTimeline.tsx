@@ -5,6 +5,7 @@ import { issueRef } from "../../lib/issueRef";
 import { isSameRepo } from "../../lib/subIssues";
 import { LabelBadge } from "./LabelBadge";
 import { PendingChip } from "./PendingChip";
+import { CommentActions } from "./CommentActions";
 import { IssueIndexContext } from "./SubIssueMarks";
 import { closeReasonText } from "./CloseMenu";
 import { isHelp, isHelpDone, parseHelp } from "../../lib/help";
@@ -32,8 +33,10 @@ interface IssueTimelineProps {
   onOrderChange: (order: HistoryOrder) => void;
   /** コメントを書く欄。新しい順なら一覧の上、古い順なら一覧の下に出す */
   composer?: ReactNode;
-  /** 🆘 のコメントの「返事を書く」「解決した」 */
-  onReplyHelp?: (c: GitHubComment) => void;
+  me: string;
+  /** コメントへの「返事」 */
+  onReply?: (c: GitHubComment) => void;
+  /** 🆘 のコメントの「解決した」 */
   onResolveHelp?: (c: GitHubComment) => Promise<void>;
   /** 送れなかったコメントの「もう一度」「書く欄に戻す」 */
   onRetryComment?: (c: GitHubComment) => void;
@@ -121,7 +124,7 @@ function buildItems(issue: GitHubIssue, comments: GitHubComment[], events: Timel
 }
 
 /** 詳細の「💬 コメントと変更の履歴」。コメントのあいだに、ラベル・担当・閉じた・ほかの Issue やコミットから触れられた などを時間の順に出す */
-export function IssueTimeline({ issue, comments, loadingComments, listTimeline, onOpenIssue, onOpenRef, onShowCommit, order, onOrderChange, composer, onReplyHelp, onResolveHelp, onRetryComment, onRestoreComment, only }: IssueTimelineProps) {
+export function IssueTimeline({ issue, comments, loadingComments, listTimeline, onOpenIssue, onOpenRef, onShowCommit, order, onOrderChange, composer, me, onReply, onResolveHelp, onRetryComment, onRestoreComment, only }: IssueTimelineProps) {
   const index = useContext(IssueIndexContext);
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   // つながらないときに出した、前に読んだ変更の履歴の読んだ時刻（#274）
@@ -247,6 +250,9 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
               const help = isHelp(c.body) ? parseHelp(c.body) : null;
               const solved = !!help && lastDone > c.created_at;
               const done = isHelpDone(c.body);
+              // 送り終わったコメント（返事を書ける）
+              const sent = !c._pending && !c._sending && !c._failed;
+              const asking = !!help && !solved && sent && !!(onReply || onResolveHelp);
               return (
                 <li key={`c${c.id}`} className={`timeline-comment${help ? " help" : ""}${done ? " help-done" : ""}${c._sending ? " sending" : ""}${c._failed ? " failed" : ""}`}>
                   <div className="timeline-comment-head">
@@ -256,7 +262,11 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
                       {solved && <span className="help-solved">{tr("✅ 解決")}</span>}
                       {c._pending && <PendingChip />}
                     </span>
-                    {c._sending ? <SendingChip /> : c._failed ? <FailedChip /> : <span className="timeline-when">{when(c.created_at)}</span>}
+                    <span className="timeline-comment-side">
+                      {/* 解決していない 🆘 は、下に大きいボタンがある */}
+                      {sent && !asking && c.user && <CommentActions login={c.user.login} me={me} onReply={onReply && (() => onReply(c))} />}
+                      {c._sending ? <SendingChip /> : c._failed ? <FailedChip /> : <span className="timeline-when">{when(c.created_at)}</span>}
+                    </span>
                   </div>
                   {help ? (
                     <div className="timeline-comment-body help-body">
@@ -288,10 +298,10 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
                       )}
                     </div>
                   )}
-                  {help && !solved && !c._pending && !c._sending && !c._failed && (onReplyHelp || onResolveHelp) && (
+                  {asking && (
                     <div className="help-actions">
-                      {onReplyHelp && (
-                        <button type="button" className="btn-sm" onClick={() => onReplyHelp(c)}>
+                      {onReply && (
+                        <button type="button" className="btn-sm" onClick={() => onReply(c)}>
                           {tr("💬 返事を書く")}
                         </button>
                       )}

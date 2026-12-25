@@ -4036,5 +4036,9 @@
  "ログインしている人が分からないため、保存できません": "Can't save because the signed-in user is unknown",
  "{actor} が、あなたのプルリク {ref} にコメントしました": "{actor} commented on your pull request {ref}",
  "{actor} が、担当の {ref} にコメントしました": "{actor} commented on your task {ref}",
- "呼ぶ人": "People to mention"
+ "呼ぶ人": "People to mention",
+ "返事": "Reply",
+ "返事を書く": "Write a reply",
+ "自分のコメント": "Your comment",
+ "{name} のコメント": "Comment by {name}"
 }

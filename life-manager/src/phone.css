@@ -3740,3 +3740,22 @@ html.phone .mention-item .person-login {
   margin-left: 0;
   font-size: 12px;
 }
+
+/* コメントの「⋯」: 押せる所は 44px、行の高さは変えない */
+html.phone .comment-more {
+  order: 1;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  margin: -13px -12px -13px 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 20px;
+  line-height: 1;
+}
+
+html.phone .pr-bubble-head .comment-more {
+  float: right;
+}

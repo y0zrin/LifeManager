@@ -2187,7 +2187,7 @@ lifemanager issue close 12 --repo 持ち主/リポジトリ
 
 <span class="c"># 自分のコメントを編集する（コメントの番号は issue show 12 --comments で確認する）</span>
 lifemanager issue edit-comment 12 3456789 --repo 持ち主/リポジトリ --body "確認しました。問題ありません"</div>
-  <p>状態のラベルを書かなければ、アプリで作ったときと同じ「未整理」になります。種別とラベルにリポジトリにない名前を書くと、新しいラベルが作られます。</p>
+  <p>状態のラベルを書かなければ、アプリで作ったときと同じ「未整理」になります。種別とラベルは、アプリが使うものか、リポジトリにあるものを指定します。ほかの名前を書くと、エラーで終わります（一覧は <code>lifemanager label list</code>）。</p>
 
   <h3>作業をする</h3>
   <div class="cmd"><span class="c"># クローンして、作業フォルダにする（最初の 1 回だけ）</span>

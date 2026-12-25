@@ -4040,5 +4040,13 @@
  "返事": "Reply",
  "返事を書く": "Write a reply",
  "自分のコメント": "Your comment",
- "{name} のコメント": "Comment by {name}"
+ "{name} のコメント": "Comment by {name}",
+ "コメントを編集": "Edit comment",
+ "{issueRef} のコメントを編集{v}": "Edited a comment on {issueRef}{v}",
+ "コメントを編集できませんでした: ": "Couldn't edit the comment: ",
+ "コメントを編集すること": "edit the comment",
+ "このコメントは見つかりません": "This comment was not found",
+ "まだ送っていないコメントは編集できません": "You can't edit a comment that hasn't been sent yet",
+ "コメントを編集する": "Edit a comment",
+ "コメントの編集「{0}」": "Comment edit “{0}”"
 }

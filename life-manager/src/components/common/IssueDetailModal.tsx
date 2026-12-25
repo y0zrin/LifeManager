@@ -28,6 +28,8 @@ import { FailedChip, SendingChip } from "./Sending";
 import { IssueIndexContext } from "./SubIssueMarks";
 import { MentionTextarea } from "./MentionTextarea";
 import { CommentActions } from "./CommentActions";
+import { CommentEditor, useCommentEdit } from "./CommentEditor";
+import { canEditComment } from "../../lib/comments";
 import { withMention } from "../../lib/mention";
 import { dropLocalComment, pruneLocalComments, putLocalComment, useLocalComments } from "../../lib/sending";
 import { isMobile, keyHint } from "../../lib/platform";
@@ -59,6 +61,8 @@ interface IssueDetailModalProps {
   onClose: () => void;
   listComments: (issueNumber: number) => Promise<GitHubComment[]>;
   createComment: (issueNumber: number, body: string) => Promise<GitHubComment | null>;
+  /** 自分のコメントを編集する（base は編集を始めたときの文）。編集したコメントを返す。できなければ投げる */
+  updateComment: (issueNumber: number, id: number, body: string, base: string) => Promise<GitHubComment>;
   availableLabels: GitHubLabel[];
   milestones: GitHubMilestone[];
   collaborators: GitHubUser[];
@@ -95,7 +99,7 @@ interface IssueDetailModalProps {
   commentsVersion?: number;
 }
 
-export function IssueDetailModal({ inline = false, issue, onClose, listComments, createComment, availableLabels, milestones, collaborators, updateIssue, onCloseIssue, onReopenIssue, onToggleTodo, reminders, onAddReminder, onRemoveReminder, allIssues = [], onOpenIssue, subIssueApi, listTimeline, onShowCommit, onSetEstimate, artifacts, me = "", onAskHelp, columns, onStatusChange, onPromote, commentsVersion = 0 }: IssueDetailModalProps) {
+export function IssueDetailModal({ inline = false, issue, onClose, listComments, createComment, updateComment, availableLabels, milestones, collaborators, updateIssue, onCloseIssue, onReopenIssue, onToggleTodo, reminders, onAddReminder, onRemoveReminder, allIssues = [], onOpenIssue, subIssueApi, listTimeline, onShowCommit, onSetEstimate, artifacts, me = "", onAskHelp, columns, onStatusChange, onPromote, commentsVersion = 0 }: IssueDetailModalProps) {
   const estimate = estimateOf(issue);
   // スマホの画面（1.1.1）。重ねて出すと、画面いっぱいになる
   const phone = usePhone() && !inline;
@@ -272,6 +276,15 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
       ta.scrollIntoView({ block: "nearest" });
     });
   }
+  // 自分のコメントの編集（#567）。書きかけの新しいコメントとは別に持つ
+  const commentEdit = useCommentEdit(async (id, body, base) => {
+    const saved = await updateComment(issue.number, id, body, base);
+    const edited = (c: GitHubComment): GitHubComment => (c.id === id ? { ...c, body: saved.body ?? body, _pending: saved._pending } : c);
+    setComments((cur) => cur.map(edited));
+    // 送ったばかりで、読み直した一覧にまだ入っていないコメント
+    const local = localComments.find((c) => c.id === id);
+    if (local) putLocalComment(localKey, edited(local));
+  }, issue.number);
   async function resolveHelp(c: GitHubComment) {
     const people = [c.user?.login ?? "", ...parseHelp(c.body ?? "").to].filter((l) => l && l.toLowerCase() !== me.toLowerCase());
     await postComment(helpDoneBody([...new Set(people)]));
@@ -894,6 +907,8 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
           only={phone ? (commentsOnly ? "comments" : "all") : undefined}
           me={me}
           onReply={reply}
+          edit={commentEdit}
+          talking={talking}
           onResolveHelp={issue.number > 0 ? resolveHelp : undefined}
           onRetryComment={retryComment}
           onRestoreComment={restoreComment}
@@ -931,12 +946,16 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
                     </span>
                   ) : (
                     <span className="timeline-comment-side" style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                      {!c._pending && c.user && <CommentActions login={c.user.login} me={me} onReply={() => reply(c)} />}
+                      {!(c._pending && c.id < 0) && c.user && (
+                        <CommentActions login={c.user.login} me={me} onReply={() => reply(c)}
+                          onEdit={canEditComment(c, me) && commentEdit.draft?.id !== c.id ? () => commentEdit.start(c.id, c.body) : undefined} />
+                      )}
                       {new Date(c.created_at).toLocaleString(localeTag())}
                     </span>
                   )}
                 </div>
-                <Markdown text={c.body} onOpenIssue={openRef} className="timeline-comment-body" />
+                {commentEdit.draft?.id === c.id && <CommentEditor edit={commentEdit} first={talking} />}
+                {(phone || commentEdit.draft?.id !== c.id) && <Markdown text={c.body} onOpenIssue={openRef} className="timeline-comment-body" />}
               </div>
             ))}
             {shownComments.length === 0 && (

@@ -347,7 +347,13 @@ impl GitHubClient {
         return self.post(&url, &payload).await;
     }
 
-    /// コメントを書き換える（GitHub へ移したあと、#番号を新しい番号に直す。4-9 #163）
+    /// コメント 1 件（プルリクの会話のコメントも同じ）
+    pub async fn get_comment(&self, owner: &str, repo: &str, comment_id: u64) -> Result<String, String> {
+        let url = format!("{}/repos/{}/{}/issues/comments/{}", BASE_URL, owner, repo, comment_id);
+        return self.get(&url).await;
+    }
+
+    /// コメントを書き換える（自分のコメントの編集 #567 と、GitHub へ移したあとに #番号を新しい番号に直すとき 4-9 #163）
     pub async fn update_comment(&self, owner: &str, repo: &str, comment_id: u64, body: &str) -> Result<String, String> {
         let url = format!("{}/repos/{}/{}/issues/comments/{}", BASE_URL, owner, repo, comment_id);
         return self.patch_json(&url, &serde_json::json!({ "body": body })).await;

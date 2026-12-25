@@ -10,16 +10,19 @@ interface CommentActionsProps {
   login: string;
   me: string;
   onReply?: () => void;
+  /** 編集（自分のコメントで、編集できるときだけ渡す。#567） */
+  onEdit?: () => void;
 }
 
-export function CommentActions({ login, me, onReply }: CommentActionsProps) {
+export function CommentActions({ login, me, onReply, onEdit }: CommentActionsProps) {
   const phone = usePhone();
   const [open, setOpen] = useState(false);
-  if (!onReply) return null;
+  if (!onReply && !onEdit) return null;
   if (!phone) {
     return (
       <span className="comment-acts">
-        <button type="button" className="comment-act" onClick={onReply}>{tr("返事")}</button>
+        {onEdit && <button type="button" className="comment-act" onClick={onEdit}>{tr("編集")}</button>}
+        {onReply && <button type="button" className="comment-act" onClick={onReply}>{tr("返事")}</button>}
       </span>
     );
   }
@@ -32,7 +35,8 @@ export function CommentActions({ login, me, onReply }: CommentActionsProps) {
     <>
       <button type="button" className="comment-more" aria-label={tr("ほかの操作")} onClick={() => setOpen(true)}>⋯</button>
       <MobileSheet open={open} title={mine ? tr("自分のコメント") : tr("{name} のコメント", { name: nick(login) })} onClose={() => setOpen(false)}>
-        <SheetOption icon="💬" onClick={pick(onReply)}>{tr("返事を書く")}</SheetOption>
+        {onReply && <SheetOption icon="💬" onClick={pick(onReply)}>{tr("返事を書く")}</SheetOption>}
+        {onEdit && <SheetOption icon="✏️" onClick={pick(onEdit)}>{tr("コメントを編集")}</SheetOption>}
       </MobileSheet>
     </>
   );

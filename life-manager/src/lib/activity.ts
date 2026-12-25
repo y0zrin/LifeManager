@@ -1,5 +1,6 @@
 // ヒストリー: リポジトリで起きたこと（チームの動き）と、「あなたがすること」（GitHub の通知の代わり）。
 // GitHub の通知（ベル）そのものは、GitHub の決まりで App の鍵では読めないので、Issue・プルリク・Actions から集める
+import { HANDOVER } from "./comments";
 import { invoke } from "./invoke";
 import type { GitHubIssue, GitHubMilestone } from "./types";
 import type { Verdicts } from "./pulls";
@@ -304,8 +305,6 @@ export const timeOf = (iso: string) => {
 /** 「助けを求める」のコメントの印（GitHub の画面では見えない）と、その解決の印 */
 export const HELP_MARK = "<!-- lm:help -->";
 export const HELP_DONE_MARK = "<!-- lm:help-done -->";
-/** 作業をする の「引き継ぐ」が Issue に書くコメントの書き出し（相手の名前） */
-const HANDOVER = /^@([\w-]+) さんに引き継ぎます。/;
 
 export interface Todo {
   /** 見た印の鍵（中身が変わると鍵も変わり、また出る） */

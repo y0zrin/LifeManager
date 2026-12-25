@@ -62,7 +62,7 @@ lifemanager work drop-branch --repo OWNER/REPO
 ```
 
 - 途中で終えるときは `work stop 12`、ほかの人に渡すときは `work hand-over 12 --to 名前` です。どちらも、続きのブランチをタスクのコメントに残します。
-- 作業の報告は `issue comment 12` で書きます。
+- 作業の報告は `issue comment 12` で書きます。書き間違えたら、`issue show 12 --comments` でコメントの番号を確認して、`issue edit-comment 12 コメントの番号` で編集します（自分のコメントに限ります。プルリクの会話は `pull edit-comment`）。
 - 競合したら、`git conflicts` で場所を読み、ファイルを直してから `git resolve ファイル --edited`、最後に `git continue` を実行します。どちらの中身を残すか決められないときは、使う人に確認します。
 
 ## この PC だけのプロジェクト

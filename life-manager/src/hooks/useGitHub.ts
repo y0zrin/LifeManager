@@ -154,7 +154,7 @@ export function useGitHub() {
     // ルーチン操作
     routines: settings.routines, saveRoutines: settings.saveRoutines,
     // コメント
-    listComments: issueOps.listComments, createComment: issueOps.createComment,
+    listComments: issueOps.listComments, createComment: issueOps.createComment, updateComment: issueOps.updateComment,
     // ジャーナル
     listJournalDays: journal.listJournalDays, getJournalNotes: journal.getJournalNotes, saveJournalNotes: journal.saveJournalNotes,
     sendDailyReport: journal.sendDailyReport, exportJournalMarkdown: journal.exportJournalMarkdown,

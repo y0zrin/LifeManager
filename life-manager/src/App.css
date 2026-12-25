@@ -10950,6 +10950,23 @@ form.team-me .team-row-main {
   float: right;
 }
 
+.comment-edit-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.comment-edit-error {
+  margin: 6px 0 0;
+  color: var(--accent-red);
+  font-size: var(--font-sm);
+  overflow-wrap: anywhere;
+}
+
+.pr-bubble .comment-edit {
+  padding: 8px 12px;
+}
+
 .timeline-comment-body {
   color: var(--text-secondary);
   font-size: var(--font-md);

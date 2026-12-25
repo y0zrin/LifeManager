@@ -563,9 +563,10 @@ pub async fn flush(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -
             }
             Outcome::Done(Done { created, created_milestone, milestone, sub_issue, issue, comment, edited_comment, conflicts, reads, notify }) => {
                 store::with_store(app, owner, repo, |s| {
-                    // 送った 1 件を外す（ファイルが壊れて空になっていても止まらないように）
-                    if !s.outbox.is_empty() {
-                        s.outbox.remove(0);
+                    // 送った 1 件を外す。送っているあいだに保存し直されていたら、新しい方を残す（#574）
+                    let replaced = !store::take_sent(s, &op);
+                    if replaced && conflicts.is_empty() {
+                        store::rebase_on_sent(s, &op);
                     }
                     if let Some((temp, real)) = created {
                         store::remap(s, temp, real);
@@ -592,7 +593,8 @@ pub async fn flush(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -
                     for (key, value) in reads {
                         s.reads.insert(key, value);
                     }
-                    for c in conflicts {
+                    // 保存し直されていたら、ぶつかったかは新しい方を送るときに見る
+                    for c in conflicts.into_iter().filter(|_| !replaced) {
                         store::push_conflict(s, c);
                     }
                 })?;
@@ -607,10 +609,11 @@ pub async fn flush(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -
             }
             Outcome::Failed(message) => {
                 store::with_store(app, owner, repo, |s| {
-                    if s.outbox.is_empty() {
+                    // 送っているあいだに保存し直されていたら、新しい方を送ってみる（#574）
+                    if !store::take_sent(s, &op) {
                         return;
                     }
-                    let failed = s.outbox.remove(0);
+                    let failed = op.clone();
                     let (title, what) = describe(&failed);
                     store::push_conflict(s, failure(failed.number(), title, format!("{}を送れませんでした: {}", what, message)));
                     // 作れなかった Issue への変更・コメント・親子も送れないので、一緒に外して知らせる

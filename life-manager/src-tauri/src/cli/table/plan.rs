@@ -24,7 +24,7 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "label create",
         words: &["名前"],
-        about: "ラベルを作成する",
+        about: "ラベルを作成する。リポジトリの持ち主に限る",
         opts: &[REPO, COLOR, DESCRIPTION],
         danger: Danger::Write,
         covers: &["create_label"],
@@ -33,7 +33,7 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "label edit",
         words: &["名前"],
-        about: "ラベルの名前・色・説明を変更する（付いているタスクにも反映される）",
+        about: "ラベルの名前・色・説明を変更する（付いているタスクにも反映される）。リポジトリの持ち主に限る",
         opts: &[REPO, one("--name", "新しい名前", "新しい名前"), COLOR, DESCRIPTION],
         danger: Danger::Write,
         covers: &["update_label"],
@@ -42,7 +42,7 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "label delete",
         words: &["名前"],
-        about: "ラベルを削除する（付いている全部のタスクから外れる）",
+        about: "ラベルを削除する（付いている全部のタスクから外れる）。リポジトリの持ち主に限る",
         opts: &[REPO],
         danger: Danger::Confirm,
         covers: &["delete_label"],
@@ -51,7 +51,7 @@ pub const TABLE: &[Spec] = &[
     Spec {
         name: "label setup",
         words: &[],
-        about: "アプリで使うラベル（優先 3 つ・セクション 4 つ）を作成する。もうあるものは変えない",
+        about: "アプリで使うラベル（優先 3 つ・セクション 4 つ）を作成する。もうあるものは変えない。リポジトリの持ち主に限る",
         opts: &[REPO],
         danger: Danger::Write,
         covers: &["setup_labels"],
@@ -193,9 +193,28 @@ async fn find_label(p: &Project, name: &str) -> Result<Value, Fail> {
     all.iter().find(|l| l["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name))).map(view::label).ok_or_else(|| format!("ラベル「{}」がありません", name).into())
 }
 
+/// ラベルを作る・変える・消すのは、アプリと同じく、リポジトリの持ち主（管理者）に限る（#270）。
+/// タスクに付ける・外すのと、見積もりを付けたときに「見積:」のラベルができるのは、だれでもできる
+async fn owner_only(p: &Project) -> Result<(), Fail> {
+    if p.is_local() {
+        return Ok(());
+    }
+    let (_, s, o, r) = p.parts();
+    let info = crate::github::pulls::pull_repo_info(s, o, r).await.map_err(explain)?;
+    can_change_labels(&info)
+}
+
+fn can_change_labels(info: &Value) -> Result<(), Fail> {
+    if info["is_admin"] == true {
+        return Ok(());
+    }
+    Err("ラベルを作成・変更・削除できるのは、リポジトリの持ち主（管理者）に限ります。タスクにラベルを付ける・外すのは issue edit でできます".into())
+}
+
 async fn label_create(args: Args) -> Result<Reply, Fail> {
     let color = color_of(&args, "EDEDED")?;
     let p = Project::open(&args)?;
+    owner_only(&p).await?;
     let name = args.words[0].clone();
     if find_label(&p, &name).await.is_ok() {
         return Err(format!("ラベル「{}」は、もうあります", name).into());
@@ -210,6 +229,7 @@ async fn label_edit(args: Args) -> Result<Reply, Fail> {
         return usage("--name・--color・--description のどれかを指定してください");
     }
     let p = Project::open(&args)?;
+    owner_only(&p).await?;
     let now = find_label(&p, &args.words[0]).await?;
     let color = color_of(&args, now["color"].as_str().unwrap_or("EDEDED"))?;
     let old = now["name"].as_str().unwrap_or_default().to_string();
@@ -222,6 +242,7 @@ async fn label_edit(args: Args) -> Result<Reply, Fail> {
 
 async fn label_delete(args: Args) -> Result<Reply, Fail> {
     let p = Project::open(&args)?;
+    owner_only(&p).await?;
     let found = find_label(&p, &args.words[0]).await?;
     let name = found["name"].as_str().unwrap_or_default().to_string();
     let (h, s, o, r) = p.parts();
@@ -231,6 +252,7 @@ async fn label_delete(args: Args) -> Result<Reply, Fail> {
 
 async fn label_setup(args: Args) -> Result<Reply, Fail> {
     let p = Project::open(&args)?;
+    owner_only(&p).await?;
     let (h, s, o, r) = p.parts();
     let message = crate::setup_labels(h, s, o, r).await.map_err(explain)?;
     Ok(Reply::json(json!({ "message": message })).text(message))
@@ -326,6 +348,14 @@ async fn template_add(args: Args) -> Result<Reply, Fail> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // #270: ラベルを変えられるのは、リポジトリの管理者に限る（権限を読めないときも断る）
+    #[test]
+    fn only_the_owner_can_change_labels() {
+        assert!(can_change_labels(&json!({ "is_admin": true, "can_push": true })).is_ok());
+        assert!(can_change_labels(&json!({ "is_admin": false, "can_push": true })).is_err());
+        assert!(can_change_labels(&json!({})).is_err());
+    }
 
     // UT-139（1.1 単体テスト仕様書）: マイルストーンの始まりの日は、説明の「開始:」の行に書く（変更 23。画面の sprint.ts と同じ）
     #[test]

@@ -422,7 +422,7 @@ async fn check_labels(p: &Project, wanted: &[String]) -> Result<(), Fail> {
     }
     if !unknown.is_empty() {
         return Err(format!(
-            "リポジトリにないラベルです: {}（一覧は lifemanager label list、新しく作るときは lifemanager label create）",
+            "リポジトリにないラベルです: {}（一覧は lifemanager label list、新しく作るときは lifemanager label create。リポジトリの持ち主に限ります）",
             unknown.join("・")
         )
         .into());

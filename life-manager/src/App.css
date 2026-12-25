@@ -5985,6 +5985,50 @@ button:hover {
   border-color: var(--accent-blue);
 }
 
+/* @ の候補（コメントの欄のすぐ下） */
+.mention-list {
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  max-width: 100%;
+  max-height: 208px;
+  margin-bottom: 8px;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-popover);
+}
+
+.mention-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  font-size: var(--font-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mention-item.on {
+  background: var(--accent-blue-bg);
+  box-shadow: inset 3px 0 var(--accent-blue);
+}
+
+.mention-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* --- Forms --- */
 
 .form-card {

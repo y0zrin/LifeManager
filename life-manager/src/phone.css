@@ -3695,3 +3695,48 @@ html.phone .setup-view .input-full {
 html.phone .setup-view .gh-login-button {
   min-height: 48px;
 }
+
+/* @ の候補: 欄の下に横に並べる（キーボードを出したまま押せるように、縦に伸ばさない） */
+html.phone .mention-list {
+  flex-direction: row;
+  width: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto hidden;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  scrollbar-width: none;
+  gap: 8px;
+}
+
+html.phone .mention-item {
+  min-height: 44px;
+  max-width: 70%;
+  padding: 4px 14px 4px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 24px;
+  background: var(--row-bg);
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+html.phone .mention-item.on {
+  border-color: var(--accent-blue);
+  background: var(--accent-blue-bg);
+  box-shadow: none;
+}
+
+html.phone .mention-item .avatar-md {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+html.phone .mention-item .person-login {
+  display: block;
+  margin-left: 0;
+  font-size: 12px;
+}

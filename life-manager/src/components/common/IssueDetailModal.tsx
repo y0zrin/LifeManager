@@ -26,6 +26,7 @@ import { PhoneDetail } from "../phone/PhoneDetail";
 import { helpDoneBody, parseHelp } from "../../lib/help";
 import { FailedChip, SendingChip } from "./Sending";
 import { IssueIndexContext } from "./SubIssueMarks";
+import { MentionTextarea } from "./MentionTextarea";
 import { dropLocalComment, pruneLocalComments, putLocalComment, useLocalComments } from "../../lib/sending";
 import { isMobile, keyHint } from "../../lib/platform";
 import { labelCategories } from "../../lib/labelCategory";
@@ -116,6 +117,8 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
     ? [...comments, ...localComments.filter((c) => !comments.some((x) => x.id === c.id))]
     : comments;
   const [newComment, setNewComment] = useState("");
+  // @ の候補で先に並べる人: 新しく書いた人から順に、担当、作った人
+  const talking = [...[...shownComments].reverse().map((c) => c.user?.login), ...(issue.assignees ?? []).map((a) => a.login), issue.user?.login].filter((l): l is string => !!l);
   const [loading, setLoading] = useState(true);
 
   // --- 編集状態 ---
@@ -858,10 +861,11 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
   const historyPanel = () => {
     const composer = !phone && (
       <>
-        <textarea
+        <MentionTextarea
           ref={composerRef}
           value={newComment}
-          onChange={(e) => setNewComment(e.target.value)}
+          onText={setNewComment}
+          first={talking}
           onKeyDown={(e) => { if (isEnter(e) && (e.ctrlKey || e.metaKey)) handleSubmit(); }}
           placeholder={tr("コメントを追加...{keyHint}", { keyHint: keyHint(tr(" (Ctrl+Enter で送信)")) })}
           className="textarea-full"
@@ -985,7 +989,7 @@ export function IssueDetailModal({ inline = false, issue, onClose, listComments,
         <MobileSheet open={sheet === "comment"} title={tr("コメントを書く")} onClose={() => setSheet(null)}
           footer={<button type="button" className="m-go" disabled={!newComment.trim()} onClick={() => { setSheet(null); setTab("history"); void handleSubmit(); }}>{tr("送信")}</button>}>
           <div className="m-form">
-            <textarea ref={composerRef} autoFocus className="m-field" rows={4} value={newComment} aria-label={tr("コメントを書く")} onChange={(e) => setNewComment(e.target.value)} />
+            <MentionTextarea ref={composerRef} autoFocus className="m-field" rows={4} value={newComment} aria-label={tr("コメントを書く")} onText={setNewComment} first={talking} />
           </div>
         </MobileSheet>
         <MobileSheet open={sheet === "edit"} title={tr("題と本文を編集")} onClose={hideText}

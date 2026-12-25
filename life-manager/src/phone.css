@@ -3356,6 +3356,12 @@ html.phone .settings-pane-body :is(.btn-sm, .btn-primary, .select-sm, .link-butt
   font-size: 15px;
 }
 
+/* 持ち主でない人のラベルは押せないので、押しやすい高さにしない（#270） */
+html.phone .settings-pane-body span.ls-chip {
+  min-width: 0;
+  min-height: 0;
+}
+
 html.phone .settings-pane-body :is(.input-full, .textarea-full, .select-sm) {
   min-height: 44px;
   font-size: 16px;

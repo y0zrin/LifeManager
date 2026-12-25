@@ -27,13 +27,15 @@ type Form = { mode: "new" } | { mode: "edit"; label: GitHubLabel; confirmDelete:
 
 interface LabelSettingsProps {
   labels: GitHubLabel[];
+  /** 作る・変える・消すができるか（リポジトリの持ち主。#270）。できない人には一覧だけを出す */
+  canEdit: boolean;
   onCreate: (name: string, color: string, description: string) => Promise<void>;
   onUpdate: (currentName: string, newName: string, color: string, description: string) => Promise<void>;
   onDelete: (name: string) => Promise<void>;
   onSetup: () => Promise<void>;
 }
 
-export function LabelSettings({ labels, onCreate, onUpdate, onDelete, onSetup }: LabelSettingsProps) {
+export function LabelSettings({ labels, canEdit, onCreate, onUpdate, onDelete, onSetup }: LabelSettingsProps) {
   const categories = useMemo(() => labelCategories(labels), [labels]);
   const [tab, setTabState] = useState(loadTab);
   const current: LabelCategory = categories.find((c) => c.prefix === tab) ?? categories[0];
@@ -118,13 +120,15 @@ export function LabelSettings({ labels, onCreate, onUpdate, onDelete, onSetup }:
     <div className="form-card">
       <div className="settings-section-header">
         <h3 className="settings-section-title">{tr("ラベル")}</h3>
-        <button
-          onClick={onSetup}
-          className="btn-sm"
-          title={tr("優先（高・中・低）とセクション（プログラマー・デザイナー・プランナー・その他）の 7 つを作ります。もうあるラベルはそのままです")}
-        >
-          {tr("ラベル一括作成")}
-        </button>
+        {canEdit && (
+          <button
+            onClick={onSetup}
+            className="btn-sm"
+            title={tr("優先（高・中・低）とセクション（プログラマー・デザイナー・プランナー・その他）の 7 つを作ります。もうあるラベルはそのままです")}
+          >
+            {tr("ラベル一括作成")}
+          </button>
+        )}
       </div>
 
       <div className="ls-tabs" role="tablist" aria-label={tr("ラベルの区分")}>
@@ -142,16 +146,18 @@ export function LabelSettings({ labels, onCreate, onUpdate, onDelete, onSetup }:
             <span className="ls-tab-n">{c.labels.length}</span>
           </button>
         ))}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={addingCategory}
-          className={`ls-tab ls-addtab${addingCategory ? " on" : ""}`}
-          title={tr("ラベルの区分を足す")}
-          onClick={() => (addingCategory ? setForm(null) : openNew("category"))}
-        >
-          {tr("＋ 区分")}
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={addingCategory}
+            className={`ls-tab ls-addtab${addingCategory ? " on" : ""}`}
+            title={tr("ラベルの区分を足す")}
+            onClick={() => (addingCategory ? setForm(null) : openNew("category"))}
+          >
+            {tr("＋ 区分")}
+          </button>
+        )}
       </div>
 
       <div className="ls-pane" role="tabpanel">
@@ -173,20 +179,21 @@ export function LabelSettings({ labels, onCreate, onUpdate, onDelete, onSetup }:
         ) : (
         <>
         <div className="ls-chips">
-          {current.labels.map((l) => (
-            <button
-              key={l.name}
-              type="button"
-              className={`ls-chip${editing?.name === l.name ? " on" : ""}`}
-              style={{ background: `#${l.color}`, color: inkOf(l.color) }}
-              title={l.description || undefined}
-              onClick={() => openEdit(l)}
-            >
-              {/* 足した区分は頭を外してそのまま（データなので訳さない） */}
-              {current.builtin ? labelValueText(l.name) : l.name.slice(current.prefix.length)}
-            </button>
-          ))}
-          {current.canAdd && (
+          {current.labels.map((l) => {
+            const look = { style: { background: `#${l.color}`, color: inkOf(l.color) }, title: l.description || undefined };
+            // 足した区分は頭を外してそのまま（データなので訳さない）
+            const text = current.builtin ? labelValueText(l.name) : l.name.slice(current.prefix.length);
+            return canEdit ? (
+              <button key={l.name} type="button" className={`ls-chip${editing?.name === l.name ? " on" : ""}`} {...look} onClick={() => openEdit(l)}>
+                {text}
+              </button>
+            ) : (
+              <span key={l.name} className="ls-chip" {...look}>
+                {text}
+              </span>
+            );
+          })}
+          {canEdit && current.canAdd && (
             <button
               type="button"
               className={`ls-add${form?.mode === "new" ? " on" : ""}`}
@@ -197,7 +204,7 @@ export function LabelSettings({ labels, onCreate, onUpdate, onDelete, onSetup }:
               ＋
             </button>
           )}
-          {current.labels.length === 0 && !current.canAdd && <span className="settings-hint--subtle">{tr("ラベルがありません")}</span>}
+          {current.labels.length === 0 && !(canEdit && current.canAdd) && <span className="settings-hint--subtle">{tr("ラベルがありません")}</span>}
         </div>
 
         {form && (

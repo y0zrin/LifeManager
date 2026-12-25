@@ -11,13 +11,14 @@ import { MergeTool } from "../git/MergeTool";
 import { withTransition } from "../../lib/motion";
 import { celebrateDone } from "../../lib/celebrate";
 import { isEnter } from "../../lib/keys";
-import { branchPull, deletePullBranch, pullRepoInfo, type PullSummary } from "../../lib/pulls";
+import { branchPull, deletePullBranch, type PullSummary } from "../../lib/pulls";
 import { countOf } from "../../lib/count";
 import { commentPreview } from "../../lib/help";
 import { branchNameFor, rememberWorkBranch, workBranchOf } from "../../lib/branchName";
 import { listSep, tr, trx } from "../../lib/i18n";
 import { isMobile, keyHint } from "../../lib/platform";
 import { isLocalProject } from "../../lib/project";
+import { useRepoAdmin } from "../../hooks/useRepoAdmin";
 import { defaultBranchOf, myWork, opensFree, parseIssueChoice, syncStep, workStashMessage, type IssueChoice } from "../../lib/workChoice";
 import { searchKey } from "../../lib/searchKey";
 import { nick } from "../../lib/nickname";
@@ -595,19 +596,8 @@ function Workspace({
   const [dropAsk, setDropAsk] = useState<"pc" | "both" | null>(null);
   useEffect(() => setDropAsk(null), [st.branch]);
   // GitHub のブランチを消せるのはリーダー（リポジトリの管理者）だけ。メンバーは送ってから、この PC から消す（作業は GitHub に残る）
-  const [isAdmin, setIsAdmin] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    setIsAdmin(false);
-    // ローカルのプロジェクトに GitHub のブランチはない（4-7 #161）
-    if (isLocalProject(owner)) return;
-    pullRepoInfo(owner, repo)
-      .then((info) => alive && setIsAdmin(!!info.is_admin))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [owner, repo]);
+  // ローカルのプロジェクトに GitHub のブランチはない（4-7 #161）
+  const isAdmin = useRepoAdmin(owner, repo, currentUser) && !localProject;
   const dropBranch = async (mode: "pc" | "both") => {
     const name = st.branch;
     const onGitHub = mode === "both" && published && isAdmin;

@@ -1851,6 +1851,9 @@ function App() {
               repo={gh.repo}
               onSetupLabels={gh.setupLabels}
               onSaveNickname={gh.saveNickname}
+              discordIds={gh.discordIds}
+              onSaveDiscordId={gh.saveDiscordId}
+              members={gh.collaborators}
               onUpdateLabel={gh.updateLabel}
               onDeleteLabel={gh.deleteLabel}
               onCreateLabel={gh.createLabel}

@@ -3292,6 +3292,21 @@ html.phone button.nick-add {
   min-height: 36px;
 }
 
+html.phone .m-form .team-id-row .m-field {
+  flex: 1;
+  min-width: 0;
+}
+
+html.phone .m-form .dc-how.team-nick-note {
+  padding-left: 22px;
+}
+
+html.phone .m-form .team-id-row .dc-q {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+
 html.phone .m-form .team-nick-note {
   padding: 0 2px;
   font-size: 14px;

@@ -704,19 +704,20 @@ pub async fn save_config(app: &Host, client: &GitHubClient, owner: &str, repo: &
     Ok(format!("{}を保存しました{}", kind.label, PENDING_NOTE))
 }
 
-/// 自分のニックネームを登録する（空なら外す。#267）。ログインしている人の分だけを変え、ほかの人の分は今のものを残す
-pub async fn save_nickname(app: &Host, client: &GitHubClient, owner: &str, repo: &str, nickname: &str) -> Result<String, String> {
+/// 自分のニックネーム（key = nicknames。#267）か Discord のユーザー ID（discord_ids。#589）を登録する。空なら外す。
+/// ログインしている人の分だけを変え、ほかの人の分は今のものを残す
+pub async fn save_mine(app: &Host, client: &GitHubClient, owner: &str, repo: &str, key: &str, value: &str) -> Result<String, String> {
     let login = login_of(app, client, owner, repo).await?;
-    let now = match store::pending_config(&store::read_store(app, owner, repo), "nicknames") {
+    let now = match store::pending_config(&store::read_store(app, owner, repo), key) {
         Some(json) => json,
-        None => match read_config_strict(client, owner, repo, "nicknames").await {
+        None => match read_config_strict(client, owner, repo, key).await {
             Ok(json) => json,
-            Err(e) if is_network_error(&e) => read_config(app, client, owner, repo, "nicknames").await?,
+            Err(e) if is_network_error(&e) => read_config(app, client, owner, repo, key).await?,
             Err(e) => return Err(e),
         },
     };
-    let json = config::with_nickname(&now, &login, nickname)?;
-    save_config(app, client, owner, repo, "nicknames", json, Some(now)).await
+    let json = config::with_mine(key, &now, &login, value)?;
+    save_config(app, client, owner, repo, key, json, Some(now)).await
 }
 
 // --- 日誌 ---

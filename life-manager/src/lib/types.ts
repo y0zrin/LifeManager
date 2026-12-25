@@ -169,6 +169,8 @@ export interface EventNotice {
     /** リンク先（空なら、番号のタスク） */
     url: string;
     everyone: boolean;
+    /** @ で呼ぶ人の、Discord のユーザー ID */
+    calls: string[];
   };
 }
 

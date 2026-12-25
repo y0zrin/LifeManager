@@ -43,22 +43,22 @@ export function useGitHub() {
 
   const { loadIssues, loadClosedIssues } = issueOps;
   const { loadLabels, loadMilestones, loadCollaborators } = meta;
-  const { loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig, loadNicknames, justSaved } = settings;
+  const { loadRoutines, loadNotificationSchedules, loadReminders, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig, loadMembers, justSaved } = settings;
   const { loadCurrentUser } = session;
 
   const loadAll = useCallback(async () => {
-    await Promise.all([loadIssues(), loadClosedIssues(), loadLabels(), loadMilestones(), loadRoutines(), loadNotificationSchedules(), loadReminders(), loadCollaborators(), loadBoardConfig(), loadSavedViews(), loadEstimateConfig(), loadEventNotifConfig(), loadNicknames(), loadCurrentUser()]);
-  }, [loadIssues, loadClosedIssues, loadLabels, loadMilestones, loadRoutines, loadNotificationSchedules, loadReminders, loadCollaborators, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig, loadNicknames, loadCurrentUser]);
+    await Promise.all([loadIssues(), loadClosedIssues(), loadLabels(), loadMilestones(), loadRoutines(), loadNotificationSchedules(), loadReminders(), loadCollaborators(), loadBoardConfig(), loadSavedViews(), loadEstimateConfig(), loadEventNotifConfig(), loadMembers(), loadCurrentUser()]);
+  }, [loadIssues, loadClosedIssues, loadLabels, loadMilestones, loadRoutines, loadNotificationSchedules, loadReminders, loadCollaborators, loadBoardConfig, loadSavedViews, loadEstimateConfig, loadEventNotifConfig, loadMembers, loadCurrentUser]);
 
   /** 開いた画面で使う設定を読み直す（ほかの人やコマンドが変えたもの。7-40 #508） */
   const loadSettingsFor = useCallback(async (view: string) => {
     if (!connected || !owner || !repo || justSaved()) return;
-    if (view === "names" || view === "insights") await loadNicknames();
+    if (view === "names" || view === "insights") await loadMembers();
     if (view === "routines") await loadRoutines();
     if (view === "dashboard") await loadSavedViews();
     if (view === "kanban") await loadBoardConfig();
-    if (view === "settings") await Promise.all([loadNotificationSchedules(), loadReminders(), loadEventNotifConfig(), loadBoardConfig(), loadEstimateConfig(), loadNicknames()]);
-  }, [connected, owner, repo, justSaved, loadNicknames, loadRoutines, loadSavedViews, loadBoardConfig, loadNotificationSchedules, loadReminders, loadEventNotifConfig, loadEstimateConfig]);
+    if (view === "settings") await Promise.all([loadNotificationSchedules(), loadReminders(), loadEventNotifConfig(), loadBoardConfig(), loadEstimateConfig(), loadMembers()]);
+  }, [connected, owner, repo, justSaved, loadMembers, loadRoutines, loadSavedViews, loadBoardConfig, loadNotificationSchedules, loadReminders, loadEventNotifConfig, loadEstimateConfig]);
 
   // connected + owner/repo が揃ったらデータをロード（初期化時・プロジェクト切り替え時・アカウントの切り替え時）
   const { reloadNonce } = session;
@@ -174,6 +174,7 @@ export function useGitHub() {
     savedViews: settings.savedViews, saveSavedViews: settings.saveSavedViews, loadSavedViews,
     // ニックネーム（表示は lib/nickname の nick()）
     nicknamesRead: settings.nicknamesRead, saveNickname: (name: string) => settings.saveNickname(session.currentUser, name),
+    discordIds: settings.discordIds, saveDiscordId: (id: string) => settings.saveDiscordId(session.currentUser, id),
     // 見積もり
     estimateUnit: settings.estimateUnit, saveEstimateUnit: settings.saveEstimateUnit, setEstimate: issueOps.setEstimate, ensureEstimateLabel: issueOps.ensureEstimateLabel,
     // イベント通知

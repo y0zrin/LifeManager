@@ -1,7 +1,7 @@
 // Discord に送る通知の中身（#586）。だれが・どのタスクに・何をしたか。送る時の形（カード・まとめ方）は Rust の notify/card.rs。
 // チームに送る文なので、アプリの言語に関係なく日本語で書く（#256）
 import { visibleBody } from "./bodyMarks";
-import { plainName } from "./nickname";
+import { plainMentions, plainName } from "./nickname";
 import { parseHelp } from "./help";
 import type { EventNotice, GitHubIssue, GitHubMilestone } from "./types";
 
@@ -13,6 +13,8 @@ export interface NoticeWhat {
   url?: string;
   /** チャンネルの全員を呼ぶ */
   everyone?: boolean;
+  /** @ で呼ぶ人の、Discord のユーザー ID */
+  calls?: string[];
 }
 
 /** 操作した人 */
@@ -59,6 +61,7 @@ export function buildNotice(event: string, what: NoticeWhat, who: NoticeWho): Ev
       avatar: who.avatar,
       url: what.url ?? "",
       everyone: what.everyone ?? false,
+      calls: what.calls ?? [],
     },
   };
 }
@@ -68,7 +71,7 @@ const EXCERPT_LINES = 12;
 
 /** コメントの中身を、Discord で読める形にする（見えない印を除き、画像は文字にし、長ければ切る） */
 export function excerpt(body: string): string {
-  const text = visibleBody(body)
+  const text = plainMentions(visibleBody(body))
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt: string) => (alt.trim() ? `🖼 ${alt.trim()}` : "🖼 画像"))
     .replace(/<img\b[^>]*>/gi, "🖼 画像")
     .replace(/^(\s*)[-*] \[ \] /gm, "$1☐ ")
@@ -110,6 +113,12 @@ export function helpText(body: string): string {
 export function createdText(text: string, assignees: string[] | null | undefined, me: string): string {
   const others = (assignees ?? []).filter((login) => login.toLowerCase() !== me.toLowerCase());
   return others.length ? `${text}\n担当: ${nameList(others)}` : text;
+}
+
+/** タスクの編集で、新しく担当になった人 */
+export function newAssignees(before: Pick<GitHubIssue, "assignees"> | undefined, after: string[] | undefined): string[] {
+  const was = new Set((before?.assignees ?? []).map((a) => a.login.toLowerCase()));
+  return (after ?? []).filter((login) => !was.has(login.toLowerCase()));
 }
 
 /** タスクの編集で変わった所。変わった所がなければ "" */

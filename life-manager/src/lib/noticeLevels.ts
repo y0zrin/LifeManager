@@ -40,10 +40,25 @@ export function levelOf(config: EventNotificationConfig | null, event: EventType
   return entry.channels.includes("everyone") ? "everyone" : "on";
 }
 
+/** 担当・返事・レビューの相手を @ で呼ぶか（#589）。events の中に置くと、1.2 が保存し直しても消えない */
+const CALLS = "mention";
+
+export function callsPeople(config: EventNotificationConfig | null): boolean {
+  if (config && !config.enabled) return false;
+  return config?.events?.[CALLS]?.enabled ?? true;
+}
+
+export function withCalls(config: EventNotificationConfig | null, on: boolean): EventNotificationConfig {
+  const next = withLevel(config, TASK_EVENTS[0], levelOf(config, TASK_EVENTS[0]));
+  return { ...next, events: { ...next.events, [CALLS]: { enabled: on, channels: ["discord"] } } };
+}
+
 /** 1 つのイベントを変えた設定。ほかのイベントは今の動きのまま書く（既定が変わっても、チームの設定は変わらない） */
 export function withLevel(config: EventNotificationConfig | null, event: EventType, level: NoticeLevel): EventNotificationConfig {
   const entry = (l: NoticeLevel) => ({ enabled: l !== "off", channels: l === "everyone" ? ["discord", "everyone"] : ["discord"] });
   const events = { ...config?.events };
   for (const e of [...TASK_EVENTS, ...TEAM_EVENTS]) events[e] = entry(e === event ? level : levelOf(config, e));
+  // 全部を止めていた設定から 1 つを変えた時に、相手を呼ぶ方まで始まらないように
+  if (!callsPeople(config)) events[CALLS] = entry("off");
   return { enabled: true, os_for_own_actions: false, events };
 }

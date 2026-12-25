@@ -1601,7 +1601,24 @@ async fn save_nickname(
     nickname: String,
 ) -> Result<String, String> {
     let b = data::backend_for(&app, &state, &owner, &repo).await?;
-    return data::save_nickname(&app, &b, &owner, &repo, &nickname).await;
+    return data::save_mine(&app, &b, &owner, &repo, "nicknames", &nickname).await;
+}
+
+/// Discord で @ で呼ぶための ID（{"ログイン名":"ID"}。#589）
+#[tauri::command]
+async fn get_discord_ids(app: Host, state: Session, owner: String, repo: String) -> Result<String, String> {
+    return read_config(&app, &state, &owner, &repo, "discord_ids").await;
+}
+
+/// 自分の Discord のユーザー ID を登録する（空なら外す）
+#[tauri::command]
+async fn save_discord_id(app: Host, state: Session, owner: String, repo: String, id: String) -> Result<String, String> {
+    let clean = offline::config::clean_discord_id(&id);
+    if clean.is_empty() && !id.trim().is_empty() {
+        return Err("Discord のユーザー ID は、17〜20 桁の数字です".to_string());
+    }
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::save_mine(&app, &b, &owner, &repo, "discord_ids", &clean).await;
 }
 
 // --- 保存した見方（タスク一覧） ---
@@ -1904,6 +1921,8 @@ pub fn run() {
             save_estimate_config,
             get_nicknames,
             save_nickname,
+            get_discord_ids,
+            save_discord_id,
             discord_connection,
             discord_connect,
             discord_share,

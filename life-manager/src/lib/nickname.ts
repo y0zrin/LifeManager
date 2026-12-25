@@ -57,9 +57,20 @@ export function initialOf(login: string): string {
   return ([...nick(login)][0] ?? "").toUpperCase();
 }
 
+const MENTION = /(^|[^A-Za-z0-9_.+/@-])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?![A-Za-z0-9_/])/g;
+const replaceMentions = (text: string, show: (login: string) => string) =>
+  names.size === 0 ? text : text.replace(MENTION, (all, before: string, login: string) => (nicknameOf(login) ? `${before}@${show(login)}` : all));
+
 /** 文の中の「@ユーザー名」を、ニックネームにする（表示だけに使う） */
-export function nickMentions(text: string): string {
-  return names.size === 0 ? text : text.replace(/(^|[^A-Za-z0-9_.+/@-])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?![A-Za-z0-9_/])/g, (all, before: string, login: string) => (nicknameOf(login) ? `${before}@${nick(login)}` : all));
+export const nickMentions = (text: string) => replaceMentions(text, nick);
+
+/** チームに送る文（Discord）の「@ユーザー名」を、ニックネームにする */
+export const plainMentions = (text: string) => replaceMentions(text, plainName);
+
+/** 文の中で @ で呼んでいる人（コードの中と、引用した文は見ない） */
+export function mentioned(text: string): string[] {
+  const own = text.replace(/```[\s\S]*?(```|$)/g, "").replace(/`[^`\n]*`/g, "").replace(/^\s*>.*$/gm, "");
+  return [...own.matchAll(MENTION)].map((m) => m[2]);
 }
 
 const cacheKey = (owner: string, repo: string) => `nicknames:${owner}/${repo}`.toLowerCase();

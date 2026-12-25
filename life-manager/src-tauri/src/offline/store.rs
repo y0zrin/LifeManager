@@ -1494,9 +1494,9 @@ mod tests {
         let mut store = store_with(json!([]));
         let empty = "{}".to_string();
         store.reads.insert("config:nicknames".into(), empty.clone());
-        let first = config::with_nickname(&empty, "sato-taro", "たろう").unwrap();
+        let first = config::with_mine("nicknames", &empty, "sato-taro", "たろう").unwrap();
         enqueue_config(&mut store, "nicknames", first.clone(), Some(empty.clone()));
-        let second = config::with_nickname(&first, "sato-taro", "さとう").unwrap();
+        let second = config::with_mine("nicknames", &first, "sato-taro", "さとう").unwrap();
         enqueue_config(&mut store, "nicknames", second, Some(first));
         assert_eq!(pending_config(&store, "nicknames").unwrap(), r#"{"sato-taro":"さとう"}"#);
         assert_eq!(store.outbox.len(), 1);
@@ -1670,6 +1670,7 @@ mod tests {
             avatar: "https://avatars.githubusercontent.com/u/1".into(),
             url: "https://github.com/o/r/pull/1".into(),
             everyone: true,
+            calls: vec![],
         };
         let notice = Some(Notice { message: "{issue} を作りました".into(), channels: vec!["os".into(), "discord".into()], card: Some(card) });
         let at = "2026-12-25T00:00:00Z".to_string();

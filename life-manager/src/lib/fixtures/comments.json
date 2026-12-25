@@ -1,0 +1,11 @@
+[
+  { "name": "ふつうのコメント", "body": "着地の音を足しました", "fixed": false },
+  { "name": "相手を呼ぶコメント", "body": "@tanaka-ken 引き継ぎますか？", "fixed": false },
+  { "name": "ほかの見えない印", "body": "あとで見る\n<!-- memo -->", "fixed": false },
+  { "name": "助けを求める", "body": "🆘 **助けてください** @tanaka-ken\n<!-- lm:help -->\n\n起動しない", "fixed": true },
+  { "name": "解決", "body": "✅ **解決しました**（🆘 助けてください への返事） @tanaka-ken\n\n<!-- lm:help-done -->", "fixed": true },
+  { "name": "引き継ぎ", "body": "@suzuki-hana さんに引き継ぎます。あとは音だけです。", "fixed": true },
+  { "name": "引き継ぎ（ブランチあり）", "body": "@suzuki-hana さんに引き継ぎます。続きはブランチ「ジャンプ」にあります。", "fixed": true },
+  { "name": "作業を止めた", "body": "作業を止めました。続きはブランチ「11-ジャンプを作る」にあります。", "fixed": true },
+  { "name": "作業を止めた（ブランチなし）", "body": "作業を止めました。", "fixed": false }
+]

@@ -17,6 +17,15 @@ fn mark<'a>(body: &'a str, key: &str, valid: impl Fn(&str) -> bool) -> Option<&'
     return None;
 }
 
+/// アプリが決まった形で読み取るコメントか（🆘・解決・引き継ぎ・作業を止めた。#567）。編集すると読めなくなるので、編集させない。
+/// 画面の src/lib/comments.ts と同じ決まり（同じ見本 src/lib/fixtures/comments.json を、両方のテストで読む）
+pub fn is_fixed_comment(body: &str) -> bool {
+    let to = body.strip_prefix('@').and_then(|rest| rest.split_once(" さんに引き継ぎます。")).map(|(name, _)| name);
+    let handover = to.is_some_and(|name| !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+    let branch = body.split("続きはブランチ「").skip(1).any(|rest| rest.split_once('」').is_some_and(|(name, after)| !name.is_empty() && after.starts_with("にあります。")));
+    return handover || branch || body.contains("<!-- lm:");
+}
+
 fn is_date(s: &str) -> bool {
     return s.len() == 10 && s.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
 }
@@ -217,6 +226,10 @@ mod tests {
     // UT-130（1.1 単体テスト仕様書）: 本文の印と見積もりを、画面と同じに読む（変更 23）。画面の側は src/lib/marks.test.ts
     #[test]
     fn reads_the_marks_like_the_screen_does() {
+        let comments: Vec<Value> = serde_json::from_str(include_str!("../../src/lib/fixtures/comments.json")).unwrap();
+        for c in &comments {
+            assert_eq!(json!(is_fixed_comment(c["body"].as_str().unwrap())), c["fixed"], "{}", c["name"]);
+        }
         let cases: Vec<Value> = serde_json::from_str(include_str!("../../src/lib/fixtures/marks.json")).unwrap();
         assert!(cases.len() >= 12);
         for c in cases {

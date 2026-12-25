@@ -18,6 +18,7 @@ const FIELD_NAMES: Record<SyncConflict["field"], string> = {
   milestone: tr("マイルストーン"),
   config: tr("設定"),
   journal: tr("ノート"),
+  comment: tr("コメント"),
   error: "",
 };
 
@@ -95,7 +96,7 @@ function ConflictView({
   const titleRef = useRef<HTMLInputElement>(null);
 
   const isError = conflict.field === "error";
-  const isText = conflict.field === "body" || conflict.field === "journal";
+  const isText = conflict.field === "body" || conflict.field === "journal" || conflict.field === "comment";
   // 何行もある値（本文・ノート・設定）は、違う行に印を付けて見比べる
   const multiline = isText || conflict.field === "config";
   const canEdit = isText || conflict.field === "title";
@@ -168,6 +169,10 @@ function ConflictView({
     }
     if (conflict.field === "title" && !draft.trim()) {
       setError(tr("タイトルを入れてください"));
+      return;
+    }
+    if (conflict.field === "comment" && !draft.trim()) {
+      setError(tr("コメントを入れてください"));
       return;
     }
     resolve("custom", conflict.field === "title" ? draft.trim() : draft);

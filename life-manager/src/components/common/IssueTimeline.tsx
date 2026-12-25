@@ -6,6 +6,9 @@ import { isSameRepo } from "../../lib/subIssues";
 import { LabelBadge } from "./LabelBadge";
 import { PendingChip } from "./PendingChip";
 import { CommentActions } from "./CommentActions";
+import { CommentEditor, type CommentEdit } from "./CommentEditor";
+import { canEditComment } from "../../lib/comments";
+import { usePhone } from "../../hooks/usePhone";
 import { IssueIndexContext } from "./SubIssueMarks";
 import { closeReasonText } from "./CloseMenu";
 import { isHelp, isHelpDone, parseHelp } from "../../lib/help";
@@ -36,6 +39,10 @@ interface IssueTimelineProps {
   me: string;
   /** コメントへの「返事」 */
   onReply?: (c: GitHubComment) => void;
+  /** 自分のコメントの編集（#567） */
+  edit?: CommentEdit;
+  /** 編集の欄の @ の候補で、先に並べる人 */
+  talking?: string[];
   /** 🆘 のコメントの「解決した」 */
   onResolveHelp?: (c: GitHubComment) => Promise<void>;
   /** 送れなかったコメントの「もう一度」「書く欄に戻す」 */
@@ -124,8 +131,9 @@ function buildItems(issue: GitHubIssue, comments: GitHubComment[], events: Timel
 }
 
 /** 詳細の「💬 コメントと変更の履歴」。コメントのあいだに、ラベル・担当・閉じた・ほかの Issue やコミットから触れられた などを時間の順に出す */
-export function IssueTimeline({ issue, comments, loadingComments, listTimeline, onOpenIssue, onOpenRef, onShowCommit, order, onOrderChange, composer, me, onReply, onResolveHelp, onRetryComment, onRestoreComment, only }: IssueTimelineProps) {
+export function IssueTimeline({ issue, comments, loadingComments, listTimeline, onOpenIssue, onOpenRef, onShowCommit, order, onOrderChange, composer, me, onReply, edit, talking, onResolveHelp, onRetryComment, onRestoreComment, only }: IssueTimelineProps) {
   const index = useContext(IssueIndexContext);
+  const phone = usePhone();
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   // つながらないときに出した、前に読んだ変更の履歴の読んだ時刻（#274）
   const [cachedAt, setCachedAt] = useState<string | null>(null);
@@ -250,8 +258,9 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
               const help = isHelp(c.body) ? parseHelp(c.body) : null;
               const solved = !!help && lastDone > c.created_at;
               const done = isHelpDone(c.body);
-              // 送り終わったコメント（返事を書ける）
-              const sent = !c._pending && !c._sending && !c._failed;
+              // GitHub にあるコメント（返事を書ける。編集が送信待ちのものも）
+              const sent = !c._sending && !c._failed && !(c._pending && c.id < 0);
+              const editing = edit?.draft?.id === c.id;
               const asking = !!help && !solved && sent && !!(onReply || onResolveHelp);
               return (
                 <li key={`c${c.id}`} className={`timeline-comment${help ? " help" : ""}${done ? " help-done" : ""}${c._sending ? " sending" : ""}${c._failed ? " failed" : ""}`}>
@@ -264,11 +273,13 @@ export function IssueTimeline({ issue, comments, loadingComments, listTimeline, 
                     </span>
                     <span className="timeline-comment-side">
                       {/* 解決していない 🆘 は、下に大きいボタンがある */}
-                      {sent && !asking && c.user && <CommentActions login={c.user.login} me={me} onReply={onReply && (() => onReply(c))} />}
+                      {sent && !asking && c.user && <CommentActions login={c.user.login} me={me} onReply={onReply && (() => onReply(c))}
+                        onEdit={edit && !editing && canEditComment(c, me) ? () => edit.start(c.id, c.body) : undefined} />}
                       {c._sending ? <SendingChip /> : c._failed ? <FailedChip /> : <span className="timeline-when">{when(c.created_at)}</span>}
                     </span>
                   </div>
-                  {help ? (
+                  {editing && <CommentEditor edit={edit!} first={talking} />}
+                  {editing && !phone ? null : help ? (
                     <div className="timeline-comment-body help-body">
                       {help.to.length > 0 && (
                         <div className="help-to">

@@ -1,10 +1,14 @@
 import { MentionTextarea } from "../common/MentionTextarea";
 import { CommentActions } from "../common/CommentActions";
+import { CommentEditor, useCommentEdit } from "../common/CommentEditor";
+import { isMyPlainComment } from "../../lib/comments";
+import { usePhone } from "../../hooks/usePhone";
 import { withMention } from "../../lib/mention";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import {
   ago,
   commentPull,
+  editPullComment,
   firstLine,
   reviewPull,
   type PullDetail,
@@ -104,6 +108,7 @@ export function PullConversation(props: PullConversationProps) {
   const rich = (text: string) => <RichText text={text} issueTitle={issueTitle} onOpenIssue={onOpenIssue} />;
 
   // 返事: 書く欄に相手の @ を入れて移る（自分のコメントなら @ は入れない）
+  const phone = usePhone();
   const composerRef = useRef<HTMLTextAreaElement>(null);
   function reply(login: string) {
     if (login.toLowerCase() !== currentUser.toLowerCase()) setBody((cur) => withMention(cur, login));
@@ -115,6 +120,19 @@ export function PullConversation(props: PullConversationProps) {
       ta.scrollIntoView({ block: "nearest" });
     });
   }
+
+  // 自分のコメントの編集（#567）。読み直すまでのあいだは、送った文を出す（from は編集する前の文。読み直して変わっていたら、新しい方を出す）
+  const [edited, setEdited] = useState<Record<number, { from: string; to: string }>>({});
+  const bodyOf = (e: PullEvent) => {
+    const own = e.id !== undefined ? edited[e.id] : undefined;
+    return own && own.from === (e.body ?? "") ? own.to : e.body ?? "";
+  };
+  const edit = useCommentEdit(async (id, text) => {
+    await editPullComment(owner, repo, id, text);
+    const from = pull.conversation.find((e) => e.event === "commented" && e.id === id)?.body ?? "";
+    setEdited((cur) => ({ ...cur, [id]: { from, to: text } }));
+    onChanged();
+  }, pull.number);
 
   async function send(kind: "comment" | ReviewEvent) {
     setBusy(kind);
@@ -167,9 +185,13 @@ export function PullConversation(props: PullConversationProps) {
             <div className="pr-bubble">
               <div className="pr-bubble-head">
                 <b>{e.actor ? <PersonName login={e.actor.login} /> : tr("だれか")}</b> <span className="muted">{ago(e.at)}</span>
-                {e.actor && <CommentActions login={e.actor.login} me={currentUser} onReply={() => reply(e.actor!.login)} />}
+                {e.actor && (
+                  <CommentActions login={e.actor.login} me={currentUser} onReply={() => reply(e.actor!.login)}
+                    onEdit={e.id !== undefined && edit.draft?.id !== e.id && isMyPlainComment(e.actor.login, currentUser, bodyOf(e)) ? () => edit.start(e.id!, bodyOf(e)) : undefined} />
+                )}
               </div>
-              <div className="pr-text">{rich(e.body ?? "")}</div>
+              {e.id !== undefined && edit.draft?.id === e.id && <CommentEditor edit={edit} first={talking} />}
+              {(phone || edit.draft?.id !== e.id) && <div className="pr-text">{rich(bodyOf(e))}</div>}
             </div>
           </div>
         );

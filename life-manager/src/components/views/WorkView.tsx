@@ -1,3 +1,4 @@
+import { CONTINUE_ON } from "../../lib/comments";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import * as gitApi from "../../lib/git";
 import type { GitFileChange, GitHubComment, GitHubIssue, GitHubMilestone, GitLineStat, GitRun, GitStash, GitStatus, WatchFinding, WriteFailure } from "../../lib/types";
@@ -104,8 +105,6 @@ const STEP_SHORT = [tr("選ぶ"), tr("作業報告"), tr("コミット・プッ�
 const STEP_NAMES_LOCAL = [tr("作業を選ぶ"), tr("作業報告"), tr("コミット"), tr("完了")];
 const STEP_SHORT_LOCAL = [tr("選ぶ"), tr("作業報告"), tr("コミット"), tr("完了")];
 const IN_PROGRESS = "状態:進行中";
-/** 作業を止めた・引き継いだときに Issue に書くコメントの、続きのブランチのところ（受け取る人は、このブランチで続ける） */
-const CONTINUE_ON = /続きはブランチ「([^」]+)」にあります。/;
 
 /** コメントから読んだ名前が、git のブランチの名前として正しいか（git check-ref-format のきまり）。
  *  - で始まる名前は git のオプションに、: を含む名前はフェッチの「取り込み先」に読まれてしまうので使わない */

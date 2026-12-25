@@ -580,6 +580,18 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
     }
   }
 
+  /** 自分のコメントを編集する（#567）。base は編集を始めたときの文。できなければ、わけの文を投げる */
+  async function updateComment(issueNumber: number, commentId: number, body: string, base: string): Promise<GitHubComment> {
+    try {
+      const result = (await invoke("update_comment", { owner, repo, issueNumber, commentId, body, base })) as string;
+      setStatus(tr("{issueRef} のコメントを編集{v}", { issueRef: issueRef(issueNumber), v: isPending(result) ? PENDING_NOTE : "" }));
+      return JSON.parse(result) as GitHubComment;
+    } catch (e) {
+      // 404 は、ほかの所でコメントが消された（リポジトリが見つからない、の文にしない）
+      throw tr("コメントを編集できませんでした: ") + (String(e).startsWith("HTTP 404") ? tr("このコメントは見つかりません") : friendlyError(e));
+    }
+  }
+
   // --- Issue テンプレート（.github/ISSUE_TEMPLATE） ---
 
   async function listIssueTemplates(): Promise<IssueTemplate[]> {
@@ -675,7 +687,7 @@ export function useIssues({ owner, repo, setStatus, friendlyError }: RepoScope, 
     closeIssue, reopenIssue, clearStatusAfterMerge, promoteIssue, changeIssueStatus, assignToMe, createIssue, createMemo, updateIssue, updateIssueBody,
     retrySending, discardSending,
     ensureEstimateLabel, setEstimate,
-    listComments, createComment,
+    listComments, createComment, updateComment,
     listIssueTemplates, addIssueTemplates,
     listTimeline, listTimelineAt,
     listSubIssues, addSubIssue, createSubIssue, removeSubIssue,

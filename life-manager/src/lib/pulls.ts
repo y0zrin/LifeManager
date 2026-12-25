@@ -183,6 +183,9 @@ export const reviewPull = (owner: string, repo: string, number: number, event: R
   invoke<void>("review_pull", { owner, repo, number, event, body }).then(() => noteReplied(owner, repo, number));
 export const commentPull = (owner: string, repo: string, number: number, body: string) =>
   invoke<void>("comment_pull", { owner, repo, number, body }).then(() => noteReplied(owner, repo, number));
+/** 会話の、自分のコメントを編集する（#567） */
+export const editPullComment = (owner: string, repo: string, commentId: number, body: string) =>
+  invoke<void>("edit_pull_comment", { owner, repo, commentId, body });
 export const commentPullLine = (
   owner: string,
   repo: string,

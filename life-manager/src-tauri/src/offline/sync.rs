@@ -40,6 +40,8 @@ struct Done {
     sub_issue: Option<(i64, i64, bool)>,
     issue: Option<Value>,
     comment: Option<(i64, Value)>,
+    /// 編集したコメント（Issue の番号と、編集したあとのコメント。#567）
+    edited_comment: Option<(i64, Value)>,
     conflicts: Vec<Conflict>,
     /// 手元の写しに入れるもの（キー → 内容）
     reads: Vec<(String, String)>,
@@ -198,6 +200,34 @@ fn decide(number: i64, remote: &Value, changes: &Changes, base: Option<&Changes>
         }
     }
     (send, conflicts)
+}
+
+/// コメントの編集を、今の GitHub の文と比べて、送る文（同じなら None）と、ぶつかったものを決める（#567）
+fn decide_comment(number: i64, id: i64, remote: &Value, local: &str, base: Option<&str>) -> (Option<String>, Vec<Conflict>) {
+    let Some(base) = base else {
+        // 「自分の変更で上書き」は比べずに送る
+        return (Some(local.to_string()), Vec::new());
+    };
+    let now = remote["body"].as_str().unwrap_or("");
+    match merge_text(base, local, now) {
+        Some(merged) if merged != normalize_newlines(now) => (Some(merged), Vec::new()),
+        Some(_) => (None, Vec::new()),
+        None => {
+            let conflict = Conflict {
+                id: 0,
+                number,
+                title: String::new(),
+                field: "comment".into(),
+                local: local.to_string(),
+                remote: now.to_string(),
+                base: base.to_string(),
+                message: String::new(),
+                kind: String::new(),
+                retry: Some(Op::UpdateComment { number, id, body: local.to_string(), base: None, at: store::now() }),
+            };
+            (None, vec![conflict])
+        }
+    }
 }
 
 /// 設定ファイルの一部を書き換える。GitHub 側でも変えられていたら、リマインダー・保存した見方・ニックネームは両方の変更をまとめ、ほかは知らせる
@@ -396,6 +426,20 @@ async fn send(client: &GitHubClient, owner: &str, repo: &str, op: &Op, known_id:
                 Err(e) => classify(e),
             }
         }
+        Op::UpdateComment { number, id, body, base, .. } => {
+            let remote = match client.get_comment(owner, repo, *id as u64).await {
+                Ok(json) => parse(&json),
+                Err(e) => return classify(e),
+            };
+            let (body, conflicts) = decide_comment(*number, *id, &remote, body, base.as_deref());
+            let Some(body) = body else {
+                return Outcome::Done(Done { edited_comment: Some((*number, remote)), conflicts, ..Default::default() });
+            };
+            match client.update_comment(owner, repo, *id as u64, &body).await {
+                Ok(json) => Outcome::Done(Done { edited_comment: Some((*number, parse(&json))), ..Default::default() }),
+                Err(e) => classify(e),
+            }
+        }
         Op::SaveConfig { kind, json, base, .. } => send_config(client, owner, repo, kind, json, base.as_deref()).await,
         Op::SaveJournalNotes { date, notes, base, person: Some(person), .. } => {
             send_person_notes(client, owner, repo, date, person, notes, base.as_deref()).await
@@ -455,6 +499,7 @@ fn describe(op: &Op) -> (String, String) {
         Op::CreateIssue { title, .. } => (title.clone(), "Issue の作成".into()),
         Op::UpdateIssue { .. } => (String::new(), "Issue の変更".into()),
         Op::CreateComment { body, .. } => (String::new(), format!("コメント「{}」", body.chars().take(30).collect::<String>())),
+        Op::UpdateComment { body, .. } => (String::new(), format!("コメントの編集「{}」", body.chars().take(30).collect::<String>())),
         Op::SaveConfig { kind, .. } => {
             let label = config::kind(kind).map(|k| k.label).unwrap_or("設定");
             (label.to_string(), format!("{}の保存", label))
@@ -516,7 +561,7 @@ pub async fn flush(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -
                 result.stopped = Some(message);
                 break;
             }
-            Outcome::Done(Done { created, created_milestone, milestone, sub_issue, issue, comment, conflicts, reads, notify }) => {
+            Outcome::Done(Done { created, created_milestone, milestone, sub_issue, issue, comment, edited_comment, conflicts, reads, notify }) => {
                 store::with_store(app, owner, repo, |s| {
                     // 送った 1 件を外す（ファイルが壊れて空になっていても止まらないように）
                     if !s.outbox.is_empty() {
@@ -540,6 +585,9 @@ pub async fn flush(app: &Host, client: &GitHubClient, owner: &str, repo: &str) -
                     }
                     if let Some((number, comment)) = &comment {
                         store::note_comment(s, *number, comment);
+                    }
+                    if let Some((number, comment)) = &edited_comment {
+                        store::note_comment_edited(s, *number, comment);
                     }
                     for (key, value) in reads {
                         s.reads.insert(key, value);
@@ -631,6 +679,25 @@ mod tests {
         let (send, conflicts) = decide(5, &remote, &changes, Some(&base));
         assert!(conflicts.is_empty());
         assert_eq!(send.body.as_deref(), Some("目的: 発表\nメモ: 金曜まで"));
+    }
+
+    // #567: コメントの編集。GitHub 側で変わっていなければそのまま送り、別の行の変更はまとめ、同じ行ならどちらを残すか聞く
+    #[test]
+    fn comment_edits_are_compared_with_github_before_sending() {
+        let remote = |body: &str| json!({ "id": 7, "body": body });
+        let (send, conflicts) = decide_comment(5, 7, &remote("届きまs"), "届きます", Some("届きまs"));
+        assert_eq!((send.as_deref(), conflicts.len()), (Some("届きます"), 0));
+        // 別の行
+        let (send, conflicts) = decide_comment(5, 7, &remote("一\r\n二\r\n三！"), "一！\n二\n三", Some("一\n二\n三"));
+        assert_eq!((send.as_deref(), conflicts.len()), (Some("一！\n二\n三！"), 0));
+        // もう同じ文なら送らない
+        assert!(matches!(decide_comment(5, 7, &remote("届きます"), "届きます", Some("届きまs")), (None, c) if c.is_empty()));
+        // 同じ行
+        let (send, conflicts) = decide_comment(5, 7, &remote("届きません"), "届きます", Some("届きまs"));
+        assert_eq!((send, conflicts[0].field.as_str(), conflicts[0].remote.as_str()), (None, "comment", "届きません"));
+        assert!(matches!(&conflicts[0].retry, Some(Op::UpdateComment { number: 5, id: 7, body, base: None, .. }) if body == "届きます"));
+        // 「自分の変更で上書き」は比べない
+        assert_eq!(decide_comment(5, 7, &remote("届きません"), "届きます", None).0.as_deref(), Some("届きます"));
     }
 
     #[test]

@@ -166,6 +166,15 @@ pub const TABLE: &[Spec] = &[
         run: |a| Box::pin(comment(a)),
     },
     Spec {
+        name: "pull edit-comment",
+        words: &["番号", "コメントの番号"],
+        about: "プルリクの会話の、自分のコメントを編集する（コメントの番号は pull show 番号 で確認する。レビューと行のコメントは編集できない）",
+        opts: &[REPO, BODY, BODY_FILE],
+        danger: Danger::Write,
+        covers: &["edit_pull_comment"],
+        run: |a| Box::pin(edit_comment(a)),
+    },
+    Spec {
         name: "pull reviewers",
         words: &["番号"],
         about: "レビューを頼む人を追加する・取り消す",
@@ -386,7 +395,8 @@ async fn show(args: Args) -> Result<Reply, Fail> {
             Some(_) => "（レビュー）",
             None => "",
         };
-        text.push_str(&format!("\n--- {} {}{}\n{}\n", word(e, "actor"), view::time(&e["at"]), kind, word(e, "body").trim_end()));
+        let id = if e["event"] == "commented" { format!("（コメントの番号: {}）", e["id"]) } else { String::new() };
+        text.push_str(&format!("\n--- {} {}{}{}\n{}\n", word(e, "actor"), view::time(&e["at"]), kind, id, word(e, "body").trim_end()));
         for c in e["comments"].as_array().into_iter().flatten() {
             text.push_str(&format!("  {}:{} {}\n", word(c, "path"), c["line"], word(c, "body").trim_end().replace('\n', "\n  ")));
         }
@@ -675,6 +685,15 @@ async fn comment(args: Args) -> Result<Reply, Fail> {
         _ => pulls::comment_pull(s, o, r, number as u64, body).await.map_err(explain)?,
     }
     wrote(&p, number, json!({}), format!("{} のプルリク #{} にコメントを追加しました", p.full(), number)).await
+}
+
+async fn edit_comment(args: Args) -> Result<Reply, Fail> {
+    let number = args.number(0)?;
+    let p = Project::open(&args)?;
+    let (id, body, _) = super::issue::comment_to_edit(&p, &args).await?;
+    let (_, s, o, r) = p.parts();
+    pulls::edit_pull_comment(s, o, r, id as u64, body).await.map_err(explain)?;
+    wrote(&p, number, json!({ "comment_id": id }), format!("{} のプルリク #{} のコメントを編集しました", p.full(), number)).await
 }
 
 async fn reviewers(args: Args) -> Result<Reply, Fail> {

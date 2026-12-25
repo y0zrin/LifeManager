@@ -1,5 +1,5 @@
 //! コメント（tasks/番号/comments/）。1.1 の基本設計 2.5・詳細設計 2.4・4-4 #159。
-//! 1 件 1 ファイル（日時_人.md）。直す・消す機能は作らない（1.0 と同じ）。画面には GitHub のコメントと同じ形で返す
+//! 1 件 1 ファイル（日時_人.md）。編集は 1.2 から（#567）。消す機能は作らない。画面には GitHub のコメントと同じ形で返す
 use super::record::{self, Done};
 use super::tasks;
 use super::{front, now, LocalProject};
@@ -7,7 +7,7 @@ use serde_json::{json, Value as Json};
 use serde_yaml::{Mapping, Value};
 
 /// 頭の項目を書く順
-const ORDER: [&str; 3] = ["id", "author", "created_at"];
+const ORDER: [&str; 4] = ["id", "author", "created_at", "updated_at"];
 
 fn dir(number: i64) -> String {
     return format!("tasks/{}/comments", number);
@@ -164,6 +164,35 @@ pub fn create(p: &LocalProject, number: i64, body: &str) -> Result<String, Strin
     return Ok(comment.json().to_string());
 }
 
+/// コメントを編集する（#567）。文と updated_at だけを変え、ほかの項目はそのまま残す。編集したコメントを返す。
+/// 手で書いた（id のない）コメントは、並びで番号が変わるので編集しない
+pub fn update(p: &LocalProject, number: i64, id: i64, body: &str) -> Result<String, String> {
+    let body = body.replace("\r\n", "\n");
+    if body.trim().is_empty() {
+        return Err("コメントを入れてください".to_string());
+    }
+    p.locked(|| -> Result<(), String> {
+        tasks::must_exist(p, number)?;
+        for name in names(p, number) {
+            let path = format!("{}/{}", dir(number), name);
+            let Ok(Some(text)) = p.read_text(&path) else { continue };
+            let Ok((mut fields, _)) = front::parse(&text) else { continue };
+            if id <= 0 || id_of(fields.get("id")) != Some(id) {
+                continue;
+            }
+            let at = now();
+            fields.insert(Value::String("updated_at".into()), Value::String(at.clone()));
+            p.write_text(&path, &front::write(&fields, &ORDER, &body))?;
+            tasks::touch(p, number, &at)?;
+            record::noted(p, &[Done::CommentEdited(number)]);
+            return Ok(());
+        }
+        return Err("このコメントは見つかりません".to_string());
+    })?;
+    let edited = all(p, number).into_iter().find(|c| c.id == id).ok_or("このコメントは見つかりません")?;
+    return Ok(edited.json().to_string());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,6 +256,29 @@ mod tests {
         assert!(create(&p, n, " \n ").unwrap_err().contains("コメント"));
         assert!(create(&p, 99, "x").is_err());
         assert!(list(&p, 99).is_err());
+    }
+
+    // #567: 編集は文と updated_at だけを変える（ほかの項目・ファイルの名前・id・並びはそのまま）
+    #[test]
+    fn editing_keeps_the_other_fields() {
+        let s = Scratch::new("comment-edit");
+        let p = LocalProject::create(&s.root.join("work"), "game", "太郎").unwrap();
+        let n = parse(&tasks::create(&p, "ジャンプ", "", vec![], None, None).unwrap())["number"].as_i64().unwrap();
+        create(&p, n, "1 つ目").unwrap();
+        let path = format!("{}/2026-10-02T10-20-05_太郎.md", dir(n));
+        p.write_text(&path, "---\nid: 7\nauthor: 太郎\ncreated_at: 2026-10-02T10:20:05+09:00\nmood: 元気\n---\n届きまs\n").unwrap();
+        p.write_text(&format!("{}/0000-手で.md", dir(n)), "---\nauthor: 太郎\n---\nメモ").unwrap();
+        let before = names(&p, n);
+        let edited = parse(&update(&p, n, 7, "届きます\r\n次").unwrap());
+        assert_eq!((edited["id"].as_i64(), edited["body"].as_str(), edited["created_at"].as_str()), (Some(7), Some("届きます\n次"), Some("2026-10-02T10:20:05+09:00")));
+        let text = p.read_text(&path).unwrap().unwrap();
+        assert!(text.contains("mood: 元気") && text.contains("updated_at: ") && text.ends_with("---\n届きます\n次\n"), "{}", text);
+        assert_eq!(names(&p, n), before);
+        assert_eq!(all(&p, n).iter().map(|c| c.id).collect::<Vec<_>>(), [1, 7, -1]);
+        // 空の文・ないコメント・手で書いたコメント（id なし）・ないタスク
+        for (number, id, body) in [(n, 7, " "), (n, 8, "x"), (n, -1, "x"), (99, 7, "x")] {
+            assert!(update(&p, number, id, body).is_err());
+        }
     }
 
     #[test]

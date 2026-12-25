@@ -1201,6 +1201,22 @@ async fn create_comment(
     return data::create_comment(&app, &b, &owner, &repo, issue_number, body, notice).await;
 }
 
+/// 自分のコメントを編集する（#567）。base は編集を始めたときの文
+#[tauri::command]
+async fn update_comment(
+    app: Host,
+    state: Session,
+    owner: String,
+    repo: String,
+    issue_number: i64,
+    comment_id: i64,
+    body: String,
+    base: Option<String>,
+) -> Result<String, String> {
+    let b = data::backend_for(&app, &state, &owner, &repo).await?;
+    return data::update_comment(&app, &b, &owner, &repo, issue_number, comment_id, body, base).await;
+}
+
 /// Issue テンプレート（リポジトリの .github/ISSUE_TEMPLATE/*.md）。つながらないときは最後に読んだもの
 #[tauri::command]
 async fn list_issue_templates(
@@ -1789,6 +1805,7 @@ pub fn run() {
             update_milestone,
             list_comments,
             create_comment,
+            update_comment,
             list_issue_timeline,
             list_issue_templates,
             add_issue_templates,
@@ -1869,6 +1886,7 @@ pub fn run() {
             github::pulls::merge_pull,
             github::pulls::review_pull,
             github::pulls::comment_pull,
+            github::pulls::edit_pull_comment,
             github::pulls::comment_pull_line,
             github::pulls::set_pull_reviewers,
             github::pulls::update_pull_branch,

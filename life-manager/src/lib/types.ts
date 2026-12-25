@@ -137,7 +137,7 @@ export interface SyncConflict {
   /** Issue の番号（設定・日誌なら 0） */
   number: number;
   title: string;
-  field: "title" | "body" | "state" | "milestone" | "config" | "journal" | "error";
+  field: "title" | "body" | "state" | "milestone" | "config" | "journal" | "comment" | "error";
   local: string;
   remote: string;
   /** 変える前の値 */
@@ -145,7 +145,7 @@ export interface SyncConflict {
   message: string;
   /** config のときは設定の種類（routines など）、journal のときは日付 */
   kind: string;
-  /** 本文・日誌のノートのときの、行ごとのまとめ */
+  /** 本文・日誌のノート・コメントのときの、行ごとのまとめ */
   hunks: MergeHunk[] | null;
 }
 

@@ -91,6 +91,15 @@ pub const TABLE: &[Spec] = &[
         run: |a| Box::pin(comment(a)),
     },
     Spec {
+        name: "issue edit-comment",
+        words: &["番号", "コメントの番号"],
+        about: "自分のコメントを編集する（コメントの番号は issue show 番号 --comments で確認する。🆘・解決・引き継ぎのコメントは編集できない）",
+        opts: &[REPO, BODY, BODY_FILE],
+        danger: Danger::Write,
+        covers: &["update_comment"],
+        run: |a| Box::pin(edit_comment(a)),
+    },
+    Spec {
         name: "issue edit",
         words: &["番号…"],
         about: "タスクを変更する（指定した項目だけが変わる。番号を並べると、全部に同じ変更をする）",
@@ -346,7 +355,7 @@ async fn show(args: Args) -> Result<Reply, Fail> {
         let (h, s, o, r) = p.parts();
         let comments: Vec<Value> = list(&crate::list_comments(h, s, o, r, number).await.map_err(explain)?)?.iter().map(view::comment).collect();
         for c in &comments {
-            text.push_str(&format!("\n--- {} {}\n{}\n", c["author"].as_str().unwrap_or(""), view::time(&c["created_at"]), c["body"].as_str().unwrap_or("")));
+            text.push_str(&format!("\n--- {} {}（コメントの番号: {}）\n{}\n", c["author"].as_str().unwrap_or(""), view::time(&c["created_at"]), c["id"], c["body"].as_str().unwrap_or("")));
         }
         out["comments"] = Value::Array(comments);
     }
@@ -601,6 +610,44 @@ async fn comment(args: Args) -> Result<Reply, Fail> {
     Ok(reply.note(format!("{} の #{} にコメントを追加しました", p.full(), number)))
 }
 
+/// 編集してよいコメントか（その番号のタスクかプルリクにある・自分が書いた・アプリが決まった形で読み取るコメントではない。#567）。
+/// GitHub は、書き込める人ならほかの人のコメントも編集でき、番号が違っていても受け付けるので、送る前に見る
+fn editable<'a>(comments: &'a [Value], me: &str, number: i64, id: i64) -> Result<&'a Value, String> {
+    let Some(c) = comments.iter().find(|c| c["id"].as_i64() == Some(id)) else {
+        return Err(format!("#{} に、番号 {} のコメントはありません", number, id));
+    };
+    let author = c["user"]["login"].as_str().unwrap_or("");
+    if me.is_empty() || !author.eq_ignore_ascii_case(me) {
+        return Err(format!("このコメントを書いたのは @{} です。編集できるのは、自分のコメントに限ります", author));
+    }
+    if marks::is_fixed_comment(c["body"].as_str().unwrap_or("")) {
+        return Err("🆘・解決・引き継ぎのコメントは、アプリが決まった形で読み取るので編集できません".into());
+    }
+    Ok(c)
+}
+
+/// コマンドの引数から、編集するコメントの番号・新しい文・今の文を決める（プルリクの会話でも使う）
+pub async fn comment_to_edit(p: &Project, args: &Args) -> Result<(i64, String, String), Fail> {
+    let (number, id) = (args.number(0)?, args.number(1)?);
+    let Some(body) = body_of(args)?.filter(|b| !b.trim().is_empty()) else {
+        return usage("--body か --body-file（コメントの本文）を指定してください");
+    };
+    let (h, s, o, r) = p.parts();
+    let comments = list(&crate::list_comments(h, s, o, r, number).await.map_err(explain)?)?;
+    let now = editable(&comments, &p.login().await.map_err(explain)?, number, id)?["body"].as_str().unwrap_or("").to_string();
+    Ok((id, body, now))
+}
+
+async fn edit_comment(args: Args) -> Result<Reply, Fail> {
+    let number = args.number(0)?;
+    let p = Project::open(&args)?;
+    let (id, body, now) = comment_to_edit(&p, &args).await?;
+    let (h, s, o, r) = p.parts();
+    let made = parse(&crate::update_comment(h, s, o, r, number, id, body, Some(now)).await.map_err(explain)?)?;
+    let reply = written(&p, &json!(number), &made["html_url"], json!({ "comment_id": id })).await?;
+    Ok(reply.note(format!("{} の #{} のコメントを編集しました", p.full(), number)))
+}
+
 /// 🆘 のコメントと、その解決（画面の src/lib/help.ts と同じ形。見えない印で、アプリが見分ける）
 fn help_body(to: &[String], message: &str, asking: bool) -> String {
     let names: String = to.iter().map(|t| format!(" @{}", t.trim_start_matches('@'))).collect();
@@ -739,6 +786,19 @@ mod tests {
         assert!(!in_view(&a, &view(json!({}), "other", Value::Null), None));
         assert!(!in_view(&a, &view(json!({}), "", json!("none")), None));
         assert!(in_view(&a, &json!({ "name": "全部" }), None));
+    }
+
+    #[test]
+    fn only_my_own_plain_comments_can_be_edited() {
+        let c = |id: i64, who: &str, body: &str| json!({ "id": id, "user": { "login": who }, "body": body });
+        let all = [c(5_000_000_001, "Me", "届きまs"), c(2, "other", "a"), c(3, "me", "🆘\n<!-- lm:help -->"), c(4, "me", "@other さんに引き継ぎます。")];
+        assert_eq!(editable(&all, "me", 12, 5_000_000_001).unwrap()["body"], "届きまs");
+        assert!(editable(&all, "me", 12, 2).unwrap_err().contains("@other"));
+        assert!(editable(&all, "me", 12, 3).unwrap_err().contains("決まった形"));
+        assert!(editable(&all, "me", 12, 4).unwrap_err().contains("決まった形"));
+        // ほかのタスクのコメントの番号
+        assert!(editable(&all, "me", 12, 9).unwrap_err().contains("ありません"));
+        assert!(editable(&all, "", 12, 2).is_err());
     }
 
     #[test]

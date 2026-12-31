@@ -3862,6 +3862,189 @@ html.phone .comment-more {
   line-height: 1;
 }
 
+html.phone .pr-bubble-head:has(.comment-more) {
+  position: relative;
+  padding-right: 48px;
+}
+
 html.phone .pr-bubble-head .comment-more {
-  float: right;
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  margin: -22px 0 0;
+}
+
+/* --- プルリク（#608）: 上に題と状態、中に会話・ファイルなど、下に操作 --- */
+
+html.phone .pulls-items {
+  flex: none;
+  padding: 0;
+  overflow: visible;
+}
+
+html.phone .pr-item {
+  margin-bottom: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--row-edge);
+  border-radius: var(--phone-radius);
+  background: var(--row-bg);
+}
+
+html.phone .pr-item-title {
+  font-size: 16px;
+}
+
+html.phone .pr-item-meta {
+  font-size: 14px;
+}
+
+html.phone .pp-top {
+  padding: 12px 14px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+html.phone .pp-top h2 {
+  margin: 0 0 6px;
+  color: var(--text-primary);
+  font-size: 19px;
+  line-height: 1.4;
+}
+
+html.phone .pp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+}
+
+html.phone .pp-meta .wait {
+  color: var(--soon);
+}
+
+html.phone .pp-links {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+html.phone .pp-links > span:first-child {
+  line-height: 32px;
+}
+
+html.phone .pp-links .pr-ref {
+  min-height: 32px;
+  padding: 2px 0;
+  font-size: 15px;
+  text-align: left;
+}
+
+html.phone .pp-body {
+  min-width: 0;
+}
+
+/* 下の操作は 5 つ並ぶので、「コメント」の字が切れないように詰める */
+html.phone .pp-say,
+html.phone .pp-say ~ .phone-btn:not(.phone-btn--icon) {
+  padding: 0 7px;
+}
+
+@media (max-width: 385px) {
+  html.phone .phone-row:has(> .pp-say) {
+    gap: 6px;
+  }
+
+  html.phone :is(.idm-say, .pp-up) {
+    display: none;
+  }
+}
+
+/* ファイルの欄: 指で押せる高さに */
+html.phone .pp-body :is(.pf-toolbar .seg > button, .pf-toolbar .btn-sm, .pf-item, .pr-files-card-item, .pf-fold) {
+  min-height: 40px;
+}
+
+html.phone .pp-body .pf-fold {
+  min-width: 40px;
+}
+
+html.phone .pp-body .pf-file-head {
+  top: var(--header-height);
+}
+
+/* 細い画面では、ファイルの名前に幅を使う（量の印は出さない） */
+html.phone .pp-body .pf-file-head .pf-bar {
+  display: none;
+}
+
+html.phone .pp-body .pf-file-head :is(.fp, .fp-name) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.phone .pp-body .pf-file-head .fp-name {
+  flex-shrink: 1;
+}
+
+/* 見出しに入らない幅では、ボタンを次の行へ */
+html.phone .pr-files-card-head {
+  flex-wrap: wrap;
+}
+
+html.phone .pr-files-card-head > b {
+  white-space: nowrap;
+}
+
+html.phone .pr-files-card-head > .grow {
+  display: none;
+}
+
+html.phone .pr-files-card-head .btn-sm {
+  margin-left: auto;
+  padding: 0 8px;
+}
+
+html.phone .pr-line-comment .link-button {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+/* マージの板の、いちばん上の状態 */
+html.phone .pp-state {
+  display: flex;
+  gap: 14px;
+  padding: 4px 20px 10px;
+  color: var(--text-primary);
+  font-size: 16px;
+}
+
+html.phone .pp-state > span:first-child {
+  flex: none;
+  width: 26px;
+  text-align: center;
+}
+
+html.phone .pp-state small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+html.phone .phone-bar .phone-seg small {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+html.phone .phone-bar .phone-seg small.ng {
+  color: var(--accent-red);
+}
+
+html.phone .phone-bar .phone-seg small.ok {
+  color: var(--accent-green-hover);
 }

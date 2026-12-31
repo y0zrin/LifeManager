@@ -1,116 +1,19 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { celebrateDone } from "../../lib/celebrate";
-import { notifyPullMerged } from "../../lib/eventNotice";
-import {
-  METHOD_LABELS,
-  ago,
-  deletePullBranch,
-  mergePull,
-  methodHelp,
-  restorePullBranch,
-  setPullDraft,
-  updatePull,
-  updatePullBranch,
-  type MergeMethod,
-  type PullDetail,
-  type PullRepoInfo,
-} from "../../lib/pulls";
-import type { CommitChecks } from "../../lib/actions";
+import { METHOD_LABELS, ago, methodHelp } from "../../lib/pulls";
 import { tr, trx, listSep } from "../../lib/i18n";
 import { nick } from "../../lib/nickname";
+import { usePullMerge, type PullMergeArgs } from "./usePullMerge";
 
-const METHOD_KEY = "pull-merge-method";
-
-interface MergeBoxProps {
-  owner: string;
-  repo: string;
-  pull: PullDetail;
-  info: PullRepoInfo | null;
-  currentUser: string;
-  /** マージすると閉じる Issue（入れる先が既定のブランチのときだけ） */
-  closes: number[];
-  /** 読み直す（詳細と一覧） */
-  onChanged: () => void;
-  /** マージした（Closes で閉じる Issue の番号。読み直して、状態のラベルを外す） */
-  onMerged?: (closes: number[]) => void;
+interface MergeBoxProps extends PullMergeArgs {
   /** 競合を、この PC の作業フォルダで直す（作業フォルダがあるときだけ） */
   onFixLocally?: () => void;
-  /** ブランチの先頭のコミットのチェック（読めないときは null） */
-  checks: CommitChecks | null;
   onOpenCheck: (url: string | null | undefined, fallback: string | null | undefined) => void;
 }
 
-function loadMethod(): MergeMethod {
-  try {
-    const v = localStorage.getItem(METHOD_KEY);
-    return v === "squash" || v === "rebase" ? v : "merge";
-  } catch {
-    return "merge";
-  }
-}
-
 /** マージの箱（会話のいちばん下）。マージできるか・レビューの判断・マージの仕方・閉じる。マージしたあとは、ブランチの片づけ */
-export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChanged, onMerged, onFixLocally, checks, onOpenCheck }: MergeBoxProps) {
-  const [method, setMethodState] = useState<MergeMethod>(loadMethod);
-  // 「マージしたら GitHub のブランチを消す」は、どのブランチでも、はじめは外しておく（消したいときだけ入れる。#296）
-  const [deleteBranch, setDeleteBranch] = useState(false);
-  const [confirming, setConfirming] = useState<"merge" | "close" | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-
-  useEffect(() => {
-    setConfirming(null);
-    setError(null);
-    setNote(null);
-    setDeleteBranch(false);
-  }, [pull.number]);
-
-  const allowed: MergeMethod[] = info
-    ? (["merge", "squash", "rebase"] as MergeMethod[]).filter((m) =>
-        m === "merge" ? info.allow_merge_commit : m === "squash" ? info.allow_squash_merge : info.allow_rebase_merge,
-      )
-    : ["merge", "squash", "rebase"];
-  const chosen = allowed.includes(method) ? method : allowed[0] ?? "merge";
-  const author = pull.user?.login ?? "";
-  const mine = author !== "" && author === currentUser;
-  const canPush = info?.can_push ?? false;
-  const canDeleteBranch = pull.same_repo && pull.head !== info?.default_branch;
-
-  function setMethod(m: MergeMethod) {
-    setMethodState(m);
-    try {
-      localStorage.setItem(METHOD_KEY, m);
-    } catch {
-      // 覚えられなくても、今は選べる
-    }
-  }
-
-  async function run(label: string, task: () => Promise<void>) {
-    setBusy(label);
-    setError(null);
-    setNote(null);
-    try {
-      await task();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(null);
-      setConfirming(null);
-    }
-  }
-
-  const merge = (button: HTMLElement) =>
-    run(tr("マージしています…"), async () => {
-      const autoDelete = info?.delete_branch_on_merge ?? false;
-      const result = await mergePull(owner, repo, pull.number, chosen, pull.head_sha, canDeleteBranch && deleteBranch && !autoDelete ? pull.head : null);
-      const also = closes.length > 0 ? tr("（{join} も閉じました）", { join: closes.map((n) => `#${n}`).join(tr("・")) }) : "";
-      celebrateDone(`#${pull.number}`, button, tr("#{number} をマージしました{also}", { number: pull.number, also }));
-      notifyPullMerged(owner, repo, pull, closes);
-      if (result.branch_error) setNote(tr("マージしました。{branch_error}", { branch_error: result.branch_error }));
-      onChanged();
-      onMerged?.(closes);
-    });
+export function MergeBox({ onFixLocally, onOpenCheck, ...args }: MergeBoxProps) {
+  const { pull, info, closes } = args;
+  const m = usePullMerge(args);
+  const { busy, error, note, canPush, mine, confirming, setConfirming, status, failedChecks, pendingChecks } = m;
 
   // --- マージしたあと・閉じたあと ---
 
@@ -131,7 +34,7 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
           <div className="mb-row">
             <span>{trx("ブランチ <0>{head}</0> は GitHub に残っています。もう使わなければ、消して片づけます。", { head: pull.head }, [<code />])}</span>
             {canPush && (
-              <button type="button" className="btn-sm" disabled={busy !== null} onClick={() => run(tr("消しています…"), async () => { await deletePullBranch(owner, repo, pull.head); onChanged(); })}>
+              <button type="button" className="btn-sm" disabled={busy !== null} onClick={m.removeBranch}>
                 {tr("ブランチを消す")}
               </button>
             )}
@@ -141,7 +44,7 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
           <div className="mb-row">
             <span className="muted">{trx("ブランチ <0>{head}</0> は GitHub から消してあります。", { head: pull.head }, [<code />])}</span>
             {canPush && (
-              <button type="button" className="btn-sm" disabled={busy !== null} onClick={() => run(tr("戻しています…"), async () => { await restorePullBranch(owner, repo, pull.head, pull.head_sha); onChanged(); })}>
+              <button type="button" className="btn-sm" disabled={busy !== null} onClick={m.restoreBranch}>
                 {tr("ブランチを戻す")}
               </button>
             )}
@@ -167,7 +70,7 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
         {(canPush || mine) && pull.head_exists !== false && (
           <div className="mb-row">
             <span className="grow" />
-            <button type="button" className="btn-sm" disabled={busy !== null} onClick={() => run(tr("開き直しています…"), async () => { await updatePull(owner, repo, pull.number, { pullState: "open" }); onChanged(); })}>
+            <button type="button" className="btn-sm" disabled={busy !== null} onClick={m.reopen}>
               {tr("開き直す")}
             </button>
           </div>
@@ -183,54 +86,6 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
   const { approved, changes_requested } = pull.verdicts;
   const waiting = pull.requested_reviewers.map((p) => p.login);
   const state = pull.mergeable_state;
-  const checking = pull.mergeable === null || state === "unknown";
-  const conflict = state === "dirty" || pull.mergeable === false;
-
-  let status: { icon: string; tone: string; title: string; text: ReactNode };
-  if (pull.draft) {
-    status = { icon: "📝", tone: "draft", title: tr("下書きです"), text: tr("下書きのあいだはマージできません。") };
-  } else if (checking) {
-    status = { icon: "⏳", tone: "wait", title: tr("マージできるか GitHub が調べています…"), text: tr("少し待つと表示されます。") };
-  } else if (conflict) {
-    status = {
-      icon: "⚠",
-      tone: "bad",
-      title: tr("競合（コンフリクト）があります"),
-      text: (
-        <>
-          {trx("<0>{base}</0> でも同じところが変わっています。この PC で <1>{base}</1> を <2>{head}</2> に取り込みます。競合を直してコミットとプッシュをすると、マージできるようになります（<3>git switch {head}</3> → <4>git pull</4> → <5>git merge origin/{base}</5> → 直す → コミット → プッシュ）。", { base: pull.base, head: pull.head }, [<code />, <code />, <code />, <code />, <code />, <code />])}
-        </>
-      ),
-    };
-  } else if (state === "behind") {
-    status = {
-      icon: "↻",
-      tone: "warn",
-      title: tr("{base} に新しいコミットがあります", { base: pull.base }),
-      text: <>{tr("先に取り込んで（ブランチを更新して）から、マージします。")}</>,
-    };
-  } else if (state === "blocked") {
-    status = {
-      icon: "🔒",
-      tone: "warn",
-      title: tr("まだマージできません"),
-      text: tr("ブランチの保護ルールで、承認や、チェックの成功が必要です。"),
-    };
-  } else if (state === "unstable") {
-    status = { icon: "⚠", tone: "warn", title: tr("失敗したチェックがあります"), text: tr("マージはできますが、先に確かめておきましょう。") };
-  } else {
-    status = { icon: "✔", tone: "ok", title: tr("マージできます"), text: tr("競合はありません。") };
-  }
-
-  const blocked = pull.draft || checking || conflict;
-  const FAILED = ["failure", "timed_out", "action_required", "startup_failure"];
-  const failedChecks = checks
-    ? [
-        ...checks.checks.filter((c) => c.status === "completed" && FAILED.includes(c.conclusion ?? "")).map((c) => ({ name: c.name, url: c.details_url, fallback: c.html_url })),
-        ...checks.statuses.filter((s) => s.state === "failure" || s.state === "error").map((s) => ({ name: s.context, url: s.target_url, fallback: s.target_url })),
-      ]
-    : [];
-  const pendingChecks = checks ? checks.checks.filter((c) => c.status !== "completed").length + checks.statuses.filter((s) => s.state === "pending").length : 0;
 
   return (
     <div className="mb" id="merge-box">
@@ -269,7 +124,7 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
         </div>
       )}
       {failedChecks.length === 0 && pendingChecks > 0 && <p className="mb-pending">{trx("● チェックが動いています（{pendingChecks}）", { pendingChecks })}</p>}
-      {conflict && onFixLocally && (
+      {status.conflict && onFixLocally && (
         <div className="mb-row">
           <span className="grow" />
           <button type="button" className="btn-sm" onClick={onFixLocally}>
@@ -284,7 +139,7 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
             type="button"
             className="btn-sm"
             disabled={busy !== null}
-            onClick={() => run(tr("更新しています…"), async () => { await updatePullBranch(owner, repo, pull.number, pull.head_sha); setNote(tr("ブランチを更新しています")); window.setTimeout(onChanged, 2500); })}
+            onClick={m.updateBranch}
           >
             {tr("ブランチを更新する")}
           </button>
@@ -293,7 +148,7 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
       {pull.draft && (canPush || mine) && (
         <div className="mb-row">
           <span className="grow" />
-          <button type="button" className="btn-sm primary" disabled={busy !== null} onClick={() => run(tr("切り替えています…"), async () => { await setPullDraft(pull.node_id, false); onChanged(); })}>
+          <button type="button" className="btn-sm primary" disabled={busy !== null} onClick={m.ready}>
             {tr("レビューをお願いする（下書きをやめる）")}
           </button>
         </div>
@@ -302,22 +157,22 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
       {canPush && !pull.draft && (
         <div className="mb-merge">
           <div className="mb-methods" role="radiogroup" aria-label={tr("マージの仕方")}>
-            {allowed.map((m) => {
-              const help = methodHelp(m, pull.head, pull.base);
+            {m.allowed.map((k) => {
+              const help = methodHelp(k, pull.head, pull.base);
               return (
-                <label key={m} className={`mb-method${chosen === m ? " on" : ""}`} title={tr("{text}。手元でするなら {command}", { text: help.text, command: help.command })}>
-                  <input type="radio" name="merge-method" checked={chosen === m} onChange={() => setMethod(m)} />
-                  {METHOD_LABELS[m]}
+                <label key={k} className={`mb-method${m.method === k ? " on" : ""}`} title={tr("{text}。手元でするなら {command}", { text: help.text, command: help.command })}>
+                  <input type="radio" name="merge-method" checked={m.method === k} onChange={() => m.setMethod(k)} />
+                  {METHOD_LABELS[k]}
                 </label>
               );
             })}
           </div>
-          {canDeleteBranch &&
-            (info?.delete_branch_on_merge ? (
+          {m.canDeleteBranch &&
+            (m.autoDelete ? (
               <p className="muted">{trx("マージするとブランチ <0>{head}</0> は GitHub の設定で自動で消えます。", { head: pull.head }, [<code />])}</p>
             ) : (
               <label className="mb-check">
-                <input type="checkbox" checked={deleteBranch} onChange={(e) => setDeleteBranch(e.target.checked)} />
+                <input type="checkbox" checked={m.deleteBranch} onChange={(e) => m.setDeleteBranch(e.target.checked)} />
                 {trx("マージしたら GitHub のブランチ <0>{head}</0> を消す（あとで戻せます）", { head: pull.head }, [<code />])}
               </label>
             ))}
@@ -326,12 +181,12 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
             {confirming === "merge" ? (
               <>
                 <span className="mb-confirm">
-                  {trx("<0>{head}</0> を <1>{base}</1> に入れます（{METHOD_LABELS}）。よいですか？", { head: pull.head, base: pull.base, METHOD_LABELS: METHOD_LABELS[chosen] }, [<code />, <code />])}
+                  {trx("<0>{head}</0> を <1>{base}</1> に入れます（{METHOD_LABELS}）。よいですか？", { head: pull.head, base: pull.base, METHOD_LABELS: METHOD_LABELS[m.method] }, [<code />, <code />])}
                 </span>
                 <button type="button" className="btn-sm" disabled={busy !== null} onClick={() => setConfirming(null)}>
                   {tr("やめる")}
                 </button>
-                <button type="button" className="btn-sm merge" disabled={busy !== null} onClick={(e) => merge(e.currentTarget)}>
+                <button type="button" className="btn-sm merge" disabled={busy !== null} onClick={(e) => void m.merge(e.currentTarget)}>
                   {busy ?? tr("マージする")}
                 </button>
               </>
@@ -341,8 +196,8 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
                 <button
                   type="button"
                   className="btn-sm merge"
-                  disabled={blocked || busy !== null}
-                  title={blocked ? tr("今はマージできません（上の説明を見てください）") : undefined}
+                  disabled={m.blocked || busy !== null}
+                  title={m.blocked ? tr("今はマージできません（上の説明を見てください）") : undefined}
                   onClick={() => setConfirming("merge")}
                 >
                   {tr("マージする…")}
@@ -362,7 +217,7 @@ export function MergeBox({ owner, repo, pull, info, currentUser, closes, onChang
               <button type="button" className="btn-sm" onClick={() => setConfirming(null)}>
                 {tr("やめる")}
               </button>
-              <button type="button" className="btn-sm danger" disabled={busy !== null} onClick={() => run(tr("閉じています…"), async () => { await updatePull(owner, repo, pull.number, { pullState: "closed" }); onChanged(); })}>
+              <button type="button" className="btn-sm danger" disabled={busy !== null} onClick={m.close}>
                 {tr("閉じる")}
               </button>
             </>

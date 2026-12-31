@@ -24,6 +24,9 @@ import {
 import type { StartWith } from "../../lib/notices";
 import { notifyLineComment, notifyReviewAsked } from "../../lib/eventNotice";
 import { CommitDetail } from "../git/CommitDetail";
+import { usePhone } from "../../hooks/usePhone";
+import { PhoneBar, PhoneBtn, PhoneRow } from "../phone/PhoneBar";
+import { PhonePull } from "../phone/PhonePull";
 import { MergeBox } from "./MergeBox";
 import { PullConversation } from "./PullConversation";
 import { PullFiles, type LineCommentDraft } from "./PullFiles";
@@ -81,6 +84,7 @@ export function PullDetail(props: PullDetailProps) {
   const [reviewerError, setReviewerError] = useState<string | null>(null);
   const [checks, setChecks] = useState<CommitChecks | null>(null);
   const [checksError, setChecksError] = useState<string | null>(null);
+  const phone = usePhone();
   const polls = useRef(0);
   const current = useRef(number);
   current.current = number;
@@ -190,30 +194,47 @@ export function PullDetail(props: PullDetailProps) {
     await loadDetail();
   }
 
-  async function saveEdit() {
-    if (!editing) return;
+  async function saveEdit(): Promise<boolean> {
+    if (!editing) return false;
     setEditError(null);
     try {
       await updatePull(owner, repo, number, { title: editing.title, body: editing.body });
       setEditing(null);
       reload();
+      return true;
     } catch (e) {
       setEditError(String(e));
+      return false;
     }
   }
 
-  async function changeReviewers(add: string[], remove: string[]) {
+  async function changeReviewers(add: string[], remove: string[]): Promise<boolean> {
     setReviewerError(null);
     try {
       await setPullReviewers(owner, repo, number, add, remove);
       if (detail && add.length) notifyReviewAsked(owner, repo, detail, add);
       setPicking(false);
       reload();
+      return true;
     } catch (e) {
       setReviewerError(String(e));
+      return false;
     }
   }
 
+  if (phone && !detail) {
+    return (
+      <div className="content phone-page">
+        <div className="ph-panel"><p className="ph-empty" role={error ? "alert" : undefined}>{error ?? trx("#{number} を読み込んでいます…", { number })}</p></div>
+        <PhoneBar>
+          <PhoneRow memo>
+            <PhoneBtn size="icon" aria-label={tr("戻る")} onClick={onBack}><span className="bottom-nav-back">‹</span></PhoneBtn>
+            {error && <PhoneBtn size="wide" onClick={loadDetail}>{tr("もう一度読み込む")}</PhoneBtn>}
+          </PhoneRow>
+        </PhoneBar>
+      </div>
+    );
+  }
   if (error && !detail) {
     return (
       <div className="pr-detail">
@@ -273,6 +294,185 @@ export function PullDetail(props: PullDetailProps) {
       ))}
     </>
   );
+
+  // 選んだタブの中身。onReply を渡すと（スマホ）、会話の下の書く欄とマージの箱は出さない
+  const tabBody = (onReply?: (login: string) => void) => (
+      <>
+        {tab === "conversation" && (
+          <PullConversation
+            owner={owner}
+            repo={repo}
+            pull={detail}
+            currentUser={currentUser}
+            files={files}
+            issueTitle={issueTitle}
+            onOpenIssue={onOpenIssue}
+            onOpenFiles={openFiles}
+            onOpenCommit={(hash, subject, author, date) => setCommit({ hash, subject, author, date })}
+            onChanged={reload}
+            replyTo={replyTo}
+            onReplied={clearReply}
+            onReply={onReply}
+            footer={onReply ? undefined : (
+              <MergeBox
+                owner={owner}
+                repo={repo}
+                pull={detail}
+                info={info}
+                currentUser={currentUser}
+                closes={toDefault ? closes : []}
+                onChanged={reload}
+                onMerged={onMerged}
+                onFixLocally={onFixLocally && detail.same_repo ? () => onFixLocally(detail) : undefined}
+                checks={checks}
+                onOpenCheck={openCheck}
+              />
+            )}
+          />
+        )}
+        {tab === "files" && (
+          <PullFiles
+            files={files}
+            error={filesError}
+            comments={lineComments}
+            onComment={detail.state === "open" ? postLineComment : undefined}
+            viewedKey={`pull-viewed:${owner}/${repo}#${number}`}
+            focus={focus}
+          />
+        )}
+        {tab === "checks" &&
+          (checksError ? (
+            <p className="git-dialog-error">{checksError}</p>
+          ) : !checks ? (
+            <p className="muted">{tr("チェックを読み込んでいます…")}</p>
+          ) : checks.checks.length + checks.statuses.length === 0 ? (
+            <div className="pulls-empty">
+              <p>{tr("このコミットにはチェックがありません。")}</p>
+            </div>
+          ) : (
+            <>
+              <div className="pr-checks">
+                {checks.checks.map((c) => {
+                  const r = resultOf(c);
+                  return (
+                    <div key={c.id} className={`pr-check t-${r.tone}`}>
+                      <span className={`ac-icon t-${r.tone}`} title={r.label}>
+                        {r.icon}
+                      </span>
+                      <span className="pr-check-name">
+                        <b>{c.name}</b> <span className="muted">{c.app ?? ""}</span>
+                        {c.title && <span className="pr-check-title">{c.title}</span>}
+                      </span>
+                      <span className="muted">{duration(c.started_at, c.completed_at)}</span>
+                      <button type="button" className="btn-sm" onClick={() => openCheck(c.details_url, c.html_url)}>
+                        {runOfCheck(c.details_url) ? tr("ログを見る →") : tr("開く ↗")}
+                      </button>
+                    </div>
+                  );
+                })}
+                {checks.statuses.map((s) => {
+                  const r = resultOf(STATUS_RESULT[s.state] ?? { status: "completed", conclusion: null });
+                  return (
+                    <div key={s.context} className={`pr-check t-${r.tone}`}>
+                      <span className={`ac-icon t-${r.tone}`} title={r.label}>
+                        {r.icon}
+                      </span>
+                      <span className="pr-check-name">
+                        <b>{s.context}</b>
+                        {s.description && <span className="pr-check-title">{s.description}</span>}
+                      </span>
+                      {s.target_url && (
+                        <button type="button" className="btn-sm" onClick={() => openUrl(s.target_url!).catch(() => {})}>
+                          {tr("開く ↗")}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ))}
+        {tab === "commits" &&
+          (commitsError ? (
+            <p className="git-dialog-error">{commitsError}</p>
+          ) : !commits ? (
+            <p className="muted">{tr("コミットを読み込んでいます…")}</p>
+          ) : (
+            <>
+              <ol className="pr-commit-list">
+                {commits.map((c) => (
+                  <li key={c.sha}>
+                    <button
+                      type="button"
+                      className="pr-commit"
+                      onClick={() => setCommit({ hash: c.sha, subject: firstLine(c.message), author: c.author?.login ?? c.author_name, date: c.date })}
+                    >
+                      <code>{c.sha.slice(0, 7)}</code>
+                      <span className="pr-commit-subject">{firstLine(c.message)}</span>
+                      <span className="muted">
+                        {c.author?.login ?? c.author_name}{trx("・{ago}", { ago: ago(c.date) })}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ))}
+      </>
+  );
+  const commitPane = commit &&
+        createPortal(
+          <CommitDetail
+            source={{ owner, repo }}
+            commit={{ hash: commit.hash, parents: [], author: commit.author, date: commit.date, subject: commit.subject }}
+            onClose={() => setCommit(null)}
+          />,
+          document.querySelector("main.app") ?? document.body,
+        );
+
+  if (phone) {
+    const markOf = failedChecks > 0 ? <small className="ng">✖{failedChecks}</small> : checksPending ? <small className="t-wait">●</small> : checks && checks.checks.length + checks.statuses.length > 0 ? <small className="ok">✔</small> : null;
+    return (
+      <>
+        <PhonePull
+          owner={owner}
+          repo={repo}
+          pull={detail}
+          info={info}
+          currentUser={currentUser}
+          closes={toDefault ? closes : []}
+          onChanged={reload}
+          onMerged={onMerged}
+          checks={checks}
+          tabs={[
+            { key: "conversation", label: tr("会話") },
+            { key: "files", label: tr("ファイル"), mark: <small>{files?.length ?? detail.changed_files}</small> },
+            { key: "commits", label: tr("コミット"), mark: <small>{commits?.length ?? detail.commits}</small> },
+            { key: "checks", label: tr("チェック"), mark: markOf },
+          ]}
+          tab={tab}
+          onTab={setTab}
+          onBack={onBack}
+          files={{ count: files?.length ?? detail.changed_files, added, deleted }}
+          failedChecks={failedChecks}
+          links={closes.length > 0 ? closeLinks : null}
+          waiting={waiting}
+          candidates={candidates.map((c) => c.login)}
+          reviewed={reviewed}
+          onReviewers={changeReviewers}
+          reviewerError={reviewerError}
+          onOpenCheck={openCheck}
+          editing={editing}
+          onEdit={setEditing}
+          onSaveEdit={saveEdit}
+          editError={editError}
+        >
+          {tabBody}
+        </PhonePull>
+        {commitPane}
+      </>
+    );
+  }
 
   return (
     <div className="pr-detail">
@@ -398,136 +598,10 @@ export function PullDetail(props: PullDetailProps) {
       </div>
 
       <div className="pr-tab-body">
-        {tab === "conversation" && (
-          <PullConversation
-            owner={owner}
-            repo={repo}
-            pull={detail}
-            currentUser={currentUser}
-            files={files}
-            issueTitle={issueTitle}
-            onOpenIssue={onOpenIssue}
-            onOpenFiles={openFiles}
-            onOpenCommit={(hash, subject, author, date) => setCommit({ hash, subject, author, date })}
-            onChanged={reload}
-            replyTo={replyTo}
-            onReplied={clearReply}
-            footer={
-              <MergeBox
-                owner={owner}
-                repo={repo}
-                pull={detail}
-                info={info}
-                currentUser={currentUser}
-                closes={toDefault ? closes : []}
-                onChanged={reload}
-                onMerged={onMerged}
-                onFixLocally={onFixLocally && detail.same_repo ? () => onFixLocally(detail) : undefined}
-                checks={checks}
-                onOpenCheck={openCheck}
-              />
-            }
-          />
-        )}
-        {tab === "files" && (
-          <PullFiles
-            files={files}
-            error={filesError}
-            comments={lineComments}
-            onComment={detail.state === "open" ? postLineComment : undefined}
-            viewedKey={`pull-viewed:${owner}/${repo}#${number}`}
-            focus={focus}
-          />
-        )}
-        {tab === "checks" &&
-          (checksError ? (
-            <p className="git-dialog-error">{checksError}</p>
-          ) : !checks ? (
-            <p className="muted">{tr("チェックを読み込んでいます…")}</p>
-          ) : checks.checks.length + checks.statuses.length === 0 ? (
-            <div className="pulls-empty">
-              <p>{tr("このコミットにはチェックがありません。")}</p>
-            </div>
-          ) : (
-            <>
-              <div className="pr-checks">
-                {checks.checks.map((c) => {
-                  const r = resultOf(c);
-                  return (
-                    <div key={c.id} className={`pr-check t-${r.tone}`}>
-                      <span className={`ac-icon t-${r.tone}`} title={r.label}>
-                        {r.icon}
-                      </span>
-                      <span className="pr-check-name">
-                        <b>{c.name}</b> <span className="muted">{c.app ?? ""}</span>
-                        {c.title && <span className="pr-check-title">{c.title}</span>}
-                      </span>
-                      <span className="muted">{duration(c.started_at, c.completed_at)}</span>
-                      <button type="button" className="btn-sm" onClick={() => openCheck(c.details_url, c.html_url)}>
-                        {runOfCheck(c.details_url) ? tr("ログを見る →") : tr("開く ↗")}
-                      </button>
-                    </div>
-                  );
-                })}
-                {checks.statuses.map((s) => {
-                  const r = resultOf(STATUS_RESULT[s.state] ?? { status: "completed", conclusion: null });
-                  return (
-                    <div key={s.context} className={`pr-check t-${r.tone}`}>
-                      <span className={`ac-icon t-${r.tone}`} title={r.label}>
-                        {r.icon}
-                      </span>
-                      <span className="pr-check-name">
-                        <b>{s.context}</b>
-                        {s.description && <span className="pr-check-title">{s.description}</span>}
-                      </span>
-                      {s.target_url && (
-                        <button type="button" className="btn-sm" onClick={() => openUrl(s.target_url!).catch(() => {})}>
-                          {tr("開く ↗")}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          ))}
-        {tab === "commits" &&
-          (commitsError ? (
-            <p className="git-dialog-error">{commitsError}</p>
-          ) : !commits ? (
-            <p className="muted">{tr("コミットを読み込んでいます…")}</p>
-          ) : (
-            <>
-              <ol className="pr-commit-list">
-                {commits.map((c) => (
-                  <li key={c.sha}>
-                    <button
-                      type="button"
-                      className="pr-commit"
-                      onClick={() => setCommit({ hash: c.sha, subject: firstLine(c.message), author: c.author?.login ?? c.author_name, date: c.date })}
-                    >
-                      <code>{c.sha.slice(0, 7)}</code>
-                      <span className="pr-commit-subject">{firstLine(c.message)}</span>
-                      <span className="muted">
-                        {c.author?.login ?? c.author_name}{trx("・{ago}", { ago: ago(c.date) })}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </>
-          ))}
+        {tabBody()}
       </div>
 
-      {commit &&
-        createPortal(
-          <CommitDetail
-            source={{ owner, repo }}
-            commit={{ hash: commit.hash, parents: [], author: commit.author, date: commit.date, subject: commit.subject }}
-            onClose={() => setCommit(null)}
-          />,
-          document.querySelector("main.app") ?? document.body,
-        )}
+      {commitPane}
     </div>
   );
 }

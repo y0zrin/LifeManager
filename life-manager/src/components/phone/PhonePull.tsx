@@ -2,7 +2,6 @@
 // レビュー・マージ・ほかの操作は、下から出る板で選ぶ。送る処理は PC と同じ（usePullSay・usePullMerge）
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useBackLayer } from "../../lib/back";
 import { listSep, tr, trx } from "../../lib/i18n";
 import { withMention } from "../../lib/mention";
 import { nick } from "../../lib/nickname";
@@ -68,7 +67,6 @@ export function PhonePull<K extends string>({
     run();
   };
 
-  useBackLayer(true, onBack);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [tab]);

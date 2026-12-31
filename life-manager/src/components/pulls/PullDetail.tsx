@@ -25,6 +25,7 @@ import type { StartWith } from "../../lib/notices";
 import { notifyLineComment, notifyReviewAsked } from "../../lib/eventNotice";
 import { CommitDetail } from "../git/CommitDetail";
 import { usePhone } from "../../hooks/usePhone";
+import { useBackLayer } from "../../lib/back";
 import { PhoneBar, PhoneBtn, PhoneRow } from "../phone/PhoneBar";
 import { PhonePull } from "../phone/PhonePull";
 import { MergeBox } from "./MergeBox";
@@ -85,6 +86,8 @@ export function PullDetail(props: PullDetailProps) {
   const [checks, setChecks] = useState<CommitChecks | null>(null);
   const [checksError, setChecksError] = useState<string | null>(null);
   const phone = usePhone();
+  // 読み込み中とエラーのときも、スマホの戻るボタンで一覧に戻す
+  useBackLayer(phone, onBack);
   const polls = useRef(0);
   const current = useRef(number);
   current.current = number;

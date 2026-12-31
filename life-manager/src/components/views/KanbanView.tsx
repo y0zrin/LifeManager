@@ -120,6 +120,8 @@ const DESKS: Record<Theme, { name: string; count: string; drop: string; empty: s
   spring: { name: tr("🌸 春の机"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🍡🍵" },
   // 縁側の上の小物（蚊取り線香・ラムネ・うちわ）は App.css の絵
   summer: { name: tr("🎇 縁側"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "" },
+  // 縁台の上の団子とお茶は App.css の絵
+  autumn: { name: tr("🍁 縁台"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "" },
   winter: { name: tr("❄️ こたつ"), count: tr("自分の担当"), drop: tr("こたつに入れると自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🍊🍊" },
   kingyo: { name: tr("🎐 縁側"), count: tr("自分の担当"), drop: tr("ここに置くと自分の担当になります"), empty: tr("担当の付箋はありません"), deco: "🍉🍧" },
   // 文机の上の小物（手紙・一輪挿し・湯のみ）は App.css の絵

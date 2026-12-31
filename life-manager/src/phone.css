@@ -1867,7 +1867,8 @@ html.phone .bd-wall {
   padding: 14px 10px 56px;
 }
 
-html.phone .bd-wall.look-summer {
+html.phone .bd-wall.look-summer,
+html.phone .bd-wall.look-autumn {
   padding-top: 20px;
 }
 
@@ -1878,6 +1879,7 @@ html.phone .bd-board {
 }
 
 html.phone .bd-wall.look-summer > .bd-board,
+html.phone .bd-wall.look-autumn > .bd-board,
 html.phone .bd-wall.look-kingyo > .bd-board {
   margin-bottom: 28px;
 }

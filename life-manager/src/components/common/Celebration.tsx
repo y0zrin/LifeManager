@@ -3,6 +3,7 @@ import { CELEBRATE_CANCEL_EVENT, CELEBRATE_EVENT, type CelebrateDetail } from ".
 import { Buncho } from "./Buncho";
 import { SenkoStamp } from "./SenkoStamp";
 import { clamp } from "../../lib/hanabi";
+import { LEAF_KINDS } from "../../lib/momiji";
 import { SENKO, SENKO_LIFE } from "../../lib/senko";
 import { tr } from "../../lib/i18n";
 
@@ -65,6 +66,36 @@ function KingyoStamp() {
   );
 }
 
+/** オータムのテーマ: 朱のもみじに「済」。足もとから、もみじが舞い上がる */
+function MomijiStamp() {
+  const [leaves] = useState(() =>
+    Array.from({ length: 18 }, (_, i) => ({
+      kind: (i % LEAF_KINDS) + 1,
+      dx: rand(-130, 130),
+      dy: rand(-250, -90),
+      r: rand(-320, 320),
+      size: rand(16, 32),
+      delay: rand(0, 240),
+      dur: rand(1050, 1450),
+    })),
+  );
+  const word = tr("済");
+  return (
+    <>
+      {leaves.map((l, i) => (
+        <span key={i} className="cel-ha" aria-hidden="true"
+          style={{
+            "--leaf": `var(--au-leaf${l.kind})`, "--dx": `${l.dx}px`, "--dy": `${l.dy}px`, "--r": `${l.r}deg`,
+            width: l.size, height: l.size, animationDelay: `${l.delay}ms`, animationDuration: `${l.dur}ms`,
+          } as CSSProperties} />
+      ))}
+      <div className="cel-stamp cel-momiji">
+        <span className={word.length > 1 ? "long" : undefined}>{word}</span>
+      </div>
+    </>
+  );
+}
+
 /** 文鳥のテーマ: 文鳥が手紙をくわえて跳んできて、短冊に「おつかれさま」（下に「済」の印） */
 function BunchoStamp() {
   return (
@@ -124,7 +155,7 @@ function makeSparks(count: number, spread: number): Spark[] {
 
 /**
  * お祝いの重ね（画面のいちばん上。クリックは下に通る）。「完了」でキラキラが散ってスタンプが押され、下のまんなかに完了の知らせが出る。
- * スタンプ（はんこ・先生のはんこ・英語のバッジ・絵文字）とことばは、毎回かわる。サマーのテーマだけは、線香花火が 1 本灯って消える
+ * スタンプ（はんこ・先生のはんこ・英語のバッジ・絵文字）とことばは、毎回かわる。サマーのテーマでは、線香花火が 1 本灯って消える。オータムのテーマでは、キラキラの代わりにもみじが舞い上がる
  */
 export function Celebration({ motion }: CelebrationProps) {
   const [bursts, setBursts] = useState<Burst[]>([]);
@@ -150,7 +181,7 @@ export function Celebration({ motion }: CelebrationProps) {
       const theme = document.documentElement.dataset.theme;
       const said = detail.text ?? tr("{label} を完了しました", { label: detail.label });
       // サマーは、ことばを線香花火の下に出すので、知らせには付けない
-      setToasts((prev) => [...prev.slice(-2), { id: toastId, text: theme === "summer" ? `🎇 ${said}` : `✨ ${said}　${pick(PHRASES)}`, undo: detail.undo, key: detail.key }]);
+      setToasts((prev) => [...prev.slice(-2), { id: toastId, text: theme === "summer" ? `🎇 ${said}` : `${theme === "autumn" ? "🍁" : "✨"} ${said}　${pick(PHRASES)}`, undo: detail.undo, key: detail.key }]);
       window.setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== toastId)), detail.undo ? UNDO_MS : 2800);
       if (!effects) return;
       // 押したところ（なければ知らせのすこし上）から、キラキラとスタンプ
@@ -171,9 +202,10 @@ export function Celebration({ motion }: CelebrationProps) {
       if (n === lastStamp.current) n = (n + 1) % STAMPS.length;
       lastStamp.current = n;
       const id = ++seq.current;
-      // 金魚のテーマでは、いつも金魚すくい。文鳥のテーマでは、いつも文鳥が手紙を運んでくる
-      const stamp = theme === "kingyo" ? <KingyoStamp /> : theme === "buncho" ? <BunchoStamp /> : STAMPS[n]();
-      setBursts((prev) => [...prev, { id, x, y, sparks: makeSparks(18, 92), stamp, key: detail.key }]);
+      // オータムのテーマでは、いつももみじ。金魚のテーマでは、いつも金魚すくい。文鳥のテーマでは、いつも文鳥が手紙を運んでくる
+      const autumn = theme === "autumn";
+      const stamp = autumn ? <MomijiStamp /> : theme === "kingyo" ? <KingyoStamp /> : theme === "buncho" ? <BunchoStamp /> : STAMPS[n]();
+      setBursts((prev) => [...prev, { id, x, y, sparks: autumn ? [] : makeSparks(18, 92), stamp, key: detail.key }]);
       window.setTimeout(() => setBursts((prev) => prev.filter((b) => b.id !== id)), 1800);
     }
     // 書き込みが失敗して、お祝いを消すとき（7-34）

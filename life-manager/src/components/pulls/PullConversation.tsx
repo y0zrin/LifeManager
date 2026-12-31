@@ -8,16 +8,13 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { StartWith } from "../../lib/notices";
 import {
   ago,
-  commentPull,
   editPullComment,
   firstLine,
-  reviewPull,
   type PullDetail,
   type PullEvent,
   type PullFile,
-  type ReviewEvent,
 } from "../../lib/pulls";
-import { notifyPullComment, notifyReviewed } from "../../lib/eventNotice";
+import { talkers, usePullSay } from "./usePullSay";
 import { countOf } from "../../lib/count";
 import { tr, trx, labelText } from "../../lib/i18n";
 import { PersonName } from "../common/PersonName";
@@ -40,6 +37,8 @@ interface PullConversationProps {
   /** 通知の「返事を書く」から開いた時: 書く欄に移る（移ったら onReplied） */
   replyTo?: StartWith | null;
   onReplied?: () => void;
+  /** 返事を、下から出る板で書く（スマホ）。渡すと、会話の下の書く欄は出さない */
+  onReply?: (login: string) => void;
 }
 
 /** 本文の #45 を押せるようにする（知っている Issue だけ） */
@@ -101,21 +100,19 @@ function group(events: PullEvent[]): Item[] {
 
 /** 会話（本文・変更の要約・コメント・レビュー・出来事）と、書く欄 */
 export function PullConversation(props: PullConversationProps) {
-  const { owner, repo, pull, currentUser, files, issueTitle, onOpenIssue, onOpenFiles, onOpenCommit, onChanged, footer, replyTo, onReplied } = props;
-  const [body, setBody] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { owner, repo, pull, currentUser, files, issueTitle, onOpenIssue, onOpenFiles, onOpenCommit, onChanged, footer, replyTo, onReplied, onReply } = props;
+  const { body, setBody, busy, error, send } = usePullSay({ owner, repo, pull, onChanged });
   const author = pull.user?.login ?? "";
   const mine = author !== "" && author === currentUser;
   const open = pull.state === "open";
-  // @ の候補で先に並べる人: 会話の新しい順と、作った人
-  const talking = [...[...pull.conversation].reverse().map((e) => e.actor?.login ?? ""), author].filter(Boolean);
+  const talking = talkers(pull);
   const rich = (text: string) => <RichText text={text} issueTitle={issueTitle} onOpenIssue={onOpenIssue} />;
 
   // 返事: 書く欄に相手の @ を入れて移る（自分のコメントなら @ は入れない）
   const phone = usePhone();
   const composerRef = useRef<HTMLTextAreaElement>(null);
   function reply(login: string) {
+    if (onReply) return onReply(login);
     if (login.toLowerCase() !== currentUser.toLowerCase()) setBody((cur) => withMention(cur, login));
     requestAnimationFrame(() => {
       const ta = composerRef.current;
@@ -146,26 +143,6 @@ export function PullConversation(props: PullConversationProps) {
     setEdited((cur) => ({ ...cur, [id]: { from, to: text } }));
     onChanged();
   }, pull.number);
-
-  async function send(kind: "comment" | ReviewEvent) {
-    setBusy(kind);
-    setError(null);
-    try {
-      if (kind === "comment") {
-        await commentPull(owner, repo, pull.number, body);
-        notifyPullComment(owner, repo, pull, body);
-      } else {
-        await reviewPull(owner, repo, pull.number, kind, body);
-        notifyReviewed(owner, repo, pull, kind, body);
-      }
-      setBody("");
-      onChanged();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(null);
-    }
-  }
 
   const line = (icon: string, text: ReactNode, at: string | null, tone = "") => (
     <div className={`pr-event ${tone}`}>
@@ -351,7 +328,7 @@ export function PullConversation(props: PullConversationProps) {
 
       {group(pull.conversation).map(render)}
 
-      <div className="pr-composer">
+      {!onReply && <div className="pr-composer">
         <MentionTextarea
           ref={composerRef}
           rows={3}
@@ -384,7 +361,7 @@ export function PullConversation(props: PullConversationProps) {
             {busy === "comment" ? tr("送っています…") : tr("💬 コメントする")}
           </button>
         </div>
-      </div>
+      </div>}
 
       {footer}
     </div>

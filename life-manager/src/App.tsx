@@ -1400,7 +1400,7 @@ function App() {
 
         {/* ヘッダー（スマホ） */}
         {phone ? (
-          <PhoneHead title={currentLabel || MENU_ITEM.label} owner={gh.owner} name={projectLabel} />
+          <PhoneHead title={view === "pulls" && pullSelected !== null ? `#${pullSelected}` : currentLabel || MENU_ITEM.label} owner={gh.owner} name={projectLabel} />
         ) : (
           <header className="header mobile-header">
             <h1 className="header-title" style={{ margin: 0, fontSize: "var(--font-xl)" }}>Life Manager</h1>

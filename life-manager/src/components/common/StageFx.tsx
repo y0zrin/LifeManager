@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { useRootLook } from "../../hooks/useRootLook";
+import { AutumnSky } from "./AutumnSky";
 import { SummerSky } from "./SummerSky";
 
 /**
@@ -21,7 +22,7 @@ const GLINTS: { x: number; y: number; t: number; d: number; s: number }[] = [
 
 /**
  * 舞台: 画面の後ろに固定した層（テーマの光と、動く粒 3 枚。チョークの粉・金の粒・星・日ざし・花びら・雪 など）。
- * ナイトでは、十字に光る星と流れ星も出す。サマーでは、粒の代わりに花火の上がる夜空（SummerSky）を出す。見た目と動きは App.css の .stage-fx（テーマごと）。止めるのは html.stage-still（設定 → 表示 の「背景の動き」）
+ * ナイトでは、十字に光る星と流れ星も出す。サマーでは、粒の代わりに花火の上がる夜空（SummerSky）、オータムでは、もみじの舞う夕方の空（AutumnSky）を出す。見た目と動きは App.css の .stage-fx（テーマごと）。止めるのは html.stage-still（設定 → 表示 の「背景の動き」）
  */
 export function StageFx() {
   const { theme, still } = useRootLook();
@@ -29,6 +30,13 @@ export function StageFx() {
     return (
       <div className="stage-fx" aria-hidden="true">
         <SummerSky still={still} />
+      </div>
+    );
+  }
+  if (theme === "autumn") {
+    return (
+      <div className="stage-fx" aria-hidden="true">
+        <AutumnSky still={still} />
       </div>
     );
   }

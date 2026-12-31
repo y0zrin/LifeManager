@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { isMobile } from "../../lib/platform";
+import { LEAF_PATH } from "../../lib/momiji";
 
 /** ためてから「ドン」までの秒（閃光・衝撃の輪・火花・音をそろえる） */
 export const IMPACT = 0.38;
@@ -26,9 +27,9 @@ type Particle = {
 
 /**
  * 画面いっぱいの粒（canvas）。外から中心へ光が集まり（ためる）、ドンで火花が飛び散り、少しあとで左右の下から紙吹雪を打ち上げる。
- * 5 秒ほどで止まる（くり返さない）
+ * 5 秒ほどで止まる（くり返さない）。leaves では、紙吹雪をもみじの形にする
  */
-function runParticles(canvas: HTMLCanvasElement): () => void {
+function runParticles(canvas: HTMLCanvasElement, leaves: boolean): () => void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return () => {};
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -39,6 +40,7 @@ function runParticles(canvas: HTMLCanvasElement): () => void {
   fit();
   window.addEventListener("resize", fit);
 
+  const leaf = leaves ? new Path2D(LEAF_PATH) : null;
   const css = getComputedStyle(document.documentElement);
   const pick = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
   const colors = Array.from({ length: 8 }, (_, i) => pick(`--spark-${i + 1}`, "#ffd66b"));
@@ -163,7 +165,14 @@ function runParticles(canvas: HTMLCanvasElement): () => void {
         ctx.rotate(p.rot);
         // 回ると細く見える（裏返る）
         ctx.scale(1, Math.abs(Math.cos(p.age * 6 + p.seed)) * 0.8 + 0.2);
-        ctx.fillRect(-p.size / 2, -p.size * 0.35, p.size, p.size * 0.7);
+        if (leaf) {
+          const k2 = (p.size * 2.6) / 100;
+          ctx.scale(k2, k2);
+          ctx.translate(-50, -56);
+          ctx.fill(leaf);
+        } else {
+          ctx.fillRect(-p.size / 2, -p.size * 0.35, p.size, p.size * 0.7);
+        }
         ctx.restore();
       }
     }
@@ -183,13 +192,13 @@ function runParticles(canvas: HTMLCanvasElement): () => void {
  * マイルストーンの達成の「ドン」（#231）: 光が集まる → 白い閃光・衝撃の輪・斜めの光の帯 → 火花と、左右から打ち上がる紙吹雪。
  * スマホでもふるわせない（ユーザー決定 2026-10-06）
  */
-export function CelebrationFx() {
+export function CelebrationFx({ leaves = false }: { leaves?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    return runParticles(canvas);
-  }, []);
+    return runParticles(canvas, leaves);
+  }, [leaves]);
   return (
     <>
       <div className="ms-cel-swipe l" aria-hidden="true" />

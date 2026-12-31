@@ -6,6 +6,8 @@ import { usePortalHost } from "../../hooks/usePortalHost";
 import { StageArt } from "./StageArt";
 import { Buncho } from "../common/Buncho";
 import { bunchoFlock } from "../../lib/buncho";
+import { FallingLeaves } from "../common/AutumnSky";
+import { makeLeaves } from "../../lib/momiji";
 import { playDing, playFanfare, playHanabi, playTick } from "../../lib/celebrateSound";
 import { HanabiNight, OPEN_AT } from "./HanabiNight";
 import { CelebrationFx, IMPACT } from "./CelebrationFx";
@@ -21,10 +23,19 @@ interface MilestoneCelebrationProps {
   sound: boolean;
 }
 
-/** 演出の種類: トロフィー・花火・ステージクリア（クエストはボス撃破）・大きなはんこ。サマーのテーマは、いつも縁側から見上げる花火。金魚のテーマは、いつも夜の夏まつり。文鳥のテーマは、いつも朝のさえずり */
-type Pattern = "trophy" | "fireworks" | "clear" | "stamp" | "hanabi" | "matsuri" | "saezuri";
+/** 演出の種類: トロフィー・花火・ステージクリア（クエストはボス撃破）・大きなはんこ。サマーのテーマは、いつも縁側から見上げる花火。オータムのテーマは、いつも紅葉の見ごろ。金魚のテーマは、いつも夜の夏まつり。文鳥のテーマは、いつも朝のさえずり */
+type Pattern = "trophy" | "fireworks" | "clear" | "stamp" | "hanabi" | "momiji" | "matsuri" | "saezuri";
 /** いつも同じ演出にするテーマ */
-const THEME_PATTERN: Record<string, Pattern> = { summer: "hanabi", kingyo: "matsuri", buncho: "saezuri" };
+const THEME_PATTERN: Record<string, Pattern> = { summer: "hanabi", autumn: "momiji", kingyo: "matsuri", buncho: "saezuri" };
+/** 紅葉の見ごろ: 題の上に並ぶもみじ 5 枚（色・大きさ・下げる幅・向き）と、後ろを舞い落ちるもみじ */
+const MOMIJI = [
+  { kind: 5, size: 52, y: 12, rot: -38 },
+  { kind: 3, size: 74, y: 4, rot: -18 },
+  { kind: 1, size: 100, y: 0, rot: 0 },
+  { kind: 2, size: 74, y: 4, rot: 18 },
+  { kind: 4, size: 52, y: 12, rot: 38 },
+];
+const MOMIJI_FALL = makeLeaves(22, 23, 0.55);
 const PATTERNS: Pattern[] = ["trophy", "fireworks", "clear", "stamp"];
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -189,7 +200,7 @@ function Stamp({ theme, title }: { theme: string; title: string }) {
 
 /**
  * マイルストーンを達成したときの演出（画面全体を暗くして、大きく祝う）。トロフィー・花火・ステージクリア（クエストはボス撃破）・
- * 大きなはんこ から、毎回ちがうものを出す（サマー・金魚・文鳥のテーマは、いつも決まったもの）。終えたタスクの数・見積もり・期限まで何日残したかと、かかわった人を出す。
+ * 大きなはんこ から、毎回ちがうものを出す（サマー・オータム・金魚・文鳥のテーマは、いつも決まったもの）。終えたタスクの数・見積もり・期限まで何日残したかと、かかわった人を出す。
  * まだ GitHub でマイルストーンを閉じていなければ「マイルストーンを閉じる」も。どこかを押すか Esc で閉じる
  */
 export function MilestoneCelebration({ motion, onCloseMilestone, sound }: MilestoneCelebrationProps) {
@@ -330,6 +341,21 @@ export function MilestoneCelebration({ motion, onCloseMilestone, sound }: Milest
         {team}
       </>
     );
+  } else if (pattern === "momiji") {
+    body = (
+      <>
+        <div className="ms-cel-momiji" aria-hidden="true">
+          {MOMIJI.map((l, i) => (
+            <span key={i} style={{ "--leaf": `var(--au-leaf${l.kind})`, "--s": `${l.size}px`, "--y": `${l.y}px`, "--r": `${l.rot}deg`, animationDelay: `${0.3 + Math.abs(i - 2) * 0.16}s` } as CSSProperties} />
+          ))}
+        </div>
+        <div className="ms-cel-kick sky">AUTUMN LEAVES</div>
+        <div className="ms-cel-title sky">{trx("{title} 達成！", { title: d.title })}</div>
+        <div className="ms-cel-sub">{tr("紅葉が見ごろです。おつかれさまでした")}</div>
+        {stats}
+        {team}
+      </>
+    );
   } else if (pattern === "matsuri") {
     body = (
       <>
@@ -404,8 +430,13 @@ export function MilestoneCelebration({ motion, onCloseMilestone, sound }: Milest
       {(pattern === "trophy" || pattern === "clear") && <div className="ms-cel-rays" />}
       {(pattern === "fireworks" || pattern === "matsuri") && <Fireworks />}
       {pattern === "trophy" && <Confetti />}
+      {pattern === "momiji" && (
+        <div className="ms-cel-leaves" aria-hidden="true">
+          <FallingLeaves leaves={MOMIJI_FALL} still={still} />
+        </div>
+      )}
       {/* ためる → ドン（閃光・衝撃の輪・光の帯・火花・紙吹雪。#231） */}
-      {!still && <CelebrationFx key={`fx${cel.id}`} />}
+      {!still && <CelebrationFx key={`fx${cel.id}`} leaves={pattern === "momiji"} />}
       <div key={cel.id} className="ms-cel-shake">
       <div className="ms-cel-body" onClick={(e) => e.stopPropagation()}>
         {body}

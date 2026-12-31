@@ -888,6 +888,127 @@
   --picker-dust: #ffffff20;
 }
 
+/* --- テーマ: オータム（もみじの舞う秋の夕方）。ボードは紅葉を描いた屏風、机は緋毛氈を敷いた縁台 --- */
+:root {
+  /* オータムのテーマの絵（どのテーマでも読めるよう、ここに置く）: もみじ 5 色・枝・地面の落ち葉・屏風の絵・団子とお茶・舞うもみじ（くり返し用）・遠くの山 */
+  --au-leaf1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 58L42 63L41 63L35 65L40 61L40 60L39 58L29 57L28 55L17 50L29 49L31 48L40 50L28 40L28 37L22 22L35 31L38 31L46 45L43 27L45 25L50 8L55 25L57 27L54 45L62 31L65 31L78 22L72 37L72 40L60 50L69 48L71 49L83 50L72 55L71 57L61 58L60 60L60 61L65 65L59 63L58 63Z' fill='%23c4331d' stroke='%23c4331d' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M50 58V96M50 56V24M50 56L28 36M50 56L72 36M50 56L30 51M50 56L70 51' stroke='%23000' stroke-opacity='.2' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+  --au-leaf2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 58L42 63L41 63L35 65L40 61L40 60L39 58L29 57L28 55L17 50L29 49L31 48L40 50L28 40L28 37L22 22L35 31L38 31L46 45L43 27L45 25L50 8L55 25L57 27L54 45L62 31L65 31L78 22L72 37L72 40L60 50L69 48L71 49L83 50L72 55L71 57L61 58L60 60L60 61L65 65L59 63L58 63Z' fill='%23dd5a26' stroke='%23dd5a26' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M50 58V96M50 56V24M50 56L28 36M50 56L72 36M50 56L30 51M50 56L70 51' stroke='%23000' stroke-opacity='.2' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+  --au-leaf3: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 58L42 63L41 63L35 65L40 61L40 60L39 58L29 57L28 55L17 50L29 49L31 48L40 50L28 40L28 37L22 22L35 31L38 31L46 45L43 27L45 25L50 8L55 25L57 27L54 45L62 31L65 31L78 22L72 37L72 40L60 50L69 48L71 49L83 50L72 55L71 57L61 58L60 60L60 61L65 65L59 63L58 63Z' fill='%23e58f2a' stroke='%23e58f2a' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M50 58V96M50 56V24M50 56L28 36M50 56L72 36M50 56L30 51M50 56L70 51' stroke='%23000' stroke-opacity='.2' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+  --au-leaf4: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 58L42 63L41 63L35 65L40 61L40 60L39 58L29 57L28 55L17 50L29 49L31 48L40 50L28 40L28 37L22 22L35 31L38 31L46 45L43 27L45 25L50 8L55 25L57 27L54 45L62 31L65 31L78 22L72 37L72 40L60 50L69 48L71 49L83 50L72 55L71 57L61 58L60 60L60 61L65 65L59 63L58 63Z' fill='%23a92a1c' stroke='%23a92a1c' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M50 58V96M50 56V24M50 56L28 36M50 56L72 36M50 56L30 51M50 56L70 51' stroke='%23000' stroke-opacity='.2' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+  --au-leaf5: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 58L42 63L41 63L35 65L40 61L40 60L39 58L29 57L28 55L17 50L29 49L31 48L40 50L28 40L28 37L22 22L35 31L38 31L46 45L43 27L45 25L50 8L55 25L57 27L54 45L62 31L65 31L78 22L72 37L72 40L60 50L69 48L71 49L83 50L72 55L71 57L61 58L60 60L60 61L65 65L59 63L58 63Z' fill='%23c9a227' stroke='%23c9a227' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M50 58V96M50 56V24M50 56L28 36M50 56L72 36M50 56L30 51M50 56L70 51' stroke='%23000' stroke-opacity='.2' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+  --au-branch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 580 420'%3E%3Cdefs%3E%3Cg id='l'%3E%3Cpath d='M50 58L42 63L41 63L35 65L40 61L40 60L39 58L29 57L28 55L17 50L29 49L31 48L40 50L28 40L28 37L22 22L35 31L38 31L46 45L43 27L45 25L50 8L55 25L57 27L54 45L62 31L65 31L78 22L72 37L72 40L60 50L69 48L71 49L83 50L72 55L71 57L61 58L60 60L60 61L65 65L59 63L58 63Z' fill='currentColor' stroke='currentColor' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M50 58V96M50 56V24M50 56L28 36M50 56L72 36M50 56L30 51M50 56L70 51' stroke='%23000' stroke-opacity='.2' stroke-width='2' fill='none'/%3E%3C/g%3E%3C/defs%3E%3Cpath d='M580,40C450,62 330,150 190,168' stroke='%235a3b2a' stroke-width='7' fill='none' stroke-linecap='round'/%3E%3Cpath d='M580,120C500,190 470,300 400,372' stroke='%235a3b2a' stroke-width='6' fill='none' stroke-linecap='round'/%3E%3Cpath d='M450,76C400,48 300,40 130,62' stroke='%235a3b2a' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(548 68)rotate(310)scale(0.21 0.27)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(384 131)rotate(257)scale(0.23 0.32)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(316 151)rotate(78)scale(0.23 0.28)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(360 145)rotate(287)scale(0.22 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(384 130)rotate(319)scale(0.21 0.36)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(318 165)rotate(7)scale(0.45 0.49)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(219 183)rotate(341)scale(0.47 0.47)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(266 176)rotate(9)scale(0.39 0.42)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(471 94)rotate(342)scale(0.37 0.43)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(337 131)rotate(359)scale(0.46 0.50)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(389 121)rotate(298)scale(0.19 0.27)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(338 127)rotate(136)scale(0.23 0.29)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(394 144)rotate(358)scale(0.41 0.51)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(399 71)rotate(110)scale(0.26 0.39)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(229 159)rotate(57)scale(0.26 0.30)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(428 108)rotate(174)scale(0.32 0.49)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(547 39)rotate(273)scale(0.31 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(407 107)rotate(201)scale(0.25 0.27)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(474 87)rotate(272)scale(0.33 0.39)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(378 128)rotate(224)scale(0.27 0.39)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(400 129)rotate(294)scale(0.34 0.42)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(454 95)rotate(206)scale(0.18 0.29)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(339 139)rotate(302)scale(0.27 0.30)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(472 92)rotate(331)scale(0.27 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(380 112)rotate(5)scale(0.41 0.45)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(513 55)rotate(3)scale(0.42 0.42)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(237 178)rotate(171)scale(0.32 0.36)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(376 107)rotate(358)scale(0.25 0.42)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(412 80)rotate(208)scale(0.26 0.28)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(386 131)rotate(237)scale(0.40 0.50)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(450 71)rotate(202)scale(0.24 0.27)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(281 164)rotate(279)scale(0.40 0.45)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(237 176)rotate(70)scale(0.31 0.39)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(226 149)rotate(318)scale(0.49 0.51)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(376 88)rotate(51)scale(0.27 0.48)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(422 56)rotate(281)scale(0.28 0.50)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(369 117)rotate(183)scale(0.28 0.41)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(513 93)rotate(324)scale(0.26 0.27)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(446 84)rotate(171)scale(0.23 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(227 189)rotate(224)scale(0.24 0.40)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(517 70)rotate(246)scale(0.37 0.47)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(449 90)rotate(265)scale(0.27 0.29)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(343 131)rotate(236)scale(0.44 0.52)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(475 80)rotate(209)scale(0.33 0.42)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(292 154)rotate(33)scale(0.39 0.46)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(297 127)rotate(166)scale(0.21 0.35)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(485 65)rotate(151)scale(0.41 0.47)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(326 164)rotate(330)scale(0.23 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(567 71)rotate(140)scale(0.39 0.47)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(518 74)rotate(123)scale(0.16 0.28)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(294 150)rotate(307)scale(0.31 0.43)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(274 120)rotate(59)scale(0.17 0.29)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(563 48)rotate(257)scale(0.36 0.43)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(554 88)rotate(280)scale(0.42 0.46)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(425 95)rotate(27)scale(0.41 0.43)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(557 42)rotate(337)scale(0.30 0.47)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(259 160)rotate(265)scale(0.30 0.44)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(435 90)rotate(289)scale(0.19 0.32)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(396 371)rotate(37)scale(0.32 0.37)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(458 257)rotate(275)scale(0.31 0.46)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(489 276)rotate(328)scale(0.28 0.45)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(514 197)rotate(231)scale(0.36 0.39)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(401 374)rotate(55)scale(0.24 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(561 156)rotate(125)scale(0.21 0.36)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(410 322)rotate(29)scale(0.35 0.36)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(545 166)rotate(240)scale(0.43 0.46)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(440 294)rotate(324)scale(0.35 0.51)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(527 211)rotate(337)scale(0.25 0.28)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(437 375)rotate(130)scale(0.22 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(399 357)rotate(271)scale(0.25 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(469 267)rotate(117)scale(0.31 0.39)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(497 253)rotate(31)scale(0.37 0.46)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(547 209)rotate(189)scale(0.33 0.46)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(500 231)rotate(71)scale(0.27 0.27)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(506 231)rotate(177)scale(0.42 0.44)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(435 315)rotate(63)scale(0.47 0.50)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(532 150)rotate(279)scale(0.42 0.47)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(461 347)rotate(20)scale(0.27 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(411 337)rotate(73)scale(0.24 0.35)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(546 203)rotate(2)scale(0.42 0.50)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(427 384)rotate(56)scale(0.28 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(415 334)rotate(298)scale(0.28 0.44)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(413 352)rotate(146)scale(0.44 0.45)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(541 221)rotate(171)scale(0.30 0.42)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(412 328)rotate(78)scale(0.28 0.47)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(500 153)rotate(342)scale(0.36 0.47)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(444 289)rotate(79)scale(0.29 0.45)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(409 347)rotate(317)scale(0.23 0.37)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(535 164)rotate(170)scale(0.29 0.30)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(479 252)rotate(183)scale(0.28 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(470 239)rotate(310)scale(0.27 0.37)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(460 257)rotate(13)scale(0.34 0.51)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(510 275)rotate(270)scale(0.19 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(455 293)rotate(22)scale(0.21 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(523 162)rotate(39)scale(0.24 0.37)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(551 148)rotate(197)scale(0.34 0.45)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(544 164)rotate(217)scale(0.31 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(438 364)rotate(265)scale(0.20 0.32)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(574 158)rotate(144)scale(0.39 0.45)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(513 209)rotate(122)scale(0.25 0.44)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(430 319)rotate(172)scale(0.28 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(473 271)rotate(267)scale(0.29 0.41)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(455 319)rotate(205)scale(0.19 0.28)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(463 278)rotate(240)scale(0.21 0.30)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(413 40)rotate(238)scale(0.24 0.27)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(188 52)rotate(206)scale(0.24 0.40)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(329 50)rotate(209)scale(0.36 0.40)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(408 73)rotate(161)scale(0.20 0.27)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(284 48)rotate(289)scale(0.33 0.45)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(434 39)rotate(120)scale(0.28 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(280 68)rotate(93)scale(0.25 0.32)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(356 52)rotate(272)scale(0.39 0.46)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(411 57)rotate(193)scale(0.31 0.43)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(303 31)rotate(329)scale(0.27 0.29)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(391 47)rotate(172)scale(0.36 0.45)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(354 51)rotate(122)scale(0.33 0.46)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(388 37)rotate(63)scale(0.24 0.28)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(199 32)rotate(356)scale(0.41 0.51)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(439 90)rotate(238)scale(0.50 0.51)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(173 82)rotate(55)scale(0.26 0.32)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(335 45)rotate(286)scale(0.22 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(202 58)rotate(355)scale(0.46 0.52)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(213 60)rotate(345)scale(0.21 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(376 53)rotate(318)scale(0.24 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(300 76)rotate(153)scale(0.27 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(335 71)rotate(18)scale(0.38 0.46)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(227 75)rotate(244)scale(0.36 0.51)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(464 95)rotate(100)scale(0.17 0.29)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(446 95)rotate(102)scale(0.42 0.50)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(288 65)rotate(166)scale(0.30 0.36)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(434 81)rotate(284)scale(0.28 0.44)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(430 64)rotate(14)scale(0.35 0.40)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(390 71)rotate(61)scale(0.37 0.45)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(344 42)rotate(198)scale(0.20 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(315 86)rotate(53)scale(0.21 0.32)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(440 49)rotate(174)scale(0.20 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(152 67)rotate(322)scale(0.26 0.40)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(337 71)rotate(60)scale(0.23 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(227 67)rotate(232)scale(0.17 0.30)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(175 83)rotate(93)scale(0.18 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(186 91)rotate(202)scale(0.24 0.41)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(427 93)rotate(72)scale(0.35 0.41)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(265 58)rotate(105)scale(0.23 0.32)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(301 39)rotate(57)scale(0.29 0.46)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(290 87)rotate(111)scale(0.25 0.36)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(382 64)rotate(0)scale(0.35 0.50)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(211 70)rotate(123)scale(0.21 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(466 60)rotate(313)scale(0.21 0.26)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(345 77)rotate(307)scale(0.27 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(414 63)rotate(247)scale(0.24 0.37)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(329 68)rotate(28)scale(0.29 0.36)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(303 62)rotate(151)scale(0.31 0.39)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(407 42)rotate(336)scale(0.19 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(403 74)rotate(129)scale(0.26 0.43)translate(-50 -56)'/%3E%3C/svg%3E");
+  --au-ground: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 760 64'%3E%3Cdefs%3E%3Cg id='l'%3E%3Cpath d='M50 58L42 63L41 63L35 65L40 61L40 60L39 58L29 57L28 55L17 50L29 49L31 48L40 50L28 40L28 37L22 22L35 31L38 31L46 45L43 27L45 25L50 8L55 25L57 27L54 45L62 31L65 31L78 22L72 37L72 40L60 50L69 48L71 49L83 50L72 55L71 57L61 58L60 60L60 61L65 65L59 63L58 63Z' fill='currentColor' stroke='currentColor' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M50 58V96M50 56V24M50 56L28 36M50 56L72 36M50 56L30 51M50 56L70 51' stroke='%23000' stroke-opacity='.2' stroke-width='2' fill='none'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(23 54)rotate(58)scale(0.24 0.25)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(39 52)rotate(141)scale(0.32 0.36)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(47 49)rotate(139)scale(0.31 0.35)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(62 34)rotate(251)scale(0.29 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(74 28)rotate(313)scale(0.18 0.20)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(94 52)rotate(292)scale(0.18 0.23)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(99 51)rotate(80)scale(0.32 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(111 32)rotate(127)scale(0.21 0.32)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(123 50)rotate(282)scale(0.21 0.22)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(144 54)rotate(253)scale(0.14 0.22)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(147 32)rotate(72)scale(0.15 0.23)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(161 55)rotate(21)scale(0.22 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(169 41)rotate(153)scale(0.15 0.21)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(193 29)rotate(105)scale(0.24 0.35)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(199 56)rotate(284)scale(0.35 0.38)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(207 29)rotate(69)scale(0.16 0.20)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(228 51)rotate(166)scale(0.24 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(232 30)rotate(139)scale(0.18 0.27)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(253 44)rotate(209)scale(0.15 0.19)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(267 40)rotate(116)scale(0.19 0.26)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(274 55)rotate(199)scale(0.24 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(285 55)rotate(213)scale(0.29 0.30)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(300 55)rotate(259)scale(0.18 0.25)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(308 29)rotate(175)scale(0.24 0.30)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(318 47)rotate(95)scale(0.31 0.37)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(332 38)rotate(253)scale(0.25 0.27)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(345 31)rotate(103)scale(0.13 0.20)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(356 55)rotate(118)scale(0.17 0.21)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(373 53)rotate(271)scale(0.37 0.37)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(381 54)rotate(15)scale(0.20 0.24)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(404 54)rotate(337)scale(0.28 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(417 55)rotate(150)scale(0.13 0.21)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(419 47)rotate(321)scale(0.25 0.32)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(430 56)rotate(181)scale(0.21 0.30)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(446 26)rotate(8)scale(0.16 0.20)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(462 52)rotate(346)scale(0.20 0.37)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(478 55)rotate(149)scale(0.27 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(485 51)rotate(92)scale(0.23 0.28)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(492 54)rotate(209)scale(0.26 0.26)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(506 36)rotate(68)scale(0.34 0.35)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(526 52)rotate(234)scale(0.19 0.22)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(540 56)rotate(221)scale(0.30 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(550 40)rotate(168)scale(0.16 0.24)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(561 44)rotate(67)scale(0.23 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(571 50)rotate(273)scale(0.18 0.20)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(588 33)rotate(280)scale(0.25 0.27)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(600 54)rotate(12)scale(0.17 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(605 50)rotate(216)scale(0.30 0.37)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(622 44)rotate(306)scale(0.19 0.22)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(631 28)rotate(16)scale(0.16 0.22)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(643 29)rotate(35)scale(0.23 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(665 51)rotate(111)scale(0.13 0.19)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(668 56)rotate(271)scale(0.19 0.32)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(686 51)rotate(249)scale(0.22 0.30)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(692 56)rotate(266)scale(0.13 0.20)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(706 25)rotate(144)scale(0.20 0.25)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(721 45)rotate(47)scale(0.20 0.35)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(739 55)rotate(126)scale(0.32 0.37)translate(-50 -56)'/%3E%3C/svg%3E");
+  --au-screen: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 420 200'%3E%3Cdefs%3E%3Cg id='l'%3E%3Cpath d='M50 58L42 63L41 63L35 65L40 61L40 60L39 58L29 57L28 55L17 50L29 49L31 48L40 50L28 40L28 37L22 22L35 31L38 31L46 45L43 27L45 25L50 8L55 25L57 27L54 45L62 31L65 31L78 22L72 37L72 40L60 50L69 48L71 49L83 50L72 55L71 57L61 58L60 60L60 61L65 65L59 63L58 63Z' fill='currentColor' stroke='currentColor' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M50 58V96M50 56V24M50 56L28 36M50 56L72 36M50 56L30 51M50 56L70 51' stroke='%23000' stroke-opacity='.2' stroke-width='2' fill='none'/%3E%3C/g%3E%3C/defs%3E%3Cg opacity='.5'%3E%3Cpath d='M430,30C360,40 320,80 235,84' stroke='%235a3b2a' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3Cpath d='M430,90C390,100 370,130 350,172' stroke='%235a3b2a' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(415 23)rotate(215)scale(0.19 0.29)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(392 49)rotate(201)scale(0.16 0.25)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(412 78)rotate(54)scale(0.16 0.22)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(421 50)rotate(209)scale(0.31 0.32)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(357 57)rotate(283)scale(0.19 0.27)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(369 162)rotate(35)scale(0.39 0.40)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(378 63)rotate(322)scale(0.24 0.26)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(356 47)rotate(297)scale(0.28 0.35)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(392 131)rotate(257)scale(0.21 0.25)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(266 85)rotate(98)scale(0.25 0.36)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(317 79)rotate(212)scale(0.33 0.35)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(399 92)rotate(135)scale(0.19 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(334 57)rotate(359)scale(0.22 0.25)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(233 87)rotate(194)scale(0.29 0.36)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(349 158)rotate(310)scale(0.23 0.29)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(291 58)rotate(178)scale(0.23 0.33)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23a92a1c' transform='translate(313 91)rotate(173)scale(0.21 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(378 130)rotate(87)scale(0.14 0.22)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(286 83)rotate(238)scale(0.31 0.39)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23d9762a' transform='translate(396 20)rotate(159)scale(0.25 0.31)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(380 156)rotate(342)scale(0.23 0.30)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(311 74)rotate(318)scale(0.24 0.29)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(263 80)rotate(311)scale(0.35 0.39)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(370 123)rotate(254)scale(0.18 0.24)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(258 77)rotate(100)scale(0.23 0.34)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(414 34)rotate(132)scale(0.21 0.28)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(120 150)rotate(30)scale(0.18 0.18)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(190 176)rotate(200)scale(0.15 0.15)translate(-50 -56)'/%3E%3C/g%3E%3C/svg%3E");
+  --au-tea: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 230 74'%3E%3Cdefs%3E%3Cg id='l'%3E%3Cpath d='M50 58L42 63L41 63L35 65L40 61L40 60L39 58L29 57L28 55L17 50L29 49L31 48L40 50L28 40L28 37L22 22L35 31L38 31L46 45L43 27L45 25L50 8L55 25L57 27L54 45L62 31L65 31L78 22L72 37L72 40L60 50L69 48L71 49L83 50L72 55L71 57L61 58L60 60L60 61L65 65L59 63L58 63Z' fill='currentColor' stroke='currentColor' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M50 58V96M50 56V24M50 56L28 36M50 56L72 36M50 56L30 51M50 56L70 51' stroke='%23000' stroke-opacity='.2' stroke-width='2' fill='none'/%3E%3C/g%3E%3C/defs%3E%3Cellipse cx='78' cy='58' rx='60' ry='11' fill='%232b3a40'/%3E%3Cellipse cx='78' cy='55' rx='54' ry='8' fill='%2346606a'/%3E%3Cpath d='M22 52L136 50' stroke='%23d9b57a' stroke-width='3'/%3E%3Ccircle cx='46' cy='50' r='10' fill='%23f0cf96'/%3E%3Cpath d='M37 46a10 8 0 0 1 18 0q-9 7-18 0z' fill='%23a8551c'/%3E%3Ccircle cx='65' cy='50' r='10' fill='%23f0cf96'/%3E%3Cpath d='M56 46a10 8 0 0 1 18 0q-9 7-18 0z' fill='%23a8551c'/%3E%3Ccircle cx='84' cy='50' r='10' fill='%23f0cf96'/%3E%3Cpath d='M75 46a10 8 0 0 1 18 0q-9 7-18 0z' fill='%23a8551c'/%3E%3Ccircle cx='103' cy='50' r='10' fill='%23f0cf96'/%3E%3Cpath d='M94 46a10 8 0 0 1 18 0q-9 7-18 0z' fill='%23a8551c'/%3E%3Cpath d='M32 43L140 41' stroke='%23d9b57a' stroke-width='3'/%3E%3Ccircle cx='55' cy='41' r='10' fill='%23f0cf96'/%3E%3Cpath d='M46 37a10 8 0 0 1 18 0q-9 7-18 0z' fill='%23a8551c'/%3E%3Ccircle cx='74' cy='41' r='10' fill='%23f0cf96'/%3E%3Cpath d='M65 37a10 8 0 0 1 18 0q-9 7-18 0z' fill='%23a8551c'/%3E%3Ccircle cx='93' cy='41' r='10' fill='%23f0cf96'/%3E%3Cpath d='M84 37a10 8 0 0 1 18 0q-9 7-18 0z' fill='%23a8551c'/%3E%3Ccircle cx='112' cy='41' r='10' fill='%23f0cf96'/%3E%3Cpath d='M103 37a10 8 0 0 1 18 0q-9 7-18 0z' fill='%23a8551c'/%3E%3Cpath d='M164 26h38v24q0 16-19 16t-19-16z' fill='%234f6a5a'/%3E%3Cpath d='M164 34h38v5h-38z' fill='%236f8c78'/%3E%3Cellipse cx='183' cy='26' rx='19' ry='5' fill='%2335493d'/%3E%3Cellipse cx='183' cy='27' rx='15' ry='3.4' fill='%23a9b45a'/%3E%3Cpath d='M176 16q-4-5 0-9t0-8M188 16q-4-5 0-9t0-8' stroke='%23fff' stroke-opacity='.5' stroke-width='2' fill='none'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(216 58)rotate(40)scale(0.26 0.26)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(150 64)rotate(200)scale(0.20 0.20)translate(-50 -56)'/%3E%3C/svg%3E");
+  --au-fall: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 128'%3E%3Cdefs%3E%3Cg id='l'%3E%3Cpath d='M50 58L42 63L41 63L35 65L40 61L40 60L39 58L29 57L28 55L17 50L29 49L31 48L40 50L28 40L28 37L22 22L35 31L38 31L46 45L43 27L45 25L50 8L55 25L57 27L54 45L62 31L65 31L78 22L72 37L72 40L60 50L69 48L71 49L83 50L72 55L71 57L61 58L60 60L60 61L65 65L59 63L58 63Z' fill='currentColor' stroke='currentColor' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M50 58V96M50 56V24M50 56L28 36M50 56L72 36M50 56L30 51M50 56L70 51' stroke='%23000' stroke-opacity='.2' stroke-width='2' fill='none'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23l' color='%23c4331d' transform='translate(26 30)rotate(25)scale(0.20 0.20)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23e58f2a' transform='translate(98 62)rotate(200)scale(0.11 0.16)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23dd5a26' transform='translate(52 104)rotate(110)scale(0.15 0.18)translate(-50 -56)'/%3E%3Cuse href='%23l' color='%23c9a227' transform='translate(132 18)rotate(300)scale(0.10 0.13)translate(-50 -56)'/%3E%3C/svg%3E");
+  --au-hills: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 260' preserveAspectRatio='none'%3E%3Cpath d='M0 60C240 0 420 78 660 30S1020 6 1200 48V260H0Z' fill='%23dba566' fill-opacity='.28'/%3E%3Cpath d='M0 150C240 104 420 164 660 127S1020 108 1200 141V260H0Z' fill='%23c5733a' fill-opacity='.3'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="autumn"] {
+  color-scheme: light;
+  --bg-primary: #f9f4ea;
+  --bg-secondary: #fffcf5;
+  --bg-tertiary: #f2e8d6;
+  --border-default: #dfcfb4;
+  --border-subtle: #ece0cb;
+  --text-primary: #2d2320;
+  --text-secondary: #463730;
+  --text-muted: #614f42;
+  --text-faint: #6d5a4d;
+  --accent-blue: #a63a22;
+  --accent-blue-bg: #a63a221c;
+  --accent-teal: #1a6c63;
+  --accent-teal-bg: #1a6c631a;
+  --accent-teal-border: #1a6c6366;
+  --accent-green: #5f6d27;
+  --accent-green-hover: #4e5a1e;
+  --accent-red: #b8123a;
+  --accent-red-strong: #920e2e;
+  --accent-yellow: #855a05;
+  --accent-purple: #7d4a8c;
+  --text-on-accent: #ffffff;
+  --accent-green-bg: #66752b24;
+  --accent-red-bg: #b8123a1a;
+  --accent-yellow-bg: #e0a02033;
+  --accent-purple-bg: #7d4a8c1a;
+  --diff-add-bg: #e8f0d3;
+  --diff-del-bg: #fbdfdc;
+  --diff-hunk-bg: #f5e6cb;
+  --shadow-popover: 0 8px 24px #8a5a2a40;
+  --chart-created: #c4551f;
+  --chart-closed: #66752b;
+  --state-0: #a08b76;
+  --state-1: #b8741a;
+  --state-2: #d08a12;
+  --state-3: #a63a22;
+  --state-4: #66752b;
+  --state-5: #1a6c63;
+  --state-6: #b8477a;
+  --state-7: #8a5a3a;
+  --lane-0: #a63a22;
+  --lane-1: #66752b;
+  --lane-2: #7d4a8c;
+  --lane-3: #c9690f;
+  --lane-4: #b8123a;
+  --lane-5: #1a6c63;
+  --lane-6: #8f6208;
+  --lane-7: #b8477a;
+  --lane-8: #d99a5c;
+  --lane-9: #9aab55;
+  --view-work: #9c4a12;
+  --view-insights: #a63a22;
+  --view-dashboard: #a63a22;
+  --view-kanban: #a63a22;
+  --view-milestones: #8f3a1c;
+  --view-routines: #855a05;
+  --view-timeline: #855a05;
+  --view-gantt: #a63a22;
+  --view-branches: #5f6d27;
+  --view-overview: #9c4a12;
+  --view-pulls: #7d4a8c;
+  --view-actions: #9c4a12;
+  --view-releases: #a63a22;
+  --view-activity: #a63a22;
+  --view-settings: #7a5230;
+  --level-soon: #b5541a;
+  --level-soon-strong: #8a3a0c;
+  --level-soon-bg: #e58f2a26;
+  --level-later: #8f6208;
+  --level-later-strong: #6f4c04;
+  --level-later-bg: #c9a22726;
+  --accent-blue-strong: #a63a22;
+  --log-error-text: #b8123a;
+  --merge-purple: #7d4a8c;
+  --merge-purple-strong: #63366f;
+  --merge-purple-bg: #7d4a8c1a;
+  --merge-purple-text: #63366f;
+  --spark-1: #c4331d;
+  --spark-2: #dd5a26;
+  --spark-3: #e58f2a;
+  --spark-4: #a92a1c;
+  --spark-5: #d9762a;
+  --spark-6: #c9a227;
+  --spark-7: #66752b;
+  --spark-8: #8a2f1a;
+  --stamp-red: #b5281f;
+  --stamp-pink: #d8632a;
+  --celebrate-text: #4e5a1e;
+  --shadow-color: #8a5a2a45;
+  --picker-bg1: #fbf5e9;
+  --picker-bg2: #f4e4cb;
+  --picker-glow: #e58f2a30;
+  --picker-text: #2d2320;
+  --picker-muted: #695749;
+  --picker-faint: #a08b76;
+  --picker-accent: #a63a22;
+  --picker-on-accent: #ffffff;
+  --picker-ring: #a63a22;
+  --picker-card: #fffdf6f2;
+  --picker-card-line: #dfcaa6;
+  --picker-chip: #a63a2214;
+  --picker-dust: #e58f2a33;
+}
+
 /* --- テーマ: ウィンター（雪の青と白）。ボードは雪の窓の掲示板、机はこたつ --- */
 :root[data-theme="winter"] {
   color-scheme: light;
@@ -1232,6 +1353,7 @@
 :root[data-theme="white"],
 :root[data-theme="day"],
 :root[data-theme="spring"],
+:root[data-theme="autumn"],
 :root[data-theme="winter"],
 :root[data-theme="kingyo"],
 :root[data-theme="buncho"] {
@@ -1264,6 +1386,10 @@
 
 :root[data-theme="summer"] .sidebar {
   background: linear-gradient(180deg, #14131f, #1a1829);
+}
+
+:root[data-theme="autumn"] .sidebar {
+  background: linear-gradient(180deg, #fffaf0, #f8ecd8);
 }
 
 :root[data-theme="winter"] .sidebar {
@@ -1308,6 +1434,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 :root[data-theme="white"] input[type="date"]::-webkit-calendar-picker-indicator,
 :root[data-theme="day"] input[type="date"]::-webkit-calendar-picker-indicator,
 :root[data-theme="spring"] input[type="date"]::-webkit-calendar-picker-indicator,
+:root[data-theme="autumn"] input[type="date"]::-webkit-calendar-picker-indicator,
 :root[data-theme="winter"] input[type="date"]::-webkit-calendar-picker-indicator,
 :root[data-theme="kingyo"] input[type="date"]::-webkit-calendar-picker-indicator,
 :root[data-theme="buncho"] input[type="date"]::-webkit-calendar-picker-indicator {
@@ -1334,6 +1461,7 @@ select {
 :root[data-theme="white"] select,
 :root[data-theme="day"] select,
 :root[data-theme="spring"] select,
+:root[data-theme="autumn"] select,
 :root[data-theme="winter"] select,
 :root[data-theme="kingyo"] select,
 :root[data-theme="buncho"] select {
@@ -3373,6 +3501,45 @@ html.vt-pick.vt-up::view-transition-new(task-detail) { animation-name: vt-from-t
   opacity: 0;
 }
 
+/* オータムのテーマ: タスクを終えたら、朱のもみじに「済」。足もとから、もみじが舞い上がる */
+.cel-momiji {
+  display: grid;
+  place-items: center;
+  width: 136px;
+  height: 136px;
+  padding-top: 10px;
+  background: var(--au-leaf1) center / contain no-repeat;
+  filter: drop-shadow(0 6px 10px #5a1a1055);
+}
+
+.cel-momiji span {
+  color: #fff8ea;
+  font-family: var(--font-mincho);
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 1px 4px #7a1a0e;
+}
+
+.cel-momiji span.long {
+  font-size: 19px;
+}
+
+.cel-ha {
+  position: absolute;
+  background: var(--leaf) center / contain no-repeat;
+  opacity: 0;
+  animation: cel-ha-up cubic-bezier(0.2, 0.7, 0.4, 1) both;
+}
+
+@keyframes cel-ha-up {
+  0% { opacity: 0; transform: translate(-50%, 50px) rotate(0) scale(0.4); }
+  15% { opacity: 1; }
+  45% { transform: translate(calc(-50% - var(--dx) * 0.5), calc(var(--dy) * 0.45)) rotate(calc(var(--r) * 0.5)) rotateY(50deg); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), var(--dy)) rotate(var(--r)); }
+}
+
 /* 金魚のテーマ: タスクを終えたら、金魚すくい「すくえた！」 */
 .cel-kingyo {
   display: flex;
@@ -3638,6 +3805,61 @@ html.vt-pick.vt-up::view-transition-new(task-detail) { animation-name: vt-from-t
 
 .ms-cel.p-hanabi .ms-cel-btn.sub {
   background: #14131fb0;
+}
+
+/* オータムのテーマ: マイルストーンを達成したら、紅葉の見ごろ（夕暮れの中を、もみじが 5 枚並んで、後ろを舞い落ちる） */
+.ms-cel.p-momiji .ms-cel-dim {
+  background: radial-gradient(900px 380px at 50% 112%, #e58f2a5c, transparent 70%), linear-gradient(180deg, #2a1714f2, #3d1d16f2 60%, #5a2a18f2);
+}
+
+.ms-cel-leaves {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ms-cel-leaves .au-fall {
+  opacity: 1;
+}
+
+.ms-cel-momiji {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.ms-cel-momiji span {
+  width: var(--s);
+  height: var(--s);
+  margin: 0 -7px;
+  background: var(--leaf) center / contain no-repeat;
+  filter: drop-shadow(0 4px 8px #0006);
+  transform: translateY(var(--y)) rotate(var(--r));
+}
+
+.ms-cel:not(.still) .ms-cel-momiji span {
+  animation: au-land 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@keyframes au-land {
+  from { opacity: 0; transform: translate(-46px, -120px) rotate(calc(var(--r) - 200deg)); }
+  40% { opacity: 1; }
+}
+
+.ms-cel.p-momiji .ms-cel-kick.sky {
+  color: #f6c477;
+}
+
+.ms-cel.p-momiji .ms-cel-title.sky {
+  background-image: linear-gradient(180deg, #fff5e0, #f6c477 55%, #ef8a4a);
+  font-family: var(--font-mincho);
+}
+
+.ms-cel.p-momiji .ms-cel-btn:not(.sub) {
+  background: #c4331d;
+  color: #ffffff;
 }
 
 /* 金魚のテーマ: マイルストーンを達成したら、夜の夏まつり（ちょうちんが 1 つずつ灯り、花火） */
@@ -7387,6 +7609,11 @@ button:hover {
   color: #d3cbd3;
 }
 
+.look-autumn .bd-add,
+.look-autumn .bd-add-actions small {
+  color: #4a3426;
+}
+
 .look-winter .bd-add,
 .look-winter .bd-add-actions small {
   color: #2c3d50;
@@ -7596,6 +7823,7 @@ button:hover {
 .look-day .bd-note,
 .look-spring .bd-note,
 .look-summer .bd-note,
+.look-autumn .bd-note,
 .look-winter .bd-note,
 .look-kingyo .bd-note,
 .look-buncho .bd-note {
@@ -7610,6 +7838,7 @@ button:hover {
 .look-day .bd-note::before,
 .look-spring .bd-note::before,
 .look-summer .bd-note::before,
+.look-autumn .bd-note::before,
 .look-winter .bd-note::before,
 .look-kingyo .bd-note::before,
 .look-buncho .bd-note::before {
@@ -7647,6 +7876,7 @@ button:hover {
 .look-day .bd-mine,
 .look-spring .bd-mine,
 .look-summer .bd-mine,
+.look-autumn .bd-mine,
 .look-winter .bd-mine,
 .look-kingyo .bd-mine,
 .look-buncho .bd-mine {
@@ -7659,6 +7889,7 @@ button:hover {
 .look-day .bd-over,
 .look-spring .bd-over,
 .look-summer .bd-over,
+.look-autumn .bd-over,
 .look-winter .bd-over,
 .look-kingyo .bd-over,
 .look-buncho .bd-over {
@@ -7671,6 +7902,7 @@ button:hover {
 .look-day .bd-who,
 .look-spring .bd-who,
 .look-summer .bd-who,
+.look-autumn .bd-who,
 .look-winter .bd-who,
 .look-kingyo .bd-who,
 .look-buncho .bd-who,
@@ -7680,6 +7912,7 @@ button:hover {
 .look-day .bd-line,
 .look-spring .bd-line,
 .look-summer .bd-line,
+.look-autumn .bd-line,
 .look-winter .bd-line,
 .look-kingyo .bd-line,
 .look-buncho .bd-line {
@@ -8234,6 +8467,125 @@ button:hover {
 .look-summer .bd-who,
 .look-summer .bd-line {
   color: #524856;
+}
+
+/* 屏風（オータム）: 四つ折りの金地に、右上から紅葉の枝。黒い縁の角に金具。壁は透明にして、後ろのもみじを見せる。付箋は種別の色の和紙、ピンはもみじ */
+.bd-wall.look-autumn {
+  row-gap: 34px;
+  column-gap: 30px;
+  padding: 28px 22px 34px;
+  background: none;
+}
+
+@media (min-width: 901px) {
+  .bd-wall.look-autumn > .bd-board {
+    flex-basis: calc(50% - 15px);
+  }
+}
+
+.look-autumn .bd-board {
+  padding: 18px;
+  border-radius: 3px;
+  background:
+    var(--au-screen) right -10px top -6px / 330px auto no-repeat,
+    linear-gradient(90deg, #0000001f 0, transparent 5%, #ffffff2e 24.6%, #00000026 25%, transparent 30%, #ffffff2e 49.6%, #00000026 50%, transparent 55%, #ffffff2e 74.6%, #00000026 75%, transparent 80%, #0000001a 100%),
+    linear-gradient(170deg, #efd9a6, #e4c78a);
+  box-shadow: 0 0 0 6px #3a2118, 0 0 0 7px #c79a45, 0 14px 26px #0006;
+}
+
+/* 角の金具 */
+.look-autumn .bd-board::before,
+.look-autumn .bd-board::after {
+  content: "";
+  position: absolute;
+  top: -6px;
+  width: 26px;
+  height: 14px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #e2bd6a, #a87b2c);
+  pointer-events: none;
+}
+
+.look-autumn .bd-board::before {
+  left: -6px;
+}
+
+.look-autumn .bd-board::after {
+  right: -6px;
+}
+
+.look-autumn .bd-title {
+  color: #2d2320;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.look-autumn .bd-count,
+.look-autumn .est-sum {
+  color: #8a2f1a;
+}
+
+.look-autumn .bd-empty {
+  border-color: #6b442999;
+  color: #4a3426;
+}
+
+.look-autumn .bd-board.over {
+  box-shadow: 0 0 0 6px #3a2118, 0 0 0 9px #c4331d, 0 14px 26px #0006;
+}
+
+/* 和紙（ふつう＝生成り・バグ＝薄紅・メモ＝水色・ルーチン＝萌黄） */
+.look-autumn .bd-note,
+.desk-autumn .bd-desk-chip {
+  border-radius: 2px;
+  background: linear-gradient(165deg, #fffdf7, #f3e8d3);
+  color: #2d2320;
+  font-family: inherit;
+  box-shadow: 0 5px 12px #0000004a;
+}
+
+.look-autumn .bd-note.bd-pink,
+.desk-autumn .bd-desk-chip.bd-pink {
+  background: linear-gradient(165deg, #fce8de, #f4d3c6);
+}
+
+.look-autumn .bd-note.bd-blue,
+.desk-autumn .bd-desk-chip.bd-blue {
+  background: linear-gradient(165deg, #e8eff3, #cfdce3);
+}
+
+.look-autumn .bd-note.bd-green,
+.desk-autumn .bd-desk-chip.bd-green {
+  background: linear-gradient(165deg, #eef2da, #d8e1b9);
+}
+
+/* もみじのピン */
+.look-autumn .bd-note::before {
+  top: -14px;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  border: none;
+  background: var(--au-leaf1) center / contain no-repeat;
+  transform: rotate(-14deg);
+}
+
+.look-autumn .bd-slot:nth-child(even) .bd-note::before {
+  background-image: var(--au-leaf3);
+  transform: rotate(22deg);
+}
+
+.look-autumn .bd-mine {
+  color: #96311b;
+}
+
+.look-autumn .bd-over {
+  color: #a8103a;
+}
+
+.look-autumn .bd-who,
+.look-autumn .bd-line {
+  color: #5a493f;
 }
 
 /* 水そう（金魚）: 黒いふち・ガラスの光・水のゆらぎ・底の砂利。中を金魚が泳ぐ（.bd-fishes）。付箋は白い紙に、種別の色の線。金魚のマグネット */
@@ -8980,6 +9332,35 @@ html.stage-still .bd-partner {
   font-family: var(--bd-hand);
 }
 
+/* 緋毛氈を敷いた縁台（オータム）: 右に、みたらし団子とお茶 */
+.desk-autumn {
+  --desk-edge: #6b4429;
+  --desk-edge-w: 7px;
+  --desk-edge-ink: #fff3df;
+  border-top: 7px solid #6b4429;
+  background: repeating-linear-gradient(45deg, #ffffff07 0 2px, transparent 2px 4px), linear-gradient(180deg, #b5281f, #8f1c16);
+  box-shadow: inset 0 3px 0 #0003;
+  color: #fff3df;
+}
+
+.desk-autumn .bd-desk-deco {
+  align-self: flex-end;
+  width: 206px;
+  height: 66px;
+  background: var(--au-tea) right bottom / contain no-repeat;
+}
+
+/* 赤い布の上では、ピンのもみじを黄色に */
+.desk-autumn .bd-note::before {
+  background-image: var(--au-leaf3);
+}
+
+.desk-autumn .bd-desk-drop {
+  border-color: #ffd58a;
+  background: #5c120de6;
+  color: #ffe9c2;
+}
+
 /* こたつ（ウィンター）: 天板と、ふとんの柄 */
 .desk-winter {
   --desk-edge: #b88a5c;
@@ -9203,6 +9584,7 @@ html.stage-still .desk-buncho::after {
 
 .desk-night .bd-desk-drop.no,
 .desk-summer .bd-desk-drop.no,
+.desk-autumn .bd-desk-drop.no,
 .desk-winter .bd-desk-drop.no {
   border-color: #ffb0ba;
   color: #ffb0ba;
@@ -24433,6 +24815,13 @@ html.notice-window #root {
   --panel-inset: inset 0 2px 0 #eeb07480;
 }
 
+:root[data-theme="autumn"] {
+  /* オータム: 和紙の白い面に、朱の線 */
+  --panel-pattern: linear-gradient(180deg, #fffdf8f5, #fdf6e9f5);
+  --panel-line: #dfcaa6;
+  --panel-inset: inset 0 3px 0 #c4331d;
+}
+
 :root[data-theme="kingyo"] {
   /* 金魚: 白い面に、赤い線 */
   --panel-pattern: linear-gradient(180deg, #ffffff, #fffaf3);
@@ -24901,6 +25290,112 @@ html.stage-still .stage-fx .fx-shoot {
   50% { transform: translate(-10px, 54vh) rotate(-14deg); }
   75% { transform: translate(36px, 81vh) rotate(16deg); }
   100% { transform: translate(0, calc(100vh + 80px)) rotate(-10deg); }
+}
+
+/* オータム: 夕方の空と遠くの山。右上から紅葉の枝、足もとに落ち葉、そのあいだをもみじが 1 枚ずつ舞い落ちる（AutumnSky）。
+   絵をはっきり見せるのはボードだけ。ほかの画面では、背景の上に字がそのまま並ぶので、空を明るくして絵を淡くする */
+:root[data-theme="autumn"] .stage-fx {
+  background: linear-gradient(180deg, #fdf6e8 0%, #fbefd9 55%, #f8e8cc 100%);
+}
+
+:root[data-theme="autumn"] .stage-fx:has(~ .app-shell[data-view="kanban"]) {
+  background: linear-gradient(180deg, #fdf3df 0%, #f8e3c2 55%, #f3d1a4 100%);
+}
+
+.au-sky,
+.au-hills,
+.au-branch,
+.au-ground {
+  position: absolute;
+  background-repeat: no-repeat;
+}
+
+.au-sky {
+  inset: 0;
+}
+
+.au-hills {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 30%;
+  background-image: var(--au-hills);
+  background-size: 100% 100%;
+}
+
+.au-branch {
+  top: 0;
+  right: 0;
+  width: min(580px, 72vw);
+  aspect-ratio: 580 / 420;
+  background-image: var(--au-branch);
+  background-size: 100% 100%;
+}
+
+.au-ground {
+  right: 0;
+  bottom: -6px;
+  left: 0;
+  height: 64px;
+  background-image: var(--au-ground);
+  background-repeat: repeat-x;
+  background-size: 760px 64px;
+}
+
+/* 舞うもみじ: 外側が落ちる動き、内側がゆれと裏返り */
+.au-fall {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  will-change: transform;
+  animation: au-fall var(--t) linear var(--d) infinite;
+}
+
+.au-leaf {
+  display: block;
+  width: var(--s);
+  height: var(--s);
+  background: var(--leaf) center / contain no-repeat;
+  transform: rotate(var(--r));
+  animation: au-sway var(--u) ease-in-out var(--d) infinite alternate;
+}
+
+/* 止めているときは、舞っている途中の 1 枚の絵にする */
+.au-fall.still {
+  top: var(--y);
+  animation: none;
+}
+
+.au-fall.still .au-leaf {
+  animation: none;
+}
+
+@keyframes au-fall {
+  from { transform: translateY(-60px); }
+  to { transform: translateY(calc(100vh + 60px)); }
+}
+
+@keyframes au-sway {
+  from { transform: translateX(calc(var(--w) * -1)) rotate(calc(var(--r) - 55deg)) rotateY(-38deg); }
+  to { transform: translateX(var(--w)) rotate(calc(var(--r) + 55deg)) rotateY(48deg); }
+}
+
+.au-hills,
+.au-fall {
+  opacity: 0.5;
+}
+
+.au-branch,
+.au-ground {
+  opacity: 0.22;
+}
+
+html.phone .stage-fx :is(.au-branch, .au-ground, .au-fall) {
+  opacity: 0.2;
+}
+
+:is(html, html.phone) .stage-fx:has(~ .app-shell[data-view="kanban"]) :is(.au-hills, .au-branch, .au-ground, .au-fall) {
+  opacity: 1;
 }
 
 /* ウィンター: 雪が降る（手前ほど大きく速く。白い背景でも見えるよう、ふちに青み） */
@@ -25402,6 +25897,12 @@ html.stage-still .stage-fx .fx-shoot {
   --tc-pattern: repeating-linear-gradient(180deg, #e0c89a0d 0 1px, transparent 1px 6px);
 }
 
+.theme-card--autumn {
+  --tc-bg1: #fdf3df; --tc-bg2: #f3d1a4; --tc-glow: #e58f2a55; --tc-text: #2d2320; --tc-muted: #2d2320b0; --tc-accent: #a63a22; --tc-on-accent: #ffffff;
+  --tc-pattern: var(--au-fall) 80px 60px / 150px 128px;
+  border-color: #dfcaa6;
+}
+
 .theme-card--kingyo {
   --tc-bg1: #fffdf9; --tc-bg2: #fdf1e3; --tc-glow: #ff4d5a33; --tc-text: #262222; --tc-muted: #262222aa; --tc-accent: #ff4d5a; --tc-on-accent: #ffffff;
   --tc-pattern: repeating-radial-gradient(circle at 70% 70%, transparent 0 14px, #26222210 14px 15px);
@@ -25741,6 +26242,56 @@ html.stage-still .stage-fx .fx-shoot {
 .tm--spring .tm-stage i:nth-child(1) {
   background: radial-gradient(ellipse 4px 2.4px, #f49ab8c0 55%, transparent 72%) 0 0 / 70px 60px;
   animation: fx-fall-a 9s linear infinite;
+}
+
+/* オータム: 右上に紅葉の枝、もみじが舞い落ちる。ボードは屏風、机は緋毛氈の縁台 */
+.tm--autumn {
+  --tm-win: linear-gradient(180deg, #fdf3df, #f8e3c2 55%, #f3d1a4); --tm-side: #fdf3e2; --tm-line: #dfcfb4; --tm-text: #2d2320; --tm-accent: #a63a22; --tm-frame: #3a2118;
+  --tm-board: linear-gradient(90deg, transparent 47%, #ffffff2e 49.6%, #00000026 50%, transparent 55%), linear-gradient(170deg, #efd9a6, #e4c78a);
+  --tm-board-text: #2d2320; --tm-note: #fffaf0; --tm-note2: #f8ddd0;
+  --tm-desk: linear-gradient(180deg, #b5281f, #8f1c16); --tm-desk-text: #fff3df;
+}
+
+.tm--autumn .tm-board {
+  align-self: start;
+  min-height: 150px;
+  border-width: 5px;
+  border-radius: 3px;
+}
+
+.tm--autumn .tm-note::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 45%;
+  width: 16px;
+  height: 16px;
+  background: var(--au-leaf1) center / contain no-repeat;
+  transform: rotate(-14deg);
+}
+
+.tm--autumn .tm-note.n2::before {
+  background-image: var(--au-leaf3);
+  transform: rotate(22deg);
+}
+
+.tm--autumn .tm-stage i:nth-child(1) {
+  inset: -4px 0 auto auto;
+  width: 300px;
+  height: 217px;
+  background: var(--au-branch) right top / contain no-repeat;
+}
+
+.tm--autumn .tm-stage i:nth-child(2) {
+  inset: -260px -160px -20px -320px;
+  background: var(--au-fall) 0 0 / 150px 128px;
+  animation: fx-fall-a 9s linear infinite;
+}
+
+.tm-tea {
+  width: 118px;
+  height: 38px;
+  background: var(--au-tea) right bottom / contain no-repeat;
 }
 
 .tm--winter {
@@ -26201,6 +26752,7 @@ html.stage-still .stage-fx .fx-shoot {
 :root[data-theme="white"] .tw-delta b,
 :root[data-theme="day"] .tw-delta b,
 :root[data-theme="spring"] .tw-delta b,
+:root[data-theme="autumn"] .tw-delta b,
 :root[data-theme="winter"] .tw-delta b,
 :root[data-theme="kingyo"] .tw-delta b,
 :root[data-theme="buncho"] .tw-delta b {
@@ -26218,6 +26770,7 @@ html.stage-still .stage-fx .fx-shoot {
 :root[data-theme="white"] .tw-reach,
 :root[data-theme="day"] .tw-reach,
 :root[data-theme="spring"] .tw-reach,
+:root[data-theme="autumn"] .tw-reach,
 :root[data-theme="winter"] .tw-reach,
 :root[data-theme="kingyo"] .tw-reach,
 :root[data-theme="buncho"] .tw-reach {
@@ -26430,6 +26983,7 @@ html.stage-still .stage-fx .fx-shoot {
 :root[data-theme="white"] .sending-chip,
 :root[data-theme="day"] .sending-chip,
 :root[data-theme="spring"] .sending-chip,
+:root[data-theme="autumn"] .sending-chip,
 :root[data-theme="winter"] .sending-chip,
 :root[data-theme="kingyo"] .sending-chip,
 :root[data-theme="buncho"] .sending-chip {
@@ -26480,6 +27034,7 @@ html.stage-still .stage-fx .fx-shoot {
 :root[data-theme="white"] .sending-top,
 :root[data-theme="day"] .sending-top,
 :root[data-theme="spring"] .sending-top,
+:root[data-theme="autumn"] .sending-top,
 :root[data-theme="winter"] .sending-top,
 :root[data-theme="kingyo"] .sending-top,
 :root[data-theme="buncho"] .sending-top {

@@ -16,6 +16,8 @@ const DESK: Record<Theme, { name: string; items: string[]; glow?: number; steam?
   day: { name: tr("カフェのテーブル"), items: ["☕", "🥐"], steam: 0 },
   spring: { name: tr("春の机"), items: ["🍡", "🍵"], steam: 1 },
   summer: { name: tr("縁側"), items: ["🎇", "🎐"] },
+  // 団子とお茶は App.css の絵（.tm-tea）
+  autumn: { name: tr("縁台"), items: [] },
   winter: { name: tr("こたつ"), items: ["🍊", "🍵"], steam: 1 },
   kingyo: { name: tr("縁側"), items: ["🍉", "🍧"] },
   buncho: { name: tr("文机"), items: ["✉️", "🍵"], steam: 1 },
@@ -29,7 +31,7 @@ const HANABI_STEPS = [0.9, 2, 3.4].map((t) => burstPath(makeShell(77), t, 62, "k
 
 /**
  * テーマのミニの画面（動く）: サイドバー・ボード 2 枚（付箋が 1 枚、となりのボードへ運ばれる）・机・後ろの粒。
- * サマーのテーマでは、すだれの下の夜空に花火が上がる。金魚のテーマでは、水そうの中を金魚が泳ぐ。文鳥のテーマでは、止まり木に文鳥がいる。
+ * サマーのテーマでは、すだれの下の夜空に花火が上がる。金魚のテーマでは、水そうの中を金魚が泳ぐ。オータムのテーマでは、紅葉の枝の下をもみじが舞い落ちる。文鳥のテーマでは、止まり木に文鳥がいる。
  * はじめに見た目を選ぶ画面と、設定 → 表示 のテーマのカードで使う。still で止める
  */
 export function ThemeMini({ theme, still = false }: { theme: Theme; still?: boolean }) {
@@ -103,6 +105,7 @@ export function ThemeMini({ theme, still = false }: { theme: Theme; still?: bool
             <small>{desk.name}</small>
             <span className="grow" />
             {theme === "kingyo" && <span className="tm-furin" />}
+            {theme === "autumn" && <span className="tm-tea" />}
             {desk.items.map((x, i) => (
               <span key={i} className={desk.glow === i ? "tm-glow" : desk.steam === i ? "tm-steam" : undefined}>
                 {x}

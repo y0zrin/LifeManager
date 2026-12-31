@@ -3975,8 +3975,8 @@ html.phone .pp-body .pf-file-head {
   top: var(--header-height);
 }
 
-/* 細い画面では、ファイルの名前に幅を使う（量の印は出さない） */
-html.phone .pp-body .pf-file-head .pf-bar {
+/* 細い画面では、ファイルの名前に幅を使う（量の印と、上の一覧に出ている種類とフォルダーは出さない） */
+html.phone .pp-body .pf-file-head :is(.pf-bar, .pf-status, .fp-dir) {
   display: none;
 }
 
